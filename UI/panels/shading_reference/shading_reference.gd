@@ -67,6 +67,13 @@ var background_color_button : ColorPickerButton
 
 var current_model : int = E_MODEL.HEAD
 var custom_model : Node3D
+var custom_model_path : String = ""
+
+## Emitted whenever the view changes (light, colors, model...): canvas backgrounds follow it.
+signal settings_changed
+## Renders off screen at a fixed size for a canvas background (no controls shown).
+var background_mode : bool = false
+const BACKGROUND_SIZE := Vector2i(900, 900)
 static var head_mesh : Mesh # Loaded once, shared by all shading reference panels
 
 func _ready():
@@ -93,6 +100,10 @@ func _build_scene():
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.msaa_3d = Viewport.MSAA_4X
+	if background_mode: # Hidden, so render every frame anyway, at a fixed size
+		viewport_container.stretch = false
+		viewport.size = BACKGROUND_SIZE
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport_container.add_child(viewport)
 
 	environment = Environment.new()
@@ -128,6 +139,7 @@ func _build_scene():
 	var marker_material := StandardMaterial3D.new()
 	marker_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	light_marker.material_override = marker_material
+	light_marker.visible = !background_mode # The light dot helps in the panel, not in a drawing reference
 	viewport.add_child(light_marker)
 
 	ground = MeshInstance3D.new()
@@ -142,11 +154,13 @@ func _build_scene():
 func _update_camera():
 	camera.position = Vector3(0, 0.0, camera_distance)
 	camera.look_at(Vector3(0, -0.2, 0))
+	settings_changed.emit()
 
 func _update_light():
 	var direction := get_light_direction()
 	light.look_at_from_position(direction * 5.0, Vector3.ZERO, Vector3.UP if absf(direction.y) < 0.99 else Vector3.FORWARD)
 	light_marker.position = direction * 1.9
+	settings_changed.emit()
 
 ## Unit vector pointing from the model towards the light.
 func get_light_direction() -> Vector3:
@@ -172,6 +186,7 @@ func _update_material():
 	environment.background_color = background_color_button.color
 	ground.visible = ground_check.button_pressed
 	_place_ground()
+	settings_changed.emit()
 
 func _set_model(model : int):
 	if model == E_MODEL.CUSTOM:
@@ -232,6 +247,7 @@ func _pick_custom_model():
 	if model == null:
 		push_warning("Could not load the model: " + paths[0])
 		return
+	custom_model_path = paths[0]
 	if custom_model:
 		custom_model.queue_free()
 	custom_model = model
@@ -290,6 +306,7 @@ func _on_view_input(event : InputEvent):
 			model_root.rotation.y += event.relative.x * 0.01
 			model_root.rotation.x = clampf(model_root.rotation.x + event.relative.y * 0.01, -PI * 0.5, PI * 0.5)
 			_place_ground()
+			settings_changed.emit()
 			accept_event()
 		elif event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			azimuth = wrapf(azimuth + event.relative.x * 0.5, -180.0, 180.0)
@@ -394,6 +411,7 @@ func _build_controls():
 	shadows_check = _add_check(options, "Cast shadows", true, "")
 	ground_check = _add_check(options, "Ground", false, "A floor to catch the cast shadow")
 	drag_model_check = _add_check(options, "Drag rotates model", false, "Dragging turns the model instead of moving the light (right drag or Shift+drag always does)")
+	_build_background_controls(controls)
 
 func _add_color(parent : Control, label_text : String, tooltip : String) -> ColorPickerButton:
 	var box := HBoxContainer.new()
@@ -472,3 +490,119 @@ func _place_ground():
 		var bounds : AABB = mesh_instance.global_transform * mesh_instance.get_aabb()
 		lowest = minf(lowest, bounds.position.y)
 	ground.position.y = lowest if lowest != INF else -1.0
+
+# -----------------------------------------------------------------------
+#          Settings (for canvas backgrounds and saving them)
+# -----------------------------------------------------------------------
+
+## Everything that sets how the view looks, as plain values (saved with the project).
+func get_settings() -> Dictionary:
+	return {
+		"model": current_model, "custom_model_path": custom_model_path,
+		"model_rotation": model_root.rotation,
+		"azimuth": azimuth, "elevation": elevation, "camera_distance": camera_distance,
+		"light_color": light_color_button.color, "shadow_color": shadow_color_button.color,
+		"bounce_color": bounce_color_button.color, "base_color": base_color_button.color,
+		"background_color": background_color_button.color,
+		"softness": softness_slider.value, "halftones": halftones_slider.value,
+		"bounce": bounce_slider.value, "specular": specular_slider.value,
+		"plane_size": planes_slider.value, "bands": int(bands_spin.value),
+		"faceted": faceted_check.button_pressed, "cast_shadows": shadows_check.button_pressed,
+		"ground": ground_check.button_pressed,
+	}
+
+func apply_settings(settings : Dictionary):
+	if settings.is_empty():
+		return
+	var model : int = settings.get("model", current_model)
+	var path : String = settings.get("custom_model_path", "")
+	if model == E_MODEL.CUSTOM and path != custom_model_path and path != "":
+		var loaded := load_model(path)
+		if loaded:
+			if custom_model:
+				custom_model.queue_free()
+			custom_model = loaded
+			custom_model_path = path
+	if model != current_model and (model != E_MODEL.CUSTOM or custom_model):
+		_set_model(model)
+		model_option.select(model)
+	model_root.rotation = settings.get("model_rotation", model_root.rotation)
+	azimuth = settings.get("azimuth", azimuth)
+	elevation = settings.get("elevation", elevation)
+	camera_distance = settings.get("camera_distance", camera_distance)
+	light_color_button.color = settings.get("light_color", light_color_button.color)
+	shadow_color_button.color = settings.get("shadow_color", shadow_color_button.color)
+	bounce_color_button.color = settings.get("bounce_color", bounce_color_button.color)
+	base_color_button.color = settings.get("base_color", base_color_button.color)
+	background_color_button.color = settings.get("background_color", background_color_button.color)
+	softness_slider.set_value_no_signal(settings.get("softness", softness_slider.value))
+	halftones_slider.set_value_no_signal(settings.get("halftones", halftones_slider.value))
+	bounce_slider.set_value_no_signal(settings.get("bounce", bounce_slider.value))
+	specular_slider.set_value_no_signal(settings.get("specular", specular_slider.value))
+	planes_slider.set_value_no_signal(settings.get("plane_size", planes_slider.value))
+	bands_spin.set_value_no_signal(settings.get("bands", bands_spin.value))
+	faceted_check.set_pressed_no_signal(settings.get("faceted", faceted_check.button_pressed))
+	shadows_check.set_pressed_no_signal(settings.get("cast_shadows", shadows_check.button_pressed))
+	ground_check.set_pressed_no_signal(settings.get("ground", ground_check.button_pressed))
+	_update_camera()
+	_update_light()
+	_update_material()
+
+# -----------------------------------------------------------------------
+#         Canvas background: drag this view behind the painting
+# -----------------------------------------------------------------------
+
+var _background_box : Control
+var _background_opacity : HSlider
+var _background_size : HSlider
+
+func _build_background_controls(parent : Control):
+	if background_mode:
+		return
+	var box := HFlowContainer.new()
+	parent.add_child(box)
+	var handle := _BackgroundHandle.new()
+	handle.panel = self
+	handle.text = "Drag onto the canvas"
+	handle.tooltip_text = "Drag (or tap) to show this view behind the painting as a drawing reference. It isn't part of the picture, and follows this panel's settings."
+	box.add_child(handle)
+	_background_box = HFlowContainer.new()
+	box.add_child(_background_box)
+	_background_opacity = _add_slider(_background_box, "Background opacity", 0.0, 1.0, 1.0, "Opacity of the canvas background")
+	_background_size = _add_slider(_background_box, "Size", 0.1, 4.0, 1.0, "Size of the canvas background")
+	for slider in [_background_opacity, _background_size]:
+		slider.value_changed.connect(func(_v): ShadingBackground.set_options(ProjectsManager.current_project,
+			{"opacity": _background_opacity.value, "scale": _background_size.value}))
+	var remove := Button.new()
+	remove.text = "Remove background"
+	remove.pressed.connect(func(): ShadingBackground.remove(ProjectsManager.current_project))
+	_background_box.add_child(remove)
+
+func _process(_delta):
+	if background_mode or _background_box == null:
+		return
+	var project := ProjectsManager.current_project
+	var data : Dictionary = project.reference_background if project else {}
+	_background_box.visible = !data.is_empty()
+	if !data.is_empty():
+		_background_opacity.set_value_no_signal(data.get("opacity", 1.0))
+		_background_size.set_value_no_signal(data.get("scale", 1.0))
+
+## The drag source: a button that drags this panel's view onto the canvas (or places it in the
+## middle when tapped).
+class _BackgroundHandle extends Button:
+	var panel
+
+	func _get_drag_data(_at_position : Vector2):
+		var preview := TextureRect.new()
+		preview.texture = panel.viewport.get_texture()
+		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview.size = Vector2(96, 96)
+		preview.modulate.a = 0.8
+		set_drag_preview(preview)
+		return {"type": "shading_reference", "panel": panel}
+
+	func _pressed():
+		var project := ProjectsManager.current_project
+		if project:
+			ShadingBackground.place(project, panel, project.canvas_size * 0.5)

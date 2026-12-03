@@ -4,6 +4,8 @@ class_name Project
 @export var animations : Array[Animation]
 @export var layers_container : layers_manager
 @export var resources_container : resources_manager
+## The Shading Reference shown behind the painting, if any (see ShadingBackground). Settings only.
+@export var reference_background : Dictionary = {}
 @export var canvas_size : Vector2:
 	set(value):
 		emit_signal("canvas_size_changed", canvas_size, value)

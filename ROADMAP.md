@@ -95,15 +95,14 @@ Design:
 
 ## Phase 4: editor
 
-- ⬜ **Shading reference as a canvas background:** drag the Shading Reference view onto the main
+- ✅ **Shading reference as a canvas background:** drag the Shading Reference view onto the main
   canvas to show it behind the painting as a drawing reference. It keeps the panel's settings
   (model, light, colors, rotation, presets) and follows changes made in the panel. It is never
   part of the picture: not exported, not seen by the bucket fill or the color picker, not saved
-  as a layer. Options: opacity, position/scale on the canvas, show/hide, remove.
-  Design: the panel renders into a SubViewport already; the canvas shows its ViewportTexture
-  in a background node under the layers but outside the AppRender viewport (like the
-  transparent checker), so exports and canvas reads never include it. One per project, saved
-  with the project as reference settings (not pixels).
+  as a layer. Done: "Drag onto the canvas" handle in the panel (tap places it in the middle),
+  opacity, size, remove, saved with the project (settings only), `reference.*` commands
+  (`ShadingBackground`). ⬜ Move it by dragging on the canvas (today: drop it again, or
+  `reference.set x= y=`)
 - ✅ **Multi-selection inspector, Blender behavior:** only the properties every selected layer
   has, the active layer's values, "≈" before properties whose values differ. A plain edit
   changes the active layer, Alt (or the "Apply to all selected" toggle, for touch) changes every

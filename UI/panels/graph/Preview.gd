@@ -22,8 +22,33 @@ func _update_selection_overlay():
 		_selection_overlay.texture = selection.texture
 		_selection_overlay.size = selection.texture.get_size()
 
+## The shading reference behind the painting: drawn under the canvas render, never part of it.
+var _reference_background : TextureRect
+
+func _update_reference_background():
+	if _reference_background == null:
+		_reference_background = TextureRect.new()
+		_reference_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_reference_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_reference_background.stretch_mode = TextureRect.STRETCH_SCALE
+		get_parent().add_child.call_deferred(_reference_background)
+		get_parent().move_child.call_deferred(_reference_background, get_index()) # Under this preview
+		return
+	var project := ProjectsManager.current_project
+	var data : Dictionary = project.reference_background if project else {}
+	var shown : bool = !data.is_empty() and data.get("visible", true)
+	_reference_background.visible = shown
+	if !shown:
+		return
+	_reference_background.texture = ShadingBackground.texture_for(project)
+	var shown_size := Vector2(900, 900) * float(data.get("scale", 1.0))
+	_reference_background.size = shown_size
+	_reference_background.position = position + data.get("position", Vector2.ZERO) - shown_size * 0.5
+	_reference_background.modulate.a = data.get("opacity", 1.0)
+
 func _process(delta):
 	_update_selection_overlay()
+	_update_reference_background()
 	if !texture.viewport_path:
 		texture.viewport_path = mt_globals.main_window.app_render.get_path()
 	queue_redraw()
@@ -139,10 +164,15 @@ func _input(event):
 # Colors dragged from a picker land here: drops go to the control under the mouse inside the
 # canvas viewport, at_position is in canvas pixels.
 func _can_drop_data(at_position : Vector2, data) -> bool:
+	if data is Dictionary and data.get("type") == "shading_reference": # The shading reference as a background
+		return ProjectsManager.current_project != null
 	return ColorDrag.is_color(data) and ProjectsManager.current_project != null \
 		and Rect2(Vector2.ZERO, ProjectsManager.current_project.canvas_size).has_point(at_position)
 
 func _drop_data(at_position : Vector2, data) -> void:
+	if data is Dictionary and data.get("type") == "shading_reference":
+		ShadingBackground.place(ProjectsManager.current_project, data.get("panel"), at_position)
+		return
 	var bucket = ToolsManager.get_tool("Bucket Tool")
 	if bucket:
 		bucket.fill_with_color(at_position, data)

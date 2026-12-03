@@ -122,6 +122,21 @@ static func register_all(r):
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
 
+	# --- shading reference background (drawing reference, never part of the picture)
+	r.register("reference.place", "Shows the Shading Reference behind the painting as a drawing reference (not exported, not seen by fills or the color picker). Uses an open Shading Reference panel's settings, and follows it.",
+		[MTCommand.param("x", "float", "canvas x of its center"), MTCommand.param("y", "float", "canvas y of its center"),
+		MTCommand.param("scale", "float", "size (1 = 900 pixels; 0: keep)", 0.0, {"min": 0.0, "max": 10.0}),
+		MTCommand.param("opacity", "float", "opacity", 1.0, {"min": 0.0, "max": 1.0})],
+		func(a): return reference_place(a)).with_examples(["reference.place x=400 y=300 opacity=0.6"])
+	r.register("reference.set", "Changes the canvas background reference: opacity, scale, position, visible.",
+		[MTCommand.param("opacity", "float", "opacity (-1: keep)", -1.0, {"max": 1.0}), MTCommand.param("scale", "float", "size (0: keep)", 0.0, {"min": 0.0}),
+		MTCommand.param("x", "float", "canvas x of its center (-1: keep)", -1.0), MTCommand.param("y", "float", "canvas y of its center (-1: keep)", -1.0),
+		MTCommand.param("visible", "string", "true or false (empty: keep)", "")],
+		func(a): return reference_set(a))
+	r.register("reference.remove", "Removes the canvas background reference.", [], func(_a): ShadingBackground.remove(ToolsManager.current_project); return true)
+	r.register("reference.info", "The canvas background reference (empty when there is none).", [],
+		func(_a): return ToolsManager.current_project.reference_background if ToolsManager.current_project else MTCommand.fail("No project open"))
+
 	# --- tools
 	r.register("tool.select", "Makes a tool the current one in the app.",
 		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
@@ -582,3 +597,35 @@ static func project_delete_draft(a : Dictionary):
 		return MTCommand.fail("Couldn't delete " + a.path)
 	mt_globals.main_window.remove_recent(a.path)
 	return a.path
+
+## The first open Shading Reference panel (not the hidden background renderers).
+static func _shading_panel():
+	for node in mt_globals.main_window.find_children("*", "VBoxContainer", true, false):
+		if node.get_script() and node.get_script().resource_path.ends_with("shading_reference.gd") and !node.background_mode:
+			return node
+	return null
+
+static func reference_place(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	ShadingBackground.place(project, _shading_panel(), Vector2(a.x, a.y))
+	var options := {"opacity": a.opacity}
+	if a.scale > 0.0:
+		options.scale = a.scale
+	ShadingBackground.set_options(project, options)
+	return project.reference_background
+
+static func reference_set(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if project.reference_background.is_empty():
+		return MTCommand.fail("No background reference (reference.place)")
+	var options := {}
+	if a.opacity >= 0.0: options.opacity = a.opacity
+	if a.scale > 0.0: options.scale = a.scale
+	if a.x >= 0.0 or a.y >= 0.0:
+		var center : Vector2 = project.reference_background.get("position", Vector2.ZERO)
+		options.position = Vector2(a.x if a.x >= 0.0 else center.x, a.y if a.y >= 0.0 else center.y)
+	if a.visible != "": options.visible = a.visible.to_lower() in ["true", "1", "yes", "on"]
+	ShadingBackground.set_options(project, options)
+	return project.reference_background

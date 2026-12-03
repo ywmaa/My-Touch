@@ -715,6 +715,43 @@ project.save
 project.save path=/home/me/art/sketch.mt.tres
 ```
 
+### reference
+
+#### `reference.info`
+
+The canvas background reference (empty when there is none).
+
+#### `reference.place`
+
+Shows the Shading Reference behind the painting as a drawing reference (not exported, not seen by fills or the color picker). Uses an open Shading Reference panel's settings, and follows it.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | canvas x of its center |
+| `y` | float | required | canvas y of its center |
+| `scale` | float (0.0 to 10.0) | 0.0 | size (1 = 900 pixels; 0: keep) |
+| `opacity` | float (0.0 to 1.0) | 1.0 | opacity |
+
+```
+reference.place x=400 y=300 opacity=0.6
+```
+
+#### `reference.remove`
+
+Removes the canvas background reference.
+
+#### `reference.set`
+
+Changes the canvas background reference: opacity, scale, position, visible.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `opacity` | float ( to 1.0) | -1.0 | opacity (-1: keep) |
+| `scale` | float (0.0 to ) | 0.0 | size (0: keep) |
+| `x` | float | -1.0 | canvas x of its center (-1: keep) |
+| `y` | float | -1.0 | canvas y of its center (-1: keep) |
+| `visible` | string |  | true or false (empty: keep) |
+
 ### select
 
 #### `select.deselect`
