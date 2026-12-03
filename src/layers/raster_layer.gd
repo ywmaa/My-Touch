@@ -49,6 +49,8 @@ static var _white : ImageTexture
 ## While a finished stroke is being merged, the next stroke's dabs wait (they share the buffer).
 static var _merging : bool = false
 static var _buffer_needs_clear : bool = false
+## The layer whose stroke started during a merge (shown once the buffer is cleared).
+static var _waiting_layer : WeakRef
 
 # Moved, rotated and scaled like other layers (through the holder node). Tools give canvas
 # positions, the layer turns them into its own pixels.
@@ -100,7 +102,7 @@ func get_canvas_node() -> Node:
 func refresh():
 	if pixels.get_parent() == null and mt_globals.main_window and !_adding_pixels:
 		_adding_pixels = true
-		mt_globals.main_window.add_child.call_deferred(pixels) # The editor may still be setting up
+		_viewports_parent().add_child.call_deferred(pixels) # The editor may still be setting up
 	if display.get_parent() != holder:
 		if display.get_parent():
 			display.get_parent().remove_child(display)
@@ -221,7 +223,7 @@ static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 		_stroke_buffer.transparent_bg = true
 		_stroke_buffer.disable_3d = true
 		_stroke_buffer.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		mt_globals.main_window.add_child(_stroke_buffer)
+		_viewports_parent().add_child(_stroke_buffer)
 		var white_image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 		white_image.fill(Color.WHITE)
 		_white = ImageTexture.create_from_image(white_image)
@@ -236,10 +238,12 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 		clone_source : Texture2D = null, clone_offset := Vector2.ZERO, options := {}):
 	_finish_pending_fills()
 	var buffer := _get_stroke_buffer(get_canvas_size())
-	if _merging:
+	var show_now := !_merging
+	if _merging: # The buffer still holds the stroke being merged: show this one once it's cleared
 		_buffer_needs_clear = true
+		_waiting_layer = weakref(self)
 	else:
-		_clear_stroke_buffer()
+		_clear_stroke_buffer() # Cleared before the canvas draws (child viewport), no old stroke shows
 	_stroke_active = true
 	_stroke_erase = erase
 	_stroke_opacity = stroke_opacity
@@ -269,7 +273,7 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	display_material.set_shader_parameter("stroke_erase", erase)
 	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
 	_apply_selection(display_material)
-	display_material.set_shader_parameter("stroke_active", true)
+	display_material.set_shader_parameter("stroke_active", show_now)
 
 ## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
 func add_dab(at : Vector2, dab_size : float, color : Color):
@@ -307,14 +311,19 @@ func end_stroke():
 	_merging = true
 	# Wait for the last dabs to be in the buffer before merging it
 	await RenderingServer.frame_post_draw
-	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect)
-	_merging = false
+	# The merge and hiding the preview land in the same frame (the pixels render before the canvas)
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
+	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect)
+	_merging = false
 	stroke_merged.emit()
 	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting
 		_buffer_needs_clear = false
 		_clear_stroke_buffer()
+		var waiting : raster_layer = _waiting_layer.get_ref() if _waiting_layer else null
+		_waiting_layer = null
+		if waiting and waiting._stroke_active: # Shown from the frame the buffer is cleared
+			(waiting.display.material as ShaderMaterial).set_shader_parameter("stroke_active", true)
 
 static func _clear_stroke_buffer():
 	_stroke_buffer.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
@@ -542,3 +551,10 @@ func _apply_to_selection(action_name : String, shader : Shader, color : Color) -
 	var bounds := node.transform * Rect2(selection.get_bounds())
 	await _apply_with_undo(action_name, [node], Rect2i(bounds.position.floor(), bounds.size.ceil() + Vector2.ONE))
 	return true
+
+## Where the pixel and stroke viewports live: inside the canvas render viewport (next to the
+## canvas, which strips its own children on rerender). Godot renders child viewports before their
+## parent, so the canvas always shows this frame's pixels and stroke: no one-frame flicker of an
+## old stroke, or of a stroke shown twice when it merges.
+static func _viewports_parent() -> Node:
+	return mt_globals.main_window.app_render
