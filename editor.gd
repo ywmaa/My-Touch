@@ -76,6 +76,7 @@ const MENU = [
 	{ menu="View/-" },
 	{ menu="View/New floating window", command="new_window", needs_subwindows=true }, # Not on web/Android/iOS: no separate windows
 	{ menu="View/New dockable window", command="new_dock_window" },
+	{ menu="View/Shading Reference", command="new_shading_reference_window" },
 	{ menu="View/Fullscreen", command="fullscreen", shortcut="F11"},
 
 	{ menu="Help/User manual", command="show_doc", shortcut="F1" },
@@ -842,6 +843,13 @@ func new_dock_window():
 	await layout.sort_children
 	layout.set_control_as_current_tab(control)
 
+## Opens the shading reference (a lit model to study light and shadow) in a new docked panel.
+func new_shading_reference_window():
+	var control : window_manager = preload("res://UI/windows/windows_manager/WindowsManager.tscn").instantiate()
+	control.init_window = control.windows.map(func(w): return w.name).find("Shading Reference")
+	layout.add_child(control, true)
+	await layout.sort_children
+	layout.set_control_as_current_tab(control)
 func fullscreen():
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
