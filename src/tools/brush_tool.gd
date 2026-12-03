@@ -55,6 +55,17 @@ var jaggies_removal := true
 
 var edited_object
 
+## Blender-like radial adjust: F changes the size, Shift+F the strength (opacity).
+## Moving the mouse sets the value, click or the key again confirms, right click or Esc cancels.
+enum E_ADJUST_MODE { NONE, SIZE, STRENGTH }
+var adjust_mode : E_ADJUST_MODE = E_ADJUST_MODE.NONE
+var adjust_center : Vector2
+var adjust_start_value : float
+## Full strength is at the brush edge, but never closer than this many screen pixels.
+const STRENGTH_ADJUST_MIN_RANGE := 100.0
+## Canvas pixels per screen pixel, refreshed while drawing the preview.
+var canvas_pixels_per_screen_pixel : float = 1.0
+
 func _init():
 	tool_name = "Brush Tool"
 	tool_button_shortcut = "Shift+B"
@@ -109,6 +120,17 @@ func switch_color():
 	changed.emit()
 
 func shortcut_pressed():
+	if adjust_mode != E_ADJUST_MODE.NONE:
+		update_adjust()
+		if Input.is_action_just_pressed("mouse_left") or Input.is_action_just_pressed("brush_adjust"):
+			confirm_adjust()
+		elif Input.is_action_just_pressed("cancel"):
+			cancel_adjust()
+		return
+	if Input.is_action_just_pressed("brush_adjust") and ToolsManager.current_tool == self and !tool_active \
+	and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
+		start_adjust(E_ADJUST_MODE.STRENGTH if Input.is_key_pressed(KEY_SHIFT) else E_ADJUST_MODE.SIZE)
+		return
 	if Input.is_action_just_pressed("brush") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		ToolsManager.shortcut_tool = self
 		if !tool_active:
@@ -131,10 +153,51 @@ func mouse_pressed(
 	event : InputEventMouseButton,
 	_image : base_layer,
 ):
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and adjust_mode != E_ADJUST_MODE.NONE:
+		cancel_adjust()
+		return
 	if event.button_index == MOUSE_BUTTON_RIGHT and tool_active:
 		cancel_tool()
 	if event.button_index == MOUSE_BUTTON_LEFT and tool_active and !event.pressed:
 		confirm_tool()
+
+
+func start_adjust(mode : E_ADJUST_MODE):
+	adjust_mode = mode
+	var mouse : Vector2 = ToolsManager.current_mouse_position
+	# Place the center so the current mouse distance matches the current value, like Blender
+	if mode == E_ADJUST_MODE.SIZE:
+		adjust_start_value = brushsize
+		adjust_center = mouse - Vector2(brushsize * 0.5, 0.0)
+	else:
+		adjust_start_value = opacity
+		adjust_center = mouse - Vector2(opacity * get_strength_range(), 0.0)
+
+func update_adjust():
+	var distance : float = ToolsManager.current_mouse_position.distance_to(adjust_center)
+	match adjust_mode:
+		E_ADJUST_MODE.SIZE:
+			brushsize = clampf(round(distance * 2.0), 1.0, 1024.0)
+		E_ADJUST_MODE.STRENGTH:
+			opacity = snappedf(clampf(distance / get_strength_range(), 0.0, 1.0), 0.01)
+
+func confirm_adjust():
+	update_adjust()
+	adjust_mode = E_ADJUST_MODE.NONE
+	update_tool_ui()
+
+func cancel_adjust():
+	if adjust_mode == E_ADJUST_MODE.SIZE:
+		brushsize = adjust_start_value
+	elif adjust_mode == E_ADJUST_MODE.STRENGTH:
+		opacity = adjust_start_value
+	adjust_mode = E_ADJUST_MODE.NONE
+	update_tool_ui()
+
+## Mouse distance (in canvas pixels) for full strength: the brush edge, so the strength ring
+## matches the cursor, unless the brush is too small on screen to adjust comfortably.
+func get_strength_range() -> float:
+	return maxf(brushsize * 0.5, STRENGTH_ADJUST_MIN_RANGE * canvas_pixels_per_screen_pixel)
 
 
 
@@ -237,6 +300,11 @@ func stroke(point:Vector2, pressure:float):
 
 
 func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
+	var screen_scale : float = image_view.get_global_transform_with_canvas().get_scale().x
+	canvas_pixels_per_screen_pixel = 1.0 / screen_scale if screen_scale > 0.0 else 1.0
+	if adjust_mode != E_ADJUST_MODE.NONE:
+		draw_adjust_preview(image_view)
+		return
 
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		if !ruler_mode:
@@ -253,7 +321,39 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 		var circle_center = Vector2(mouse_position + Vector2i.ONE) - brush_offset
 		image_view.draw_arc(circle_center, brushsize * 0.5 + 0.5, PI * 0.1, PI * 0.9, 32, crosshair_color, 1.0)
 		image_view.draw_arc(circle_center, brushsize * 0.5 + 0.5, PI * 1.1, PI * 1.9, 32, crosshair_color, 1.0)
+		# Inner circle: the strength, as a share of the size (full strength reaches the outer one)
+		var strength_radius : float = (brushsize * 0.5 + 0.5) * opacity
+		if strength_radius > canvas_pixels_per_screen_pixel:
+			image_view.draw_arc(circle_center, strength_radius, 0.0, TAU, 48, Color(crosshair_color, 0.6), canvas_pixels_per_screen_pixel)
 		if ToolsManager.effect_scaling_factor == 0.25:
 			image_view.draw_line(last_stroke_pos, mouse_position, Color.RED)
 	# With region set to (0, 0, 0, 0), hides the image.
 	# image_view.region_enabled = drawing
+
+func draw_adjust_preview(image_view : CanvasItem):
+	var px : float = canvas_pixels_per_screen_pixel # One screen pixel, in canvas pixels
+	var radius : float = brushsize * 0.5
+	var fill := drawing_color1
+	if adjust_mode == E_ADJUST_MODE.STRENGTH:
+		# The size circle stays as is, the strength ring follows the mouse (and fills the color in)
+		fill.a = opacity
+		image_view.draw_circle(adjust_center, radius, fill)
+		var strength_range : float = get_strength_range()
+		if strength_range > radius: # Small brush: show where full strength is
+			image_view.draw_arc(adjust_center, strength_range, 0.0, TAU, 64, Color(crosshair_color, 0.35), px)
+		image_view.draw_arc(adjust_center, opacity * strength_range, 0.0, TAU, 64, crosshair_color, 2.0 * px)
+	else:
+		fill.a = 0.25
+		image_view.draw_circle(adjust_center, radius, fill)
+	image_view.draw_arc(adjust_center, radius, 0.0, TAU, 64, Color(0, 0, 0, 0.6), 3.0 * px)
+	image_view.draw_arc(adjust_center, radius, 0.0, TAU, 64, crosshair_color, px)
+	var label := "Size: %d" % int(brushsize) if adjust_mode == E_ADJUST_MODE.SIZE else "Strength: %d%%" % int(round(opacity * 100.0))
+	var font := ThemeDB.fallback_font
+	var font_size := 16
+	var text_size : Vector2 = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	# Draw the text at screen size, whatever the zoom
+	image_view.draw_set_transform(adjust_center, 0.0, Vector2.ONE * px)
+	var text_pos := Vector2(-text_size.x * 0.5, font.get_ascent(font_size) * 0.5)
+	image_view.draw_string_outline(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color.BLACK)
+	image_view.draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	image_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

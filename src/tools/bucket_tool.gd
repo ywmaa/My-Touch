@@ -1,125 +1,138 @@
 extends ToolBase
 
+## Fills the area under the click, as seen on the canvas (all visible layers), into the
+## active paint layer. The fill is stored as a stroke, so it undoes and saves like the brush.
 
-var fill_mode := 0
-var tolerance := 0.0
+enum E_FILL_MODE { CONTIGUOUS, GLOBAL }
+var fill_mode : E_FILL_MODE = E_FILL_MODE.CONTIGUOUS
+var tolerance := 0.1
+## Grows the fill under the soft edges of the lines, so no light halo is left between them.
+var grow := 1
+var drawing_color1 := Color.BLACK
+var drawing_color2 := Color.WHITE
+var switch_color_function : Callable = switch_color
 
-var drawing_color := Color.BLACK
-var start_color := Color.TRANSPARENT
-var affected_pixels := BitMap.new()
-var last_affected_rect := Rect2i()
-var copy_from_whole_canvas: bool = true
-var image_to_copy : Image
-
-var edited_object
-var EditedImage : Image
+## Seconds the filling animation lasts, at most.
+const ANIMATION_MAX_DURATION := 0.8
+const ANIMATION_MIN_DURATION := 0.3
 
 func _init():
 	tool_name = "Bucket Tool"
-	tool_button_shortcut = "Shift+F"
-	tool_desc = ""
+	tool_button_shortcut = "K"
+	tool_desc = "Click to fill an area with the color (hold Shift to fill every matching pixel)"
 	tool_icon = get_icon_from_project_folder("bucket")
+
 func get_inspector_properties():
-	var PropertiesView : Array = []
-	var PropertiesGroups : Array[String] = []
-	PropertiesGroups.append("Settings")
-	PropertiesGroups.append("Color")
+	var PropertiesGroups : Array[String] = ["Settings", "Color"]
 	var PropertiesToShow : Dictionary = {}
-	PropertiesToShow["copy_from_whole_canvas"] = "Settings"
-	PropertiesToShow["tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["fill_mode,Contiguous,Global"] = "Settings"
-	PropertiesToShow["drawing_color"] = "Color"
-	PropertiesView.append(PropertiesGroups)
-	PropertiesView.append(PropertiesToShow)
-	return PropertiesView
+	PropertiesToShow["tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
+	PropertiesToShow["grow:minvalue:0:maxvalue:4:step:1"] = "Settings"
+	PropertiesToShow["drawing_color1"] = "Color"
+	PropertiesToShow["drawing_color2"] = "Color"
+	PropertiesToShow["switch_color_function"] = "Color"
+	return [PropertiesGroups, PropertiesToShow]
 
-
+func switch_color():
+	var color1 : Color = drawing_color1
+	drawing_color1 = drawing_color2
+	drawing_color2 = color1
+	changed.emit()
 
 func shortcut_pressed():
 	if Input.is_action_just_pressed("bucket") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
-		ToolsManager.shortcut_tool = self
-		enable_tool()
+		fill(ToolsManager.current_mouse_position)
 		return
-	if Input.is_action_just_pressed("mouse_left"):
-		if ToolsManager.current_tool == self:
-			enable_tool()
-			return
+	if Input.is_action_just_pressed("mouse_left") and ToolsManager.current_tool == self:
+		fill(ToolsManager.current_mouse_position)
 
-func mouse_pressed(
-	_event : InputEventMouseButton,
-	_image : base_layer,
-):
+func mouse_pressed(_event : InputEventMouseButton, _image : base_layer):
 	pass
-
-
-func enable_tool(): # Save History and Enable Tool
-	edited_object = ToolsManager.get_paint_layer()
-
-	EditedImage = edited_object.main_object.texture.get_image()
-	if copy_from_whole_canvas:
-		image_to_copy = mt_globals.main_window.get_node("AppRender").get_texture().get_image()
-	else:
-		image_to_copy = EditedImage
-	start_color = image_to_copy.get_pixelv(ToolsManager.current_mouse_position)
-	affected_pixels.create(EditedImage.get_size())
-	var _task : TaskManager.Task = TaskManager.create_task(fill.bind(ToolsManager.current_mouse_position))
-	confirm_tool()
-#	ToolsManager.current_project.undo_redo.create_action("Move Layers")
-#	for selected in ToolsManager.current_project.layers_container.selected_layers:
-#		ToolsManager.current_project.undo_redo.add_undo_property(selected,"position",selected.position)
-	super.enable_tool()
-func cancel_tool(): # Redo Actions
-	
-#	if ToolsManager.current_project.layers_container.selected_layers:
-#		for selected in ToolsManager.current_project.layers_container.selected_layers:
-#			ToolsManager.current_project.undo_redo.add_do_property(selected, "position", selected.position)
-#		ToolsManager.current_project.undo_redo.commit_action()
-#		for selected in ToolsManager.current_project.layers_container.selected_layers:
-#			ToolsManager.current_project.undo_redo.undo()
-	super.cancel_tool()
-func confirm_tool(): # Confirm Actions
-	super.confirm_tool()
-#	if EditedImage:
-#		EditedImage.save_png(ToolsManager.current_project.layers_container.selected_layers[0].image_path)
-#	ToolsManager.current_project.layers_container.selected_layers[0].texture = ImageTexture.create_from_image(EditedImage)
-#	ToolsManager.current_project.layers_container.selected_layers[0].image.texture = ToolsManager.current_project.layers_container.selected_layers[0].texture
-#	if ToolsManager.current_project.layers_container.selected_layers:
-#		for selected in ToolsManager.current_project.layers_container.selected_layers:
-#			ToolsManager.current_project.undo_redo.add_do_property(selected, "position", selected.position)
-#		ToolsManager.current_project.undo_redo.commit_action()
-	
-
-
-func fill(start_pos : Vector2):
-	last_affected_rect = ImageFillTools.fill_on_image(
-		image_to_copy,
-		affected_pixels,
-		start_pos,
-		tolerance,
-		(fill_mode == 0) != Input.is_key_pressed(KEY_SHIFT),
-		selection
-	)
-	for i in EditedImage.get_width():
-		for j in EditedImage.get_height():
-			if affected_pixels.get_bit(i, j):
-				set_image_pixel(EditedImage, i, j, drawing_color)
-	apply_texture()
-	
-	
-func apply_texture():
-	if edited_object:
-		edited_object.main_object.texture.update(EditedImage) #= ImageTexture.create_from_image(EditedImage)
-		edited_object.save_paint_image()
-#	tool_active = false
-#	confirm_tool()
-
-
 
 func mouse_moved(_event : InputEventMouseMotion):
 	pass
 
-func draw_preview(_image_view : CanvasItem, _mouse_position : Vector2i):
-	if !tool_active: return
+func key_pressed(_event : InputEventKey):
+	pass
 
-#	image_view.draw_rect(Rect2(mouse_position, Vector2.ONE), Color.WHITE)
-#	ImageFillTools.draw_bitmap(image_view, affected_pixels, drawing_color)
+func fill(canvas_position : Vector2):
+	if !ToolsManager.current_project:
+		return
+	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	var start := Vector2i(canvas_position.floor())
+	if is_out_of_bounds(start, canvas_image.get_size()):
+		return
+	if filling:
+		return
+	# Shift flips the mode, like other paint apps
+	var contiguous : bool = (fill_mode == E_FILL_MODE.CONTIGUOUS) != Input.is_key_pressed(KEY_SHIFT)
+	var project := ToolsManager.current_project
+	var color := drawing_color1
+	var p_grow := grow
+	var p_tolerance := tolerance
+	# Big areas take a moment, compute them off the main thread so the app doesn't freeze
+	filling = true
+	fill_task = WorkerThreadPool.add_task(func():
+		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous)
+		_finish_fill.call_deferred(result, project, start, color, p_grow)
+	, false, "Bucket Fill")
+
+## Set while a fill is being computed, further clicks are ignored until it's done.
+var filling : bool = false
+var fill_task : int = -1
+
+func _finish_fill(result : Dictionary, project : Project, start : Vector2i, color : Color, p_grow : int):
+	filling = false
+	WorkerThreadPool.wait_for_task_completion(fill_task) # Already finishing, frees the task
+	var mask : Image = result.mask
+	if mask.is_empty() or project != ToolsManager.current_project:
+		return
+	var rect : Rect2i = result.rect
+
+	var layer := ToolsManager.get_paint_layer() as paint_layer
+	var layer_node := layer.main_object as Node2D
+	# The canvas render and the layer may not share the same origin
+	var layer_position : Vector2 = layer_node.get_global_transform().affine_inverse() * Vector2(rect.position)
+
+	var stroke := Stroke.new()
+	stroke.type = Stroke.TYPE.FILL
+	stroke.set_fill(mask, layer_position, color, p_grow)
+
+	var undo_redo : UndoRedo = project.undo_redo
+	undo_redo.create_action("Bucket Fill")
+	undo_redo.add_undo_property(layer, "strokes", layer.strokes.duplicate())
+	var new_strokes : Array[Stroke] = layer.strokes.duplicate()
+	new_strokes.append(stroke)
+	undo_redo.add_do_property(layer, "strokes", new_strokes)
+	undo_redo.add_do_method(layer_node.add_child.bind(stroke.stroke_node))
+	undo_redo.add_do_reference(stroke.stroke_node)
+	undo_redo.add_do_method(layer_node.queue_redraw)
+	undo_redo.add_undo_method(layer_node.remove_child.bind(stroke.stroke_node))
+	undo_redo.add_undo_method(layer_node.queue_redraw)
+	undo_redo.commit_action()
+	stroke.need_redraw = false
+
+	if mt_globals.get_config("animate_fill"):
+		animate(stroke, Vector2(start - rect.position), rect.size)
+	ProjectsManager.send_changed_signal()
+	ToolsManager.get_node("/root/Editor/MessageLabel").show_step(undo_redo.get_history_count())
+
+## Only for show: the fill is already complete in the layer, the shader reveals it from the click.
+func animate(stroke : Stroke, center : Vector2, fill_size : Vector2i):
+	var material := stroke.stroke_node.material as ShaderMaterial
+	var corners : Array[Vector2] = [Vector2.ZERO, Vector2(fill_size.x, 0), Vector2(0, fill_size.y), Vector2(fill_size)]
+	var max_radius := 1.0
+	for corner in corners:
+		max_radius = maxf(max_radius, center.distance_to(corner))
+	material.set_shader_parameter("center", center)
+	material.set_shader_parameter("max_radius", max_radius)
+	material.set_shader_parameter("progress", 0.0)
+	var duration := clampf(max_radius / 1500.0, ANIMATION_MIN_DURATION, ANIMATION_MAX_DURATION)
+	var tween := ToolsManager.create_tween()
+	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0, duration)\
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
+	if ToolsManager.current_tool != self:
+		return
+	draw_crosshair(image_view, mouse_position, 6, Color.WHITE)

@@ -24,7 +24,7 @@ var TOOLS : Array[ToolBase] = [
 	preload("res://src/tools/brush_tool.gd").new(),
 	preload("res://src/tools/gradient_tool.gd").new(),
 	#preload("res://src/tools/brush_clone_tool.gd").new(),
-	#preload("res://src/tools/bucket_tool.gd").new(),
+	preload("res://src/tools/bucket_tool.gd").new(),
 	preload("res://src/tools/undo_tool_button.gd").new(),
 	preload("res://src/tools/redo_tool_button.gd").new(),
 	preload("res://src/tools/context_menu_tool.gd").new(),

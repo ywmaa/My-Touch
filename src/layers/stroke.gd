@@ -1,7 +1,7 @@
 extends Resource
 class_name Stroke
 
-enum TYPE {CIRCLE, LINE, TEXTURE, GRADIANT}
+enum TYPE {CIRCLE, LINE, TEXTURE, GRADIANT, FILL} # Only append, saved projects store the index
 enum MODE {DRAW, ERASE}
 enum GRADIENT_SHAPE {LINEAR, RADIAL, REFLECTED}
 ## Gradients cover the whole layer, the canvas viewport clips them to the canvas size.
@@ -9,9 +9,12 @@ const GRADIENT_EXTENT := 32768.0
 @export var type : TYPE = TYPE.CIRCLE:
 	set(v):
 		type = v
-		# Gradients are drawn by a polygon with a shader instead of a line
-		if (type == TYPE.GRADIANT) != (stroke_node is Polygon2D):
-			_replace_stroke_node(_create_stroke_node())
+		# Gradients are drawn by a polygon with a shader, fills by a sprite, the rest by a line
+		var new_node := _create_stroke_node()
+		if new_node.get_class() != stroke_node.get_class():
+			_replace_stroke_node(new_node)
+		else:
+			new_node.free()
 @export var mode : MODE = MODE.DRAW
 ## Only used by gradients, points[0] is the start and points[1] the end.
 @export var gradient_shape : GRADIENT_SHAPE = GRADIENT_SHAPE.LINEAR
@@ -21,6 +24,15 @@ const GRADIENT_EXTENT := 32768.0
 @export var color : PackedColorArray = []# = Color.BLACK
 @export var custom_texture : brush_texture_resource
 @export var aliasing : bool
+## Only used by fills: the mask as an L8 PNG (white where filled), placed at points[0].
+@export var fill_mask_png : PackedByteArray = []:
+	set(v):
+		fill_mask_png = v
+		_fill_texture = null
+@export var fill_size : Vector2i
+## Pixels the fill grows by, so it reaches under the soft edges of the lines.
+@export var fill_grow : int = 1
+var _fill_texture : ImageTexture
 var stroke_node: Node2D = Line2D.new()
 var size_curve: Curve = Curve.new()
 var color_gradiant: Gradient = Gradient.new()
@@ -30,8 +42,17 @@ var texture_material : Material = preload("res://src/layers/shaders/texture_mate
 var texture_erase_material : Material = preload("res://src/layers/shaders/texture_erase_material.tres")
 const gradient_fill_shader : Shader = preload("res://src/layers/shaders/gradient_fill.gdshader")
 const gradient_erase_shader : Shader = preload("res://src/layers/shaders/gradient_erase.gdshader")
+const bucket_fill_shader : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
 
 func _create_stroke_node() -> Node2D:
+	if type == TYPE.FILL:
+		var sprite := Sprite2D.new()
+		sprite.centered = false
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var material := ShaderMaterial.new()
+		material.shader = bucket_fill_shader
+		sprite.material = material
+		return sprite
 	if type == TYPE.GRADIANT:
 		var polygon := Polygon2D.new()
 		polygon.polygon = PackedVector2Array([
@@ -116,9 +137,37 @@ func update_gradient():
 	material.set_shader_parameter("end_color", color[1])
 	material.set_shader_parameter("shape", gradient_shape)
 
+## p_mask is an L8 image, white where filled, placed at p_position in the layer.
+func set_fill(p_mask: Image, p_position: Vector2, p_color: Color, p_grow: int):
+	points = PackedVector2Array([p_position])
+	color = PackedColorArray([p_color])
+	fill_grow = p_grow
+	fill_size = p_mask.get_size()
+	fill_mask_png = p_mask.save_png_to_buffer()
+	_fill_texture = ImageTexture.create_from_image(p_mask)
+	update()
+
+func update_fill():
+	var sprite := stroke_node as Sprite2D
+	if _fill_texture == null and !fill_mask_png.is_empty():
+		var image := Image.new()
+		if image.load_png_from_buffer(fill_mask_png) == OK:
+			_fill_texture = ImageTexture.create_from_image(image)
+	sprite.texture = _fill_texture
+	sprite.visible = _fill_texture != null and !points.is_empty()
+	if !sprite.visible:
+		return
+	sprite.position = points[0]
+	var material := sprite.material as ShaderMaterial
+	material.set_shader_parameter("fill_color", color[0] if !color.is_empty() else Color.BLACK)
+	material.set_shader_parameter("grow", fill_grow)
+
 func update_line2D():
 	if type == TYPE.GRADIANT:
 		update_gradient()
+		return
+	if type == TYPE.FILL:
+		update_fill()
 		return
 	var line := stroke_node as Line2D
 	size_curve.clear_points()

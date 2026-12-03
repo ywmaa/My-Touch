@@ -51,6 +51,7 @@ const DEFAULT_CONFIG = {
 	save_inactive_project = true,
 	use_drawer = true,
 	keep_drawer_open = false,
+	animate_fill = true,
 	use_native_file_dialog = false,
 	vsync = true,
 	fps_limit = 145,

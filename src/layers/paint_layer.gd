@@ -75,6 +75,13 @@ func get_local_bounds() -> Rect2:
 			continue
 		if stroke.mode == Stroke.MODE.ERASE:
 			continue
+		if stroke.type == Stroke.TYPE.FILL:
+			if stroke.points.is_empty():
+				continue
+			var fill_rect := Rect2(stroke.points[0], stroke.fill_size).grow(stroke.fill_grow)
+			bounds = fill_rect if !has_bounds else bounds.merge(fill_rect)
+			has_bounds = true
+			continue
 		var half := stroke.size * 0.5
 		for point in stroke.points:
 			var point_rect := Rect2(point - Vector2(half, half), Vector2(stroke.size, stroke.size))
