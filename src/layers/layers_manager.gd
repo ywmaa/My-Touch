@@ -103,7 +103,7 @@ func move_layer_into(layer : base_layer, target_parent : base_layer, index : int
 
 ## Puts [param layer] at exactly [param index] of [param parent]'s children (or the top level).
 func _place_layer(layer : base_layer, parent : base_layer, index : int) -> void:
-	var from_array : Array = find_parent_array(layer)
+	var from_array = find_parent_array(layer) # null for a layer not placed yet (new, or deleted)
 	if from_array != null:
 		from_array.erase(layer)
 	var to_array : Array = parent.children if parent else layers

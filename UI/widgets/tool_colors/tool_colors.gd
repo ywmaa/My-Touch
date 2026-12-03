@@ -4,7 +4,7 @@ class_name ToolColors
 ## The current tool's two colors as overlapping circles in the toolbar (primary in front).
 ## Tap a circle to open the tool settings, tap the arrow to swap them, drag a circle to drop
 ## its color on a picker or on the canvas, drop a color on a circle to set it.
-## Hidden for tools without colors.
+## For tools without colors (e.g. the color picker), shows the last tool with colors.
 
 const PRIMARY_PROPERTY := "drawing_color1"
 const SECONDARY_PROPERTY := "drawing_color2"
@@ -22,7 +22,7 @@ func _ready():
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func _process(_delta):
-	var tool := ToolsManager.current_tool
+	var tool := _tool()
 	var has_colors : bool = tool != null and PRIMARY_PROPERTY in tool
 	if visible != has_colors:
 		visible = has_colors
@@ -46,7 +46,7 @@ func _swap_center() -> Vector2:
 	return size * 0.5 + Vector2(_radius() * 1.0, -_radius() * 1.0)
 
 func _has_secondary() -> bool:
-	return ToolsManager.current_tool != null and SECONDARY_PROPERTY in ToolsManager.current_tool
+	return _tool() != null and SECONDARY_PROPERTY in _tool()
 
 func _draw():
 	if _last_colors.is_empty():
@@ -96,7 +96,7 @@ func _gui_input(event : InputEvent):
 			accept_event()
 
 func _swap():
-	var tool := ToolsManager.current_tool
+	var tool := _tool()
 	if tool.has_method("switch_color"):
 		tool.switch_color()
 	else:
@@ -110,7 +110,7 @@ func _get_drag_data(at_position : Vector2):
 	if property == "":
 		return null
 	_press_position = Vector2.INF
-	return ColorDrag.begin(self, ToolsManager.current_tool.get(property))
+	return ColorDrag.begin(self, _tool().get(property))
 
 func _can_drop_data(_at_position : Vector2, data) -> bool:
 	return ColorDrag.is_color(data) and visible
@@ -119,5 +119,12 @@ func _drop_data(at_position : Vector2, data) -> void:
 	var property := _color_at(at_position)
 	if property == "":
 		property = PRIMARY_PROPERTY
-	ToolsManager.current_tool.set(property, data)
-	ToolsManager.current_tool.changed.emit() # Refreshes the tool settings
+	_tool().set(property, data)
+	_tool().changed.emit() # Refreshes the tool settings
+
+## The current tool, or the one the color picker picks for when the current tool has no colors.
+func _tool() -> ToolBase:
+	var tool := ToolsManager.current_tool
+	if tool != null and PRIMARY_PROPERTY in tool:
+		return tool
+	return ToolsManager.last_color_tool

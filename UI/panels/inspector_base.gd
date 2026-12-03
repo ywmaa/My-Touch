@@ -11,7 +11,10 @@ func _ready():
 	current_object_changed.connect(create_ui)
 
 
+var _built_keys : Array = [] # The properties the UI was built for
+
 func create_ui():
+	_built_keys = _property_keys()
 	#print("(" + get_script().resource_path.get_file() + ") UI Refresh")
 	properties_box.clear()
 	
@@ -106,7 +109,17 @@ func create_ui():
 					continue
 		properties_box.end_group()
 	
+## Property keys of the current object (they change when e.g. a brush preset is added).
+func _property_keys() -> Array:
+	if !current_object or !current_object.has_method("get_inspector_properties"):
+		return []
+	var view = current_object.get_inspector_properties()
+	return view[1].keys() if view is Array and view.size() > 1 else []
+
 func update():
+	if _property_keys() != _built_keys: # Different settings now: rebuild instead of updating
+		create_ui()
+		return
 	for k in properties_box._keys:
 		properties_box._keys[k] = current_object.get(k)
 	properties_box.update()

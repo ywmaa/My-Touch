@@ -76,6 +76,9 @@ static func register_all(r):
 		func(a): return layer_select(a)).with_examples(["layer.select layer=sky"])
 	r.register("layer.delete", "Deletes a layer (undoable).", [MTCommand.param("layer", "layer", "the layer's name")],
 		func(a): return layer_delete(a))
+	r.register("layer.convert_to_raster", "Turns a layer (e.g. a vector brush layer) into a paint (RASTER) layer with the same look, name and place. Undoable.",
+		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return await layer_convert(a)) \
+		.with_examples(["layer.convert_to_raster layer=sketch"])
 	r.register("layer.get", "A layer's properties (as in the inspector) with their values.", [MTCommand.param("layer", "layer", "the layer's name")],
 		func(a): return layer_get(a)).with_result("{property: value}")
 	var layer_set : MTCommand = r.register("layer.set", "Sets layer properties (any shown by layer.get, e.g. opacity, hidden, position). Undoable.",
@@ -94,6 +97,20 @@ static func register_all(r):
 		func(a): return await brush_stroke(a)) \
 		.with_examples(["brush.set brushsize=12 drawing_color1=#202020; brush.stroke points=\"10,10 200,80 300,60\"",
 			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\""])
+	r.register("color.pick", "Picks the color shown at a point into a tool's color (as the Color Picker tool).",
+		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
+		MTCommand.param("tool", "string", "tool to set (empty: the last painting tool)", ""),
+		MTCommand.param("from_layer", "bool", "only the active paint layer, not everything visible", false),
+		MTCommand.param("secondary", "bool", "set the second color instead of the first", false)],
+		func(a): return await color_pick(a)).with_result("the picked color").with_examples(["color.pick x=40 y=60"])
+	r.register("brush.preset_save", "Saves the current brush settings as a preset (replaces one with the same name).",
+		[MTCommand.param("name", "string", "preset name")], func(a): return find_tool("brush").save_preset(a.name)) \
+		.with_examples(["brush.set brushsize=8 hardness=1; brush.preset_save name=\"fine liner\""])
+	r.register("brush.preset_load", "Loads a brush preset.", [MTCommand.param("name", "string", "preset name")],
+		func(a): return a.name if find_tool("brush").load_preset(a.name) else MTCommand.fail("No preset \"%s\" (see brush.preset_list)" % a.name))
+	r.register("brush.preset_delete", "Deletes a brush preset.", [MTCommand.param("name", "string", "preset name")],
+		func(a): return a.name if find_tool("brush").delete_preset(a.name) else MTCommand.fail("No preset \"%s\"" % a.name))
+	r.register("brush.preset_list", "The saved brush presets.", [], func(_a): return Array(find_tool("brush").get_preset_names()))
 	r.register("bucket.fill", "Fills the area under a point (as the canvas shows it) with a color, on the active paint layer. Uses the bucket settings (bucket.set: tolerance, grow, fill_mode).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("color", "color", "fill color (empty: the bucket's color)", ""),
@@ -188,7 +205,7 @@ static func actions_of(tool : ToolBase) -> Array:
 		return actions
 	for key in view[1].keys():
 		var property : String = key.split(":")[0].split(",")[0]
-		if tool.get(property) is Callable:
+		if tool.get(property) is Callable and !property.ends_with("_dialog_function"): # Dialogs need someone at the screen
 			actions.append({"name": property.trim_suffix("_function"), "property": property})
 	return actions
 
@@ -440,3 +457,21 @@ static func _description_of(object : Object, property : String) -> String:
 		if descriptions.has(property):
 			return descriptions[property]
 	return property.capitalize()
+
+static func color_pick(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var tool : ToolBase = find_tool(a.tool) if a.tool != "" else ToolsManager.last_color_tool
+	if tool == null:
+		tool = find_tool("brush")
+	if !("drawing_color1" in tool):
+		return MTCommand.fail("%s has no colors" % tool.tool_name)
+	await RenderingServer.frame_post_draw # Pick what the canvas shows now
+	var color := ToolsManager.pick_color(Vector2(a.x, a.y), tool, a.from_layer, "drawing_color2" if a.secondary else "drawing_color1")
+	return color if color.a > 0.0 else MTCommand.fail("Nothing at %d,%d to pick" % [a.x, a.y])
+
+static func layer_convert(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	if layer is raster_layer: return MTCommand.fail("\"%s\" is already a paint layer" % a.layer)
+	var converted : raster_layer = await raster_layer.convert_from(layer)
+	return converted.name

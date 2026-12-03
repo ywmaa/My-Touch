@@ -43,6 +43,7 @@ BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER
 - **Brush Tool** (`brush`): Paints or erases on the active paint layer: round, texture or pencil tip, size, hardness, opacity, flow, spacing, pen pressure (F: size, Shift+F: strength)
 - **Gradient Tool** (`gradient`): Drag to create a gradient layer, drag its ends to edit it
 - **Bucket Tool** (`bucket`): Click to fill an area with the color (hold Shift to fill every matching pixel)
+- **Color Picker Tool** (`color_picker`): Click the canvas to pick a color for the last painting tool (Alt+click picks while painting)
 
 ## Commands
 
@@ -77,6 +78,38 @@ The Brush Tool settings and their values.
 
 Returns: {setting: value}
 
+#### `brush.preset_delete`
+
+Deletes a brush preset.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | preset name |
+
+#### `brush.preset_list`
+
+The saved brush presets.
+
+#### `brush.preset_load`
+
+Loads a brush preset.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | preset name |
+
+#### `brush.preset_save`
+
+Saves the current brush settings as a preset (replaces one with the same name).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | preset name |
+
+```
+brush.set brushsize=8 hardness=1; brush.preset_save name="fine liner"
+```
+
 #### `brush.set`
 
 Changes Brush Tool settings (the ones in the tool settings panel).
@@ -93,6 +126,7 @@ Changes Brush Tool settings (the ones in the tool settings panel).
 | `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
+| `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `brush.stroke`
 
@@ -172,6 +206,43 @@ canvas.snapshot max_size=512
 canvas.snapshot path=/tmp/canvas.png
 ```
 
+### color
+
+#### `color.pick`
+
+Picks the color shown at a point into a tool's color (as the Color Picker tool).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | canvas x |
+| `y` | float | required | canvas y |
+| `tool` | string |  | tool to set (empty: the last painting tool) |
+| `from_layer` | bool | false | only the active paint layer, not everything visible |
+| `secondary` | bool | false | set the second color instead of the first |
+
+Returns: the picked color
+
+```
+color.pick x=40 y=60
+```
+
+### color_picker
+
+#### `color_picker.get`
+
+The Color Picker Tool settings and their values.
+
+Returns: {setting: value}
+
+#### `color_picker.set`
+
+Changes Color Picker Tool settings (the ones in the tool settings panel).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `sample` | enum: Canvas / Active layer |  | Canvas: the color you see; Active layer: only the active paint layer's color |
+| `slot` | enum: Primary color / Secondary color |  | which of the tool's two colors gets the picked one |
+
 ### edit
 
 #### `edit.redo`
@@ -227,6 +298,18 @@ Returns: the new layer's name
 ```
 layer.add type=RASTER name=sky
 layer add type=GRADIENT
+```
+
+#### `layer.convert_to_raster`
+
+Turns a layer (e.g. a vector brush layer) into a paint (RASTER) layer with the same look, name and place. Undoable.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+
+```
+layer.convert_to_raster layer=sketch
 ```
 
 #### `layer.delete`

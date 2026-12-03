@@ -109,6 +109,11 @@ func get_inspector_properties():
 		PropertiesToShow["jaggies_removal"] = "Pencil"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		PropertiesToShow["current_brush_texture_resource"] = "Texture"
+	PropertiesGroups.append("Presets")
+	PropertiesToShow[_preset_property_key()] = "Presets"
+	PropertiesToShow["save_preset_dialog_function"] = "Presets"
+	if _current_preset != "":
+		PropertiesToShow["delete_preset_dialog_function"] = "Presets"
 	PropertiesView.append(PropertiesGroups)
 	PropertiesView.append(PropertiesToShow)
 	return PropertiesView
@@ -441,12 +446,21 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 		return
 	ToolsManager.current_mouse_position = points[0]
 	enable_tool()
+	# Vector layers add a point only after the pen moved a bit (they expect many small mouse
+	# moves), so long segments are walked in small steps. Raster layers space their dabs themselves.
+	var step : float = INF if edited_object is raster_layer else maxf(brushsize * 0.25, 1.0)
 	for i in range(1, points.size()):
-		var motion := InputEventMouseMotion.new()
-		motion.relative = points[i] - ToolsManager.current_mouse_position
-		motion.pressure = pressures[i] if i < pressures.size() else 1.0
-		ToolsManager.current_mouse_position = points[i]
-		mouse_moved(motion)
+		var from := ToolsManager.current_mouse_position
+		var steps := maxi(1, ceili(from.distance_to(points[i]) / step))
+		for s in range(1, steps + 1):
+			var t := float(s) / steps
+			var at := from.lerp(points[i], t)
+			var motion := InputEventMouseMotion.new()
+			motion.relative = at - ToolsManager.current_mouse_position
+			var pressure_from : float = pressures[i - 1] if i - 1 < pressures.size() else 1.0
+			motion.pressure = lerpf(pressure_from, pressures[i] if i < pressures.size() else 1.0, t)
+			ToolsManager.current_mouse_position = at
+			mouse_moved(motion)
 	var layer = edited_object
 	confirm_tool()
 	if layer is raster_layer:
@@ -468,4 +482,84 @@ func get_property_descriptions() -> Dictionary:
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
 		"copy_from_whole_canvas": "clone: sample everything visible, not only the layer",
+		"preset": "load a saved brush preset by name (see brush.preset_list)",
 	}
+
+# -----------------------------------------------------------------------
+#                Brush presets (saved for the user, not per project)
+# -----------------------------------------------------------------------
+
+const PRESETS_PATH := "user://brush_presets.cfg"
+## Settings a preset keeps.
+const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
+	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal"]
+
+## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
+var preset : int = 0:
+	set(v):
+		var names := get_preset_names()
+		if v > 0 and v <= names.size():
+			load_preset(names[v - 1])
+		preset = 0
+var _current_preset : String = ""
+var save_preset_dialog_function : Callable = _save_preset_dialog
+var delete_preset_dialog_function : Callable = func(): delete_preset(_current_preset)
+
+func _preset_property_key() -> String:
+	var names := get_preset_names()
+	var label := "(%s)" % (_current_preset if _current_preset != "" else ("choose a preset" if !names.is_empty() else "no presets yet"))
+	return "preset," + ",".join([label] + Array(names))
+
+static func _load_presets() -> ConfigFile:
+	var config := ConfigFile.new()
+	config.load(PRESETS_PATH)
+	return config
+
+func get_preset_names() -> PackedStringArray:
+	var names := _load_presets().get_sections()
+	names.sort()
+	return names
+
+## Saves the current settings under a name (replaces a preset with that name).
+func save_preset(preset_name : String) -> String:
+	preset_name = preset_name.strip_edges().replace(",", " ") # Commas would split the picker list
+	if preset_name == "":
+		return ""
+	var config := _load_presets()
+	if config.has_section(preset_name):
+		config.erase_section(preset_name)
+	for property in PRESET_PROPERTIES:
+		config.set_value(preset_name, property, get(property))
+	config.save(PRESETS_PATH)
+	_current_preset = preset_name
+	changed.emit()
+	return preset_name
+
+func load_preset(preset_name : String) -> bool:
+	var config := _load_presets()
+	if !config.has_section(preset_name):
+		return false
+	for property in config.get_section_keys(preset_name):
+		if property in PRESET_PROPERTIES:
+			set(property, config.get_value(preset_name, property))
+	_current_preset = preset_name
+	changed.emit()
+	return true
+
+func delete_preset(preset_name : String) -> bool:
+	var config := _load_presets()
+	if !config.has_section(preset_name):
+		return false
+	config.erase_section(preset_name)
+	config.save(PRESETS_PATH)
+	if _current_preset == preset_name:
+		_current_preset = ""
+	changed.emit()
+	return true
+
+func _save_preset_dialog():
+	var dialog = load("res://UI/windows/line_dialog/line_dialog.tscn").instantiate()
+	mt_globals.main_window.add_child(dialog)
+	var result : Dictionary = await dialog.enter_text("Save Brush Preset", "Preset name:", _current_preset)
+	if result.get("ok", false):
+		save_preset(result.text)

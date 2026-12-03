@@ -378,3 +378,58 @@ func _resize_pixels(canvas_size : Vector2i):
 	pixels.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	if image and !image.is_empty():
 		_draw_once([_copy_node(image, Vector2i.ZERO)])
+
+# -----------------------------------------------------------------------
+#                       Converting other layers to pixels
+# -----------------------------------------------------------------------
+
+## Replaces a layer (e.g. a vector brush layer) with a raster layer holding what it shows, in the
+## same place, with the same name, opacity and children. One undo step. Returns the new layer.
+static func convert_from(source : base_layer) -> raster_layer:
+	var project := source.parent_project
+	var container := project.layers_container
+	# Render the source alone: hide everything else (and its children), at full opacity
+	var hidden_before := {}
+	for layer in project._all_layers(container.layers):
+		hidden_before[layer] = layer.hidden
+		if layer != source and !container.is_ancestor_of(layer, source):
+			layer.hidden = true
+	source.hidden = false
+	var opacity_before : float = source.opacity
+	source.opacity = 1.0
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	for layer in hidden_before:
+		layer.hidden = hidden_before[layer]
+	source.opacity = opacity_before
+
+	var converted := raster_layer.new()
+	converted.name = source.name
+	converted.parent_project = project
+	converted.opacity = opacity_before
+	converted.hidden = hidden_before[source]
+	converted._loaded = true
+	converted.refresh()
+	await converted._draw_once([converted._copy_node(image, Vector2i.ZERO)])
+
+	var parent := source.parent
+	var index : int = container.find_parent_array(source).find(source)
+	var children : Array = source.children.duplicate()
+	var undo_redo := project.undo_redo
+	undo_redo.create_action("Convert to Raster Layer")
+	undo_redo.add_do_method(container._place_layer.bind(converted, parent, index))
+	for i in children.size():
+		undo_redo.add_do_method(container._place_layer.bind(children[i], converted, i))
+	undo_redo.add_do_method(container.remove_layer.bind(source))
+	undo_redo.add_undo_method(container._place_layer.bind(source, parent, index))
+	for i in children.size():
+		undo_redo.add_undo_method(container._place_layer.bind(children[i], source, i))
+	undo_redo.add_undo_method(container.remove_layer.bind(converted))
+	undo_redo.add_do_reference(converted)
+	undo_redo.add_undo_reference(source)
+	undo_redo.commit_action()
+	container.selected_layers.erase(converted)
+	container.selected_layers.insert(0, converted)
+	container._on_layers_changed()
+	return converted

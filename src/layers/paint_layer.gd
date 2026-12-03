@@ -58,7 +58,8 @@ func get_copy(_name: String = "copy"):
 	var layer = paint_layer.new()
 	layer.init(_name, parent_project, parent)
 	for k in get_inspector_properties()[1].keys(): # Copy Properties
-		layer.set(k, get(k))
+		if !(get(k) is Callable): # Buttons belong to their own layer
+			layer.set(k, get(k))
 	layer.strokes = strokes.duplicate(true)
 	return layer
 func get_rect() -> Rect2:
@@ -92,3 +93,12 @@ func get_local_bounds() -> Rect2:
 #	var camera = graph.camera
 #	var canvas_position : Vector2 = graph.size/2-camera.offset*(camera.zoom)
 #	return Rect2(canvas_position+(main_object.position*camera.zoom)-(Vector2(10,10)*main_object.scale*camera.zoom/2),Vector2(10,10)*main_object.scale*camera.zoom)
+
+## Layer Inspector button: turns this vector layer into a paint (raster) layer.
+var convert_to_raster_function : Callable = func(): raster_layer.convert_from(self)
+
+func get_inspector_properties() -> Array:
+	var view := super.get_inspector_properties()
+	view[0].append("Convert")
+	view[1]["convert_to_raster_function"] = "Convert"
+	return view

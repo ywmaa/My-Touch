@@ -25,6 +25,7 @@ var TOOLS : Array[ToolBase] = [
 	preload("res://src/tools/gradient_tool.gd").new(),
 	#preload("res://src/tools/brush_clone_tool.gd").new(),
 	preload("res://src/tools/bucket_tool.gd").new(),
+	preload("res://src/tools/color_picker_tool.gd").new(),
 	preload("res://src/tools/undo_tool_button.gd").new(),
 	preload("res://src/tools/redo_tool_button.gd").new(),
 	preload("res://src/tools/context_menu_tool.gd").new(),
@@ -34,6 +35,8 @@ var TOOLS : Array[ToolBase] = [
 ]
 var current_tool : ToolBase
 var shortcut_tool : ToolBase
+## The last current tool with colors (brush, bucket, gradient): the color picker sets its color.
+var last_color_tool : ToolBase
 var current_project : Project
 var camera : Camera2D
 @export var smooth_mode : bool = false
@@ -112,6 +115,11 @@ func _process(_delta):
 			left_mouse_cursor_visible = mt_globals.show_left_tool_icon
 			# A click that confirms active tools (e.g. moving with the G shortcut) must not
 			# also start the current tool, so only the active tools get it.
+			# Alt+click picks a color for the current tool instead of using it
+			if Input.is_action_just_pressed("mouse_left") and Input.is_key_pressed(KEY_ALT) \
+					and current_tool and "drawing_color1" in current_tool and !current_tool.tool_active:
+				pick_color(current_mouse_position, current_tool)
+				break
 			var active_tools : Array[ToolBase] = []
 			if Input.is_action_just_pressed("mouse_left"):
 				active_tools = TOOLS.filter(func(tool): return tool.tool_active)
@@ -136,6 +144,8 @@ func assign_tool(_p_name: String, button: int) -> void:
 		TOOLS[button].enable_tool()
 		return
 	current_tool = TOOLS[button]
+	if "drawing_color1" in current_tool:
+		last_color_tool = current_tool
 	emit_signal("tool_changed",current_tool)
 	update_tool_cursors()
 
@@ -175,3 +185,30 @@ func get_tool(p_tool_name : String) -> ToolBase:
 		if tool.tool_name == p_tool_name:
 			return tool
 	return null
+
+## The color shown at a canvas position (or the active paint layer's color there), with straight
+## alpha. Reads the pixels back from the GPU, so only on clicks, not every frame.
+func sample_color(canvas_position : Vector2, from_active_layer : bool = false) -> Color:
+	var image : Image
+	var layer := current_project.layers_container.get_active_layer() if current_project else null
+	if from_active_layer and layer is raster_layer:
+		image = layer.get_image()
+	else:
+		image = mt_globals.main_window.app_render.get_texture().get_image()
+	var pixel := Vector2i(canvas_position.floor())
+	if pixel.x < 0 or pixel.y < 0 or pixel.x >= image.get_width() or pixel.y >= image.get_height():
+		return Color(0, 0, 0, 0)
+	var color := image.get_pixelv(pixel)
+	if color.a > 0.0: # Stored premultiplied
+		color = Color(color.r / color.a, color.g / color.a, color.b / color.a, color.a)
+	return color
+
+## Picks the color at the position into a tool's color (drawing_color1 by default).
+func pick_color(canvas_position : Vector2, tool : ToolBase, from_active_layer : bool = false, property : String = "drawing_color1") -> Color:
+	var color := sample_color(canvas_position, from_active_layer)
+	if color.a <= 0.0:
+		return color # Nothing there, keep the tool's color
+	color.a = 1.0 # The tool's opacity setting handles transparency
+	tool.set(property, color)
+	tool.changed.emit()
+	return color

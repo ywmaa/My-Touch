@@ -57,10 +57,13 @@ Design:
   flow, opacity per stroke through the shared stroke buffer, pressure to size, flow or tint,
   eraser, live preview while painting
 - ✅ 2.3 Undo with changed-rect snapshots (one GPU read before and after each stroke)
-- 🚧 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge);
-  color picking and selection masks ⬜
-- ⬜ 2.5 Brush presets (save/load brush settings)
-- ⬜ 2.6 "Convert to raster layer" for vector brush layers
+- 🚧 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge); color
+  picking ✅ (Color Picker tool, I key, Alt+click while painting, `color.pick`); selection masks
+  ⬜ (the app has no pixel selections yet: needs a selection mask feature first)
+- ✅ 2.5 Brush presets: save/load/delete in the brush settings and `brush.preset_*` commands,
+  kept for the user (`user://brush_presets.cfg`), not per project
+- ✅ 2.6 "Convert to raster layer": Layer Inspector button on vector brush layers and
+  `layer.convert_to_raster` (pixel-identical, keeps name, place, opacity and children, undoable)
 - ⬜ 2.7 Transform raster layers (position/rotation/scale; they're fixed at the canvas origin
   for now, like vector brush layers)
 - ⬜ 2.8 Free the pixel viewports of deleted layers when their undo history goes away (today
