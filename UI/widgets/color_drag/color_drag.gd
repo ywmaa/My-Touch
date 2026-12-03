@@ -30,3 +30,32 @@ static func begin(from : Control, color : Color) -> Color:
 
 static func is_color(data) -> bool:
 	return typeof(data) == TYPE_COLOR
+
+## A color dropped on another one mixes with it, half and half (Shift: replaces it instead).
+static func dropped_color(current : Color, dropped : Color) -> Color:
+	if Input.is_key_pressed(KEY_SHIFT):
+		return dropped
+	return current.lerp(dropped, 0.5)
+
+## Ctrl+C / Ctrl+V over a color (Blender style, by hovering, no click needed): copies it as
+## "#rrggbb" text, pastes any color text. Returns true when it handled the key.
+static func handle_copy_paste(control : Control, event : InputEvent, get_color : Callable, set_color : Callable) -> bool:
+	if !(event is InputEventKey) or !event.pressed or event.echo or !event.is_command_or_control_pressed():
+		return false
+	if event.keycode != KEY_C and event.keycode != KEY_V:
+		return false
+	if !control.is_visible_in_tree() or !control.get_global_rect().has_point(control.get_global_mouse_position()):
+		return false
+	if event.keycode == KEY_C:
+		var color : Color = get_color.call()
+		DisplayServer.clipboard_set("#" + color.to_html(color.a < 1.0))
+	else:
+		var text := DisplayServer.clipboard_get().strip_edges()
+		var pasted := Color.from_string(text, Color(0, 0, 0, -1))
+		if pasted.a < 0.0 and !text.begins_with("#"):
+			pasted = Color.from_string("#" + text, Color(0, 0, 0, -1))
+		if pasted.a < 0.0:
+			return false # Not a color: let the normal paste happen
+		set_color.call(pasted)
+	control.get_viewport().set_input_as_handled() # Not the layer copy/paste
+	return true

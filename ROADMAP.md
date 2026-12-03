@@ -119,8 +119,13 @@ Design:
     shadow live.
 - ✅ **Canvas rulers** (`UI/panels/graph/canvas_ruler.gd`): top and left, in canvas pixels,
   following zoom and pan (1/2/5 steps, minor ticks), mouse position marked. View > Show rulers
-  (Ctrl+Shift+R, remembered). ⬜ Drag guides out of them. The old `UI/panels/graph/Rulers/`
-  scripts are Godot 3 code from another app and unused.
+  (Ctrl+Shift+R, remembered). Fitting the view leaves room for them. The old
+  `UI/panels/graph/Rulers/` scripts are Godot 3 code from another app and unused.
+- ⬜ **Guides dragged out of the rulers:** drag from the top ruler for a horizontal guide, from
+  the left one for a vertical guide; drag a guide to move it, back onto its ruler to delete it.
+  Guides show over the canvas (never exported), snap brush strokes, selections, fills and
+  transforms when near (a "Snap to guides" toggle), can be locked, hidden (View menu) and
+  cleared, and are saved with the project. Commands: `guide.add`, `guide.remove`, `guide.list`.
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.
@@ -173,6 +178,9 @@ Every layer gets an **Effect type**: 2D or 3D.
   File > Projects (thumbnails, open, save as, delete). Preference "Keep unsaved projects as
   drafts". Commands: `project.open`, `project.list`, `project.delete_draft`.
 - ✅ **Drag colors anywhere:** drag from any color picker. While dragging, the cursor shows a
+  Dropped on another picker it mixes the two colors half and half (Shift+drop replaces).
+  Hovering a picker (or the toolbar colors), Ctrl+C copies its color as "#rrggbb" and Ctrl+V
+  pastes a color, Blender style.
   swatch of the dragged color (`set_drag_preview`).
   - Drop on the canvas: fills there exactly like the bucket fill (same tolerance and grow
     settings, same undo). The graph `Preview` gets `_can_drop_data`/`_drop_data` for

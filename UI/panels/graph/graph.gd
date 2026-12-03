@@ -172,3 +172,10 @@ func _layout_rulers():
 	horizontal.size = Vector2(maxf(size.x - thickness, 0.0), thickness)
 	vertical.position = Vector2(0.0, top + thickness)
 	vertical.size = Vector2(thickness, maxf(size.y - top - thickness, 0.0))
+
+## Room the top bar and the rulers take on the left and the top of the view (for fitting).
+func get_view_insets() -> Vector2:
+	var top : float = $TopBar.size.y if $TopBar.visible else 0.0
+	if mt_globals.get_config("show_rulers"):
+		return Vector2(CanvasRuler.THICKNESS, top + CanvasRuler.THICKNESS)
+	return Vector2(0.0, top)

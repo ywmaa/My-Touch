@@ -216,7 +216,8 @@ func zoom_100() -> void:
 
 
 func fit_to_frame(size: Vector2) -> void:
-	offset = size / 2
+	var center := size / 2
+	offset = center
 
 	# Adjust to the rotated size:
 	if rotation != 0.0:
@@ -231,14 +232,18 @@ func fit_to_frame(size: Vector2) -> void:
 		size.y = max(abs(a.y - d.y), abs(b.y - c.y))
 
 	viewport_container = get_parent().get_parent()
-	var h_ratio := size.x / viewport_container.get_rect().size.x
-	var v_ratio := size.y / viewport_container.get_rect().size.y
+	# Fit in the space the rulers and the top bar leave, so they don't cover the canvas edges
+	var insets : Vector2 = viewport_container.get_view_insets() if viewport_container.has_method("get_view_insets") else Vector2.ZERO
+	var available : Vector2 = (viewport_container.get_rect().size - insets - Vector2(16, 16)).max(Vector2.ONE) # And a small margin
+	var h_ratio := size.x / available.x
+	var v_ratio := size.y / available.y
 	var ratio = max(h_ratio, v_ratio)
 	if ratio == 0 or !viewport_container.visible:
 		ratio = 0.1  # Set it to a non-zero value just in case
 
 	ratio = clamp(ratio, 0.1, ratio)
 	zoom = Vector2(1 / ratio, 1 / ratio) - (Vector2.ONE*0.01)
+	offset = center - insets * 0.5 / zoom.x # Centered in that space
 	zoom_changed()
 
 

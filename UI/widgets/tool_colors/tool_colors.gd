@@ -119,7 +119,7 @@ func _drop_data(at_position : Vector2, data) -> void:
 	var property := _color_at(at_position)
 	if property == "":
 		property = PRIMARY_PROPERTY
-	_tool().set(property, data)
+	_tool().set(property, ColorDrag.dropped_color(_tool().get(property), data)) # Mixes (Shift: replaces)
 	_tool().changed.emit() # Refreshes the tool settings
 
 ## The current tool, or the one the color picker picks for when the current tool has no colors.
@@ -128,3 +128,15 @@ func _tool() -> ToolBase:
 	if tool != null and PRIMARY_PROPERTY in tool:
 		return tool
 	return ToolsManager.last_color_tool
+
+## Hovering a circle, Ctrl+C copies its color, Ctrl+V pastes one.
+func _input(event : InputEvent):
+	if !visible or _tool() == null:
+		return
+	var property := _color_at(get_local_mouse_position())
+	if property == "":
+		return
+	ColorDrag.handle_copy_paste(self, event, func(): return _tool().get(property),
+		func(color : Color):
+			_tool().set(property, color)
+			_tool().changed.emit())
