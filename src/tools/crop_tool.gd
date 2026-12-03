@@ -4,7 +4,7 @@ extends ToolBase
 func _init():
 	tool_name = "Crop Tool"
 	tool_button_shortcut = "Shift+V"
-	tool_desc = ""
+	tool_desc = "Resizes the canvas by dragging its edges (V)"
 	tool_icon = get_icon_from_project_folder("crop")
 
 

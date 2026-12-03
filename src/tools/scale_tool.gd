@@ -7,7 +7,7 @@ var axis_position : Vector2 = Vector2.ZERO
 func _init():
 	tool_name = "Scale Tool"
 	tool_button_shortcut = "Shift+S"
-	tool_desc = ""
+	tool_desc = "Scales the selected layers by dragging (S; X/Y lock an axis)"
 	tool_icon = get_icon_from_project_folder("scale")
 
 

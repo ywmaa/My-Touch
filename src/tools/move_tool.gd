@@ -7,7 +7,7 @@ var axis_position : Vector2 = Vector2.ZERO
 func _init():
 	tool_name = "Move Tool"
 	tool_button_shortcut = "Shift+G"
-	tool_desc = ""
+	tool_desc = "Moves the selected layers by dragging (G; X/Y lock an axis)"
 	tool_icon = get_icon_from_project_folder("move")
 
 

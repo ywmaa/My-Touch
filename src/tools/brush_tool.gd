@@ -69,11 +69,11 @@ var canvas_pixels_per_screen_pixel : float = 1.0
 func _init():
 	tool_name = "Brush Tool"
 	tool_button_shortcut = "Shift+B"
-	tool_desc = ""
+	tool_desc = "Paints or erases on the active paint layer: round, texture or pencil tip, size, hardness, opacity, flow, spacing, pen pressure (F: size, Shift+F: strength)"
 	tool_icon = get_icon_from_project_folder("brush")
 
 func get_inspector_properties():
-	if !current_brush_texture_resource:
+	if !current_brush_texture_resource and ToolsManager.current_project: # Also asked with no project (api.describe)
 		for resource in ToolsManager.current_project.resources_container.resources:
 			if resource is brush_texture_resource: 
 				current_brush_texture_resource = resource
@@ -433,3 +433,39 @@ func draw_adjust_preview(image_view : CanvasItem):
 	image_view.draw_string_outline(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color.BLACK)
 	image_view.draw_string(font, text_pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 	image_view.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## Paints a whole stroke along the points (brush.stroke command, scripts). Returns when the
+## stroke is in the layer.
+func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = PackedFloat32Array()):
+	if points.is_empty():
+		return
+	ToolsManager.current_mouse_position = points[0]
+	enable_tool()
+	for i in range(1, points.size()):
+		var motion := InputEventMouseMotion.new()
+		motion.relative = points[i] - ToolsManager.current_mouse_position
+		motion.pressure = pressures[i] if i < pressures.size() else 1.0
+		ToolsManager.current_mouse_position = points[i]
+		mouse_moved(motion)
+	var layer = edited_object
+	confirm_tool()
+	if layer is raster_layer:
+		await layer.stroke_merged
+
+## For the API (api.describe): what each setting does.
+func get_property_descriptions() -> Dictionary:
+	return {
+		"brush_type": "Draw paints, Erase removes paint",
+		"brush_shape": "Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil)",
+		"brushsize": "tip diameter in canvas pixels",
+		"hardness": "edge of the round tip: 0 soft, 1 sharp",
+		"opacity": "the most a stroke covers (overlapping dabs don't go past it)",
+		"flow": "paint per dab: low flow builds up gradually",
+		"spacing": "distance between dabs, as a part of the size",
+		"pen_pressure_usage": "what pen pressure changes",
+		"drawing_color1": "paint color",
+		"drawing_color2": "second color (pressure tint, swap)",
+		"ruler_mode": "pencil: show a ruler crosshair",
+		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
+		"copy_from_whole_canvas": "clone: sample everything visible, not only the layer",
+	}

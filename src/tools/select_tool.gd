@@ -24,7 +24,7 @@ var image_size := Vector2i()
 func _init():
 	tool_name = "Select Tool"
 	tool_button_shortcut = ""
-	tool_desc = ""
+	tool_desc = "Selects layers by clicking them or dragging a box (Ctrl+click: only the top layer)"
 	tool_icon = get_icon_from_project_folder("select")
 	selects_on_click = true
 

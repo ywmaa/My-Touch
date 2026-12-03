@@ -1,0 +1,442 @@
+class_name BuiltinCommands
+
+## The app's commands, registered in the Commands autoload. A new feature adds its commands here
+## (description, typed parameters, an example), unless the automatic ones cover it: tool
+## settings (<tool>.set / .get), tool actions (function settings) and menu items (menu.*).
+
+
+## Tool buttons that aren't tools (they act when pressed, see ToolsManager.assign_tool).
+const BUTTON_TOOLS := ["add_layer", "layer_properties", "toggle_drawer", "layers_panel", "undo", "redo"]
+
+## Layer types layer.add can make, and their scripts.
+const NEW_LAYER_TYPES := {
+	"RASTER": "res://src/layers/raster_layer.gd",
+	"BRUSH": "res://src/layers/paint_layer.gd",
+	"GRADIENT": "res://src/layers/gradient_layer.gd",
+	"TEXT": "res://src/layers/text_layer.gd",
+}
+
+static func register_all(r):
+	# --- api
+	r.register("api.describe", "Describes the app for AI models and scripts: how to call commands, every command with its parameters, the tools, the layer types and the open project.",
+		[MTCommand.param("format", "enum", "json: everything; mcp: the commands as MCP tools; markdown: API.md", "json", {"options": ["json", "mcp", "markdown"]})],
+		func(a): return [r.describe(), r.describe_mcp(), r.describe_markdown()][a.format]) \
+		.with_result("the description (a dictionary, a list of tools or Markdown text)") \
+		.with_examples(["api.describe", "api.describe format=mcp"])
+	r.register("api.commands", "Lists the names of all commands.", [],
+		func(_a): return Array(r.get_command_names())).with_result("list of command names")
+
+	# --- project
+	r.register("project.new", "Creates a new project (canvas) and makes it the current one.",
+		[MTCommand.param("width", "int", "canvas width in pixels", 1920, {"min": 1, "max": 16384}),
+		MTCommand.param("height", "int", "canvas height in pixels", 1080, {"min": 1, "max": 16384}),
+		MTCommand.param("name", "string", "project name", "unnamed"),
+		MTCommand.param("default_layer", "bool", "add the default image layer", false)],
+		func(a): return project_new(a)) \
+		.with_result("the project state (as project.info)") \
+		.with_examples(["project.new width=800 height=600 name=sketch"])
+	r.register("project.info", "The open project: canvas size, layers tree (with each layer's properties), active layer, current tool.", [],
+		func(_a): return project_state() if ToolsManager.current_project else MTCommand.fail("No project open (project.new)")) \
+		.with_result("project state")
+	r.register("project.save", "Saves the current project, to path if given (it then moves there).",
+		[MTCommand.param("path", "path", "where to save (.mt.tres), empty: where it is", "")],
+		func(a): return project_save(a)).writing_files().with_result("the saved path") \
+		.with_examples(["project.save", "project.save path=/home/me/art/sketch.mt.tres"])
+	r.register("project.export_png", "Saves the whole canvas as a PNG image.",
+		[MTCommand.param("path", "path", "the PNG file to write")],
+		func(a): return await canvas_snapshot({"path": a.path, "layer": "", "max_size": 0})) \
+		.writing_files().with_result("the written path").with_examples(["project.export_png path=/tmp/out.png"])
+
+	# --- canvas
+	r.register("canvas.snapshot", "A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
+		[MTCommand.param("path", "path", "save the PNG here instead of returning it", ""),
+		MTCommand.param("layer", "layer", "only this paint (RASTER) layer", ""),
+		MTCommand.param("max_size", "int", "scale down so the longest side is at most this (0: full size)", 0, {"min": 0})],
+		func(a): return await canvas_snapshot(a)) \
+		.with_result("{width, height, png_base64} or {width, height, path}") \
+		.with_examples(["canvas.snapshot max_size=512", "canvas.snapshot path=/tmp/canvas.png"])
+
+	# --- edit
+	r.register("edit.undo", "Undoes the last action.", [], func(_a): return undo(true)).with_result("the undone action's name")
+	r.register("edit.redo", "Redoes the last undone action.", [], func(_a): return undo(false)).with_result("the redone action's name")
+
+	# --- layers
+	r.register("layer.list", "The layers tree of the current project.", [],
+		func(_a): return project_state().layers if ToolsManager.current_project else MTCommand.fail("No project open"))
+	r.register("layer.add", "Adds a layer on top and makes it the active one.",
+		[MTCommand.param("type", "enum", "RASTER: paint (pixels); BRUSH: vector brush strokes; GRADIENT; TEXT", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
+		MTCommand.param("name", "string", "layer name (empty: a free one)", "")],
+		func(a): return layer_add(a)).with_result("the new layer's name") \
+		.with_examples(["layer.add type=RASTER name=sky", "layer add type=GRADIENT"])
+	r.register("layer.import_image", "Adds an image file as a new image layer.",
+		[MTCommand.param("path", "path", "the image file (png, jpg, webp, svg...)")],
+		func(a): return layer_import_image(a))
+	r.register("layer.select", "Makes a layer the active one (tools paint on it).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("add", "bool", "keep the others selected", false)],
+		func(a): return layer_select(a)).with_examples(["layer.select layer=sky"])
+	r.register("layer.delete", "Deletes a layer (undoable).", [MTCommand.param("layer", "layer", "the layer's name")],
+		func(a): return layer_delete(a))
+	r.register("layer.get", "A layer's properties (as in the inspector) with their values.", [MTCommand.param("layer", "layer", "the layer's name")],
+		func(a): return layer_get(a)).with_result("{property: value}")
+	var layer_set : MTCommand = r.register("layer.set", "Sets layer properties (any shown by layer.get, e.g. opacity, hidden, position). Undoable.",
+		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_set_properties(a))
+	layer_set.open_params = true
+	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true"])
+
+	# --- tools
+	r.register("tool.select", "Makes a tool the current one in the app.",
+		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
+		func(a): return tool_select(a)).with_examples(["tool.select tool=brush"])
+	r.register("brush.stroke", "Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one).",
+		[MTCommand.param("points", "points", "the path, canvas pixels"),
+		MTCommand.param("pressures", "floats", "pen pressure per point, 0 to 1 (empty: full)", ""),
+		MTCommand.param("layer", "layer", "paint on this layer instead of the active one", "")],
+		func(a): return await brush_stroke(a)) \
+		.with_examples(["brush.set brushsize=12 drawing_color1=#202020; brush.stroke points=\"10,10 200,80 300,60\"",
+			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\""])
+	r.register("bucket.fill", "Fills the area under a point (as the canvas shows it) with a color, on the active paint layer. Uses the bucket settings (bucket.set: tolerance, grow, fill_mode).",
+		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
+		MTCommand.param("color", "color", "fill color (empty: the bucket's color)", ""),
+		MTCommand.param("layer", "layer", "fill on this layer instead of the active one", ""),
+		MTCommand.param("animate", "bool", "play the filling animation", false)],
+		func(a): return await bucket_fill(a)).with_examples(["bucket.fill x=120 y=80 color=#3366ff"])
+
+## Commands made from the tools and the editor menu (they exist once the editor is ready).
+static func register_automatic(r):
+	for tool in ToolsManager.TOOLS:
+		var id := tool_id(tool)
+		if id in BUTTON_TOOLS:
+			continue
+		var get_specs := func(): return settings_specs(tool)
+		if get_specs.call().is_empty():
+			continue
+		var set_command : MTCommand = r.register(id + ".set", "Changes %s settings (the ones in the tool settings panel)." % tool.tool_name,
+			[], func(a): return tool_set(tool, a), id)
+		set_command.params_provider = get_specs
+		r.register(id + ".get", "The %s settings and their values." % tool.tool_name, [],
+			func(_a): return values_of(tool), id).with_result("{setting: value}")
+		for action in actions_of(tool):
+			r.register(id + "." + action.name, "%s: %s." % [tool.tool_name, action.name.capitalize()], [],
+				func(_a): tool.get(action.property).call(); tool.changed.emit(); return true, id)
+	var editor = mt_globals.main_window
+	for item in editor.MENU:
+		if !item.has("command"):
+			continue
+		var command : MTCommand = r.register("menu." + item.command, "Menu %s." % item.menu.replace("/", " > "), [],
+			func(_a): return await menu_command(item.command), "menu")
+		command.interactive = true
+
+# -----------------------------------------------------------------------
+#                                 Helpers
+# -----------------------------------------------------------------------
+
+static func tool_id(tool : ToolBase) -> String:
+	return tool.tool_name.to_lower().trim_suffix(" tool").replace(" ", "_")
+
+static func find_tool(id : String) -> ToolBase:
+	for tool in ToolsManager.TOOLS:
+		if tool_id(tool) == id or tool.tool_name.to_lower() == id.to_lower():
+			return tool
+	return null
+
+## Parameter specs from an object's inspector properties (tools, layers).
+static func settings_specs(object : Object) -> Array[Dictionary]:
+	var specs : Array[Dictionary] = []
+	if object is ToolBase and tool_id(object) in BUTTON_TOOLS:
+		return specs
+	var view = object.get_inspector_properties()
+	if !(view is Array) or view.size() < 2:
+		return specs
+	for key in view[1].keys():
+		var spec := spec_from_inspector(key, object)
+		if !spec.is_empty():
+			specs.append(spec)
+	return specs
+
+## "name", "name:minvalue:0:maxvalue:1:step:0.01", "name,Option A,Option B", "scale:lock_aspect".
+static func spec_from_inspector(key : String, object : Object) -> Dictionary:
+	if key.contains(","):
+		var parts := key.split(",")
+		var options := Array(parts.slice(1))
+		return {"name": parts[0], "type": "enum", "options": options, "description": _description_of(object, parts[0]),
+			"required": false, "current": options[clampi(int(object.get(parts[0])), 0, options.size() - 1)]}
+	var parts := key.split(":")
+	var property := parts[0]
+	var value = object.get(property)
+	var spec := {"name": property, "required": false, "description": _description_of(object, property)}
+	match typeof(value):
+		TYPE_INT: spec.type = "int"
+		TYPE_FLOAT: spec.type = "float"
+		TYPE_BOOL: spec.type = "bool"
+		TYPE_STRING: spec.type = "path" if property.contains("path") else "string"
+		TYPE_COLOR: spec.type = "color"
+		TYPE_VECTOR2: spec.type = "vector2"
+		_: return {} # Functions are actions, resources aren't settable from text yet
+	for i in range(1, parts.size() - 1):
+		match parts[i]:
+			"minvalue": spec.min = float(parts[i + 1])
+			"maxvalue": spec.max = float(parts[i + 1])
+			"step": spec.step = float(parts[i + 1])
+	spec.current = MTCommand._json_value(value)
+	return spec
+
+## Function settings of a tool (e.g. switch_color_function): actions without parameters.
+static func actions_of(tool : ToolBase) -> Array:
+	var actions : Array = []
+	var view = tool.get_inspector_properties()
+	if !(view is Array) or view.size() < 2:
+		return actions
+	for key in view[1].keys():
+		var property : String = key.split(":")[0].split(",")[0]
+		if tool.get(property) is Callable:
+			actions.append({"name": property.trim_suffix("_function"), "property": property})
+	return actions
+
+static func values_of(object : Object) -> Dictionary:
+	var values := {}
+	var view = object.get_inspector_properties()
+	if !(view is Array) or view.size() < 2:
+		return values
+	for key in view[1].keys():
+		var property : String = key.split(":")[0].split(",")[0]
+		var value = object.get(property)
+		if value is Callable or value is Object:
+			continue
+		var spec := spec_from_inspector(key, object)
+		values[property] = spec.current if spec.get("type") == "enum" else MTCommand._json_value(value)
+	return values
+
+static func tool_set(tool : ToolBase, args : Dictionary):
+	for key in args:
+		tool.set(key, args[key])
+	tool.changed.emit() # Refreshes the tool settings panel
+	return values_of(tool)
+
+static func describe_tools() -> Array:
+	var tools : Array = []
+	for tool in ToolsManager.TOOLS:
+		var id := tool_id(tool)
+		if id in BUTTON_TOOLS:
+			continue
+		var actions : Array = []
+		for action in actions_of(tool):
+			actions.append(id + "." + action.name)
+		tools.append({"id": id, "name": tool.tool_name, "description": tool.tool_desc,
+			"settings": settings_specs(tool).map(func(s): return s.name), "actions": actions})
+	return tools
+
+static func find_layer(layer_name : String, layers = null) -> base_layer:
+	if layers == null:
+		if !ToolsManager.current_project:
+			return null
+		layers = ToolsManager.current_project.layers_container.layers
+	for layer in layers:
+		if layer.name == layer_name:
+			return layer
+		var found := find_layer(layer_name, layer.children)
+		if found:
+			return found
+	return null
+
+static func project_state():
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return null
+	var active := project.layers_container.get_active_layer()
+	return {
+		"path": project.save_path,
+		"canvas_size": [project.canvas_size.x, project.canvas_size.y],
+		"layers": _layers_state(project.layers_container.layers, project),
+		"active_layer": active.name if active else null,
+		"current_tool": tool_id(ToolsManager.current_tool) if ToolsManager.current_tool else null,
+		"can_undo": project.undo_redo.has_undo() if project.undo_redo else false,
+	}
+
+static func _layers_state(layers : Array, project : Project) -> Array:
+	var result : Array = []
+	for layer in layers:
+		result.append({"name": layer.name, "type": base_layer.LAYER_TYPE.keys()[layer.type],
+			"selected": project.layers_container.selected_layers.has(layer),
+			"properties": values_of(layer), "children": _layers_state(layer.children, project)})
+	return result
+
+static func _needs_project():
+	return null if ToolsManager.current_project else MTCommand.fail("No project open (project.new)")
+
+static func _make_active(layer : base_layer, keep_others := false):
+	var selected := ToolsManager.current_project.layers_container.selected_layers
+	if !keep_others:
+		selected.clear()
+	selected.erase(layer)
+	selected.insert(0, layer)
+	ToolsManager.current_project.layers_container._on_layers_changed()
+
+# -----------------------------------------------------------------------
+#                                 Commands
+# -----------------------------------------------------------------------
+
+static func project_new(a : Dictionary):
+	ProjectsManager.new_project(Vector2(a.width, a.height), a.default_layer, a.name)
+	ToolsManager.current_project = ProjectsManager.current_project
+	return project_state()
+
+static func project_save(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if a.path != "":
+		project.save_path = a.path
+	return project.save_path if project.save_project() else MTCommand.fail("Couldn't save to " + project.save_path)
+
+static func canvas_snapshot(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	await RenderingServer.frame_post_draw # The latest changes rendered
+	var image : Image
+	if a.layer != "":
+		var layer := find_layer(a.layer)
+		if !(layer is raster_layer):
+			return MTCommand.fail("\"%s\" isn't a paint (RASTER) layer, snapshot the whole canvas instead" % a.layer)
+		image = layer.get_image()
+	else:
+		image = mt_globals.main_window.app_render.get_texture().get_image()
+	if a.max_size > 0 and maxi(image.get_width(), image.get_height()) > a.max_size:
+		var factor := float(a.max_size) / maxi(image.get_width(), image.get_height())
+		image.resize(maxi(1, int(image.get_width() * factor)), maxi(1, int(image.get_height() * factor)), Image.INTERPOLATE_LANCZOS)
+	if a.path != "":
+		var error := image.save_png(a.path)
+		return {"width": image.get_width(), "height": image.get_height(), "path": a.path} if error == OK \
+			else MTCommand.fail("Couldn't write %s (error %d)" % [a.path, error])
+	return {"width": image.get_width(), "height": image.get_height(),
+		"png_base64": Marshalls.raw_to_base64(image.save_png_to_buffer())}
+
+static func undo(is_undo : bool):
+	if _needs_project(): return _needs_project()
+	var undo_redo := ToolsManager.current_project.undo_redo
+	if is_undo:
+		if !undo_redo.has_undo(): return MTCommand.fail("Nothing to undo")
+		var action_name := undo_redo.get_current_action_name()
+		undo_redo.undo()
+		return action_name
+	if !undo_redo.has_redo(): return MTCommand.fail("Nothing to redo")
+	undo_redo.redo()
+	return undo_redo.get_current_action_name()
+
+static func layer_add(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var type_name : String = NEW_LAYER_TYPES.keys()[a.type]
+	var layer_name : String = a.name if a.name != "" else project.layers_container.get_unused_layer_name()
+	if find_layer(layer_name):
+		return MTCommand.fail("A layer is already called \"%s\"" % layer_name)
+	var layer = load(NEW_LAYER_TYPES[type_name]).new()
+	layer.init(layer_name, project)
+	_make_active(layer)
+	return layer_name
+
+static func layer_import_image(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	if !FileAccess.file_exists(a.path):
+		return MTCommand.fail("No file at " + a.path)
+	var before := ToolsManager.current_project.layers_container.layers.size()
+	ProjectsManager.on_import_image_file(a.path)
+	var layers := ToolsManager.current_project.layers_container.layers
+	return layers[-1].name if layers.size() > before else MTCommand.fail("Couldn't import " + a.path)
+
+static func layer_select(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	_make_active(layer, a.add)
+	return layer.name
+
+static func layer_delete(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	var container := ToolsManager.current_project.layers_container
+	var undo_redo := ToolsManager.current_project.undo_redo
+	undo_redo.create_action("Delete Layer")
+	undo_redo.add_do_method(container.remove_layer.bind(layer))
+	undo_redo.add_undo_method(container.add_layer.bind(layer, layer.parent))
+	undo_redo.add_undo_reference(layer)
+	undo_redo.commit_action()
+	return layer.name
+
+static func layer_get(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	return values_of(layer)
+
+static func layer_set_properties(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	var specs := {}
+	for spec in settings_specs(layer):
+		specs[spec.name] = spec
+	var changes := {}
+	for key in a.keys():
+		if key == "layer":
+			continue
+		if !specs.has(key):
+			return MTCommand.fail("\"%s\" has no property \"%s\" (see layer.get)" % [a.layer, key])
+		var converted := MTCommand.coerce(a[key], specs[key])
+		if converted[1] != "":
+			return MTCommand.fail(converted[1])
+		changes[key] = converted[0]
+	var undo_redo := ToolsManager.current_project.undo_redo
+	undo_redo.create_action("Set Layer Properties")
+	for key in changes:
+		undo_redo.add_do_property(layer, key, changes[key])
+		undo_redo.add_undo_property(layer, key, layer.get(key))
+	undo_redo.commit_action()
+	ProjectsManager.send_changed_signal()
+	return values_of(layer)
+
+static func tool_select(a : Dictionary):
+	var tool := find_tool(a.tool)
+	if tool == null or tool_id(tool) in BUTTON_TOOLS:
+		return MTCommand.fail("No tool \"%s\" (see api.describe tools)" % a.tool)
+	ToolsManager.assign_tool(tool.tool_name, ToolsManager.TOOLS.find(tool))
+	return tool_id(tool)
+
+static func brush_stroke(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	if a.layer != "":
+		var layer := find_layer(a.layer)
+		if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+		if !ToolsManager.is_paintable(layer): return MTCommand.fail("\"%s\" can't be painted on" % a.layer)
+		_make_active(layer)
+	var points : PackedVector2Array = a.points
+	if points.is_empty():
+		return MTCommand.fail("points is empty")
+	var pressures : PackedFloat32Array = a.pressures if a.pressures is PackedFloat32Array else PackedFloat32Array()
+	var brush = find_tool("brush")
+	await brush.paint_stroke(points, pressures)
+	return ToolsManager.get_paint_layer().name
+
+static func bucket_fill(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	if a.layer != "":
+		var layer := find_layer(a.layer)
+		if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+		if !ToolsManager.is_paintable(layer): return MTCommand.fail("\"%s\" can't be painted on" % a.layer)
+		_make_active(layer)
+	var bucket = find_tool("bucket")
+	var color : Color = a.color if a.color is Color else bucket.drawing_color1
+	await RenderingServer.frame_post_draw # Fill what the canvas shows now
+	if !bucket.fill_with_color(Vector2(a.x, a.y), color, a.animate):
+		return MTCommand.fail("Nothing to fill at %d,%d (outside the canvas, or a fill is running)" % [a.x, a.y])
+	var ok : bool = await bucket.fill_done
+	return ToolsManager.get_paint_layer().name if ok else MTCommand.fail("Nothing was filled")
+
+static func menu_command(command : String):
+	var editor = mt_globals.main_window
+	if !editor.has_method(command):
+		return MTCommand.fail("The editor has no command " + command)
+	await editor.call(command)
+	return true
+
+## Objects can explain their settings for the API with get_property_descriptions() -> {name: text}.
+static func _description_of(object : Object, property : String) -> String:
+	if object.has_method("get_property_descriptions"):
+		var descriptions : Dictionary = object.get_property_descriptions()
+		if descriptions.has(property):
+			return descriptions[property]
+	return property.capitalize()

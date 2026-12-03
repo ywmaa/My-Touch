@@ -58,17 +58,22 @@ func key_pressed(_event : InputEventKey):
 func fill(canvas_position : Vector2):
 	fill_with_color(canvas_position, drawing_color1)
 
+## Emitted when a fill started by fill_with_color is done (filled is false if nothing changed).
+## With a raster layer and the animation, the pixels change when the animation ends.
+signal fill_done(filled : bool)
+
 ## Fills at canvas_position with the tool's settings but the given color (e.g. a color dropped on
-## the canvas).
-func fill_with_color(canvas_position : Vector2, color : Color):
+## the canvas). animate: null follows the preference. Returns false if no fill started.
+func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -> bool:
 	if !ToolsManager.current_project:
-		return
+		return false
 	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
 	var start := Vector2i(canvas_position.floor())
 	if is_out_of_bounds(start, canvas_image.get_size()):
-		return
+		return false
 	if filling:
-		return
+		return false
+	var p_animate : bool = mt_globals.get_config("animate_fill") if animate == null else animate
 	# Shift flips the mode, like other paint apps
 	var contiguous : bool = (fill_mode == E_FILL_MODE.CONTIGUOUS) != Input.is_key_pressed(KEY_SHIFT)
 	var project := ToolsManager.current_project
@@ -78,25 +83,28 @@ func fill_with_color(canvas_position : Vector2, color : Color):
 	filling = true
 	fill_task = WorkerThreadPool.add_task(func():
 		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous)
-		_finish_fill.call_deferred(result, project, start, color, p_grow)
+		_finish_fill.call_deferred(result, project, start, color, p_grow, p_animate)
 	, false, "Bucket Fill")
+	return true
 
 ## Set while a fill is being computed, further clicks are ignored until it's done.
 var filling : bool = false
 var fill_task : int = -1
 
-func _finish_fill(result : Dictionary, project : Project, start : Vector2i, color : Color, p_grow : int):
+func _finish_fill(result : Dictionary, project : Project, start : Vector2i, color : Color, p_grow : int, p_animate : bool):
 	filling = false
 	WorkerThreadPool.wait_for_task_completion(fill_task) # Already finishing, frees the task
 	var mask : Image = result.mask
 	if mask.is_empty() or project != ToolsManager.current_project:
+		fill_done.emit(false)
 		return
 	var rect : Rect2i = result.rect
 
 	var layer := ToolsManager.get_paint_layer()
 	if layer is raster_layer: # Pixels: the fill is drawn into the layer (it adds the undo step)
-		var center := Vector2(start - rect.position) if mt_globals.get_config("animate_fill") else Vector2.INF
-		layer.apply_fill(mask, rect.position, color, p_grow, center)
+		var center := Vector2(start - rect.position) if p_animate else Vector2.INF
+		await layer.apply_fill(mask, rect.position, color, p_grow, center)
+		fill_done.emit(true)
 		return
 	var layer_node := layer.main_object as Node2D
 	# The canvas render and the layer may not share the same origin
@@ -120,10 +128,11 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 	undo_redo.commit_action()
 	stroke.need_redraw = false
 
-	if mt_globals.get_config("animate_fill"):
+	if p_animate:
 		animate(stroke, Vector2(start - rect.position), rect.size)
 	ProjectsManager.send_changed_signal()
 	ToolsManager.get_node("/root/Editor/MessageLabel").show_step(undo_redo.get_history_count())
+	fill_done.emit(true)
 
 ## Only for show: the fill is already complete in the layer, the shader reveals it from the click.
 func animate(stroke : Stroke, center : Vector2, fill_size : Vector2i):
@@ -144,3 +153,13 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	if ToolsManager.current_tool != self:
 		return
 	draw_crosshair(image_view, mouse_position, 6, Color.WHITE)
+
+## For the API (api.describe): what each setting does.
+func get_property_descriptions() -> Dictionary:
+	return {
+		"fill_mode": "Contiguous: the connected area under the point; Global: every matching pixel",
+		"tolerance": "how different a color can be and still be filled (0 exact, 1 everything)",
+		"grow": "pixels the fill grows under line edges, so no light gap is left",
+		"drawing_color1": "fill color",
+		"drawing_color2": "second color (swap)",
+	}

@@ -40,6 +40,9 @@ var _dab_texture : Texture2D
 ## Fills waiting for their animation to end before they're merged (see apply_fill)
 var _pending_fills : Array[Callable] = []
 
+## Emitted when a finished stroke has been merged into the pixels (and its undo step added).
+signal stroke_merged
+
 ## Shared by all raster layers (one stroke at a time), created on first use.
 static var _stroke_buffer : SubViewport
 static var _white : ImageTexture
@@ -275,6 +278,7 @@ func end_stroke():
 	_merging = false
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
+	stroke_merged.emit()
 	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting
 		_buffer_needs_clear = false
 		_clear_stroke_buffer()
@@ -303,7 +307,7 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 		var fill := _fill_node(texture, at, color, grow)
 		_apply_with_undo("Bucket Fill", [fill], rect)
 	if animation_center == Vector2.INF:
-		merge.call()
+		await _apply_with_undo("Bucket Fill", [_fill_node(texture, at, color, grow)], rect)
 		return
 	# The animation plays on a copy over the layer, the pixels change when it's done
 	var overlay := _fill_node(texture, at, color, grow)

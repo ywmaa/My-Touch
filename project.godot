@@ -26,6 +26,7 @@ mt_globals="*res://globals.tscn"
 ToolsManager="*res://src/tools/tools_manager.gd"
 ProjectsManager="*res://src/projects/projects_manager.gd"
 TaskManager="*res://task_manager.gd"
+Commands="*res://src/commands/command_registry.gd"
 
 [debug]
 

@@ -163,7 +163,7 @@ step, or called live by an AI agent (an MCP-style server) without starting and c
 each time. Commands can also return a picture of the canvas.
 
 Foundation:
-- ⬜ **Command registry:** one list of every command: name, description, typed parameters,
+- ✅ **Command registry** (`src/commands/`, the `Commands` autoload): one list of every command: name, description, typed parameters,
   result. The GUI, the CLI, script files and the live server all call the same entries, so
   nothing is exposed in one place and missing from another. Tools register their actions
   (e.g. `brush.stroke`, `bucket.fill`), menus register theirs (`project.export_png`).
@@ -174,7 +174,8 @@ Foundation:
 - ⬜ **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
   can be one undo step.
 - ⬜ Front ends:
-  - **CLI:** `my-touch --headless --run "<command>; <command>" project.mt.tres` (runs and quits)
+  - ✅ **CLI:** `my-touch -- --run "<command>; <command>"` and `--run-file script.txt` (run, then
+    quit unless `--keep-open`; exit code 1 on errors). Simple-line scripts work, loops ⬜
   - **Script files:** a readable text format, run step by step (stops at the first error, with
     the line number)
   - **Live server:** MCP over stdio and a local port. The app stays open (with or without a
@@ -200,7 +201,8 @@ Decisions:
   page hosting the app). The registry and scripts are the same everywhere, only the transport
   changes.
 
-- ⬜ **Self-describing API for AI models.** The app can describe itself in one read: every
+- ✅ **Self-describing API for AI models** (`api.describe`, `--describe`, `API.md`; the live
+  server and full scripting form are still ⬜). The app can describe itself in one read: every
   command with its description, parameters (types, ranges, defaults, enum values), result,
   and examples, plus the layer types and their properties, the tools and the current project
   state (layers tree, canvas size, selection).

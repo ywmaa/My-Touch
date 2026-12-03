@@ -3,7 +3,7 @@ extends ToolBase
 func _init():
 	tool_name = "Rotate Tool"
 	tool_button_shortcut = "Shift+R"
-	tool_desc = ""
+	tool_desc = "Rotates the selected layers by dragging (R; X/Y lock an axis)"
 	tool_icon = get_icon_from_project_folder("rotate")
 
 
