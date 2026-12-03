@@ -66,10 +66,8 @@ func _move_data_folder(old_path: String, new_path: String) -> void:
 		else:
 			DirAccess.rename_absolute(old_data_folder, new_data_folder) # Moves the folder
 	else:
-		if MTStorage.is_temp_path(new_path):
-			if DirAccess.dir_exists_absolute(new_data_folder):
-				for file in DirAccess.get_files_at(new_data_folder):
-					DirAccess.remove_absolute(new_data_folder+"/"+file)
+		# Loading a project file sets save_path too (from ""), so never delete files here: a new
+		# project clears leftovers itself (clear_data_folder).
 		DirAccess.make_dir_absolute(new_data_folder)
 
 ## Names of the files this project uses from its data folder.
@@ -77,7 +75,7 @@ func get_data_files() -> PackedStringArray:
 	var files : PackedStringArray = []
 	var items : Array = []
 	if layers_container:
-		items.append_array(layers_container.layers)
+		items.append_array(_all_layers(layers_container.layers)) # Children too
 	if resources_container:
 		items.append_array(resources_container.resources)
 	for item in items:
@@ -88,6 +86,10 @@ func get_data_files() -> PackedStringArray:
 	return files
 
 func save_project() -> bool:
+	# Layers keeping data in files (raster pixels) write them first
+	for layer in _all_layers(layers_container.layers if layers_container else []):
+		if layer.has_method("save_data"):
+			layer.save_data()
 	var error = MTStorage.save_resource(self, save_path)
 	if error == OK:
 		MTStorage.sync_web_storage()
@@ -118,3 +120,18 @@ static func load_project(path:String) -> Project:
 			project.resources_container = resources_manager.new()
 		return project 
 	return null
+
+## Every layer, children included.
+func _all_layers(layers : Array) -> Array:
+	var result : Array = []
+	for layer in layers:
+		result.append(layer)
+		result.append_array(_all_layers(layer.children))
+	return result
+
+## Deletes the files left in the data folder, e.g. by an earlier unsaved project that used the
+## same temporary name. Only for new projects.
+func clear_data_folder():
+	if MTStorage.is_temp_path(save_path) and DirAccess.dir_exists_absolute(project_folder_abs_path):
+		for file in DirAccess.get_files_at(project_folder_abs_path):
+			DirAccess.remove_absolute(project_folder_abs_path + "/" + file)

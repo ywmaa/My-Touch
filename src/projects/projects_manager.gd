@@ -22,6 +22,7 @@ func new_project(canvas_size: Vector2 = Vector2(mt_globals.default_width,mt_glob
 	new_project.resources_container = resources_manager.new()
 	projects.append(new_project)
 	new_project.save_path = project_get_unused_save_path(project_name)
+	new_project.clear_data_folder()
 	#default layer
 	#var new_layer : base_layer = base_layer.new()
 	var new_image_path : String = new_project.project_folder_abs_path + "/" + default_icon.get_file()

@@ -1,0 +1,376 @@
+extends base_layer
+class_name raster_layer
+
+## A paint layer made of pixels on the GPU (unlike paint_layer, which keeps every stroke as a
+## vector line). The pixels live in a SubViewport that is never cleared: painting, erasing,
+## fills and undo draw into it once and the result stays.
+##
+## Pixels are premultiplied (color already multiplied by alpha): that's what normal blending
+## into a transparent viewport produces, and it makes erasing exact (a multiply).
+##
+## A stroke is painted into a shared stroke buffer first, shown on top of the layer while
+## painting, and merged when it ends. So the stroke opacity doesn't build up where dabs overlap
+## (flow does, per dab), and undo only needs the area the stroke changed.
+
+const DISPLAY_SHADER : Shader = preload("res://src/layers/shaders/raster_display.gdshader")
+const DAB_SHADER : Shader = preload("res://src/layers/shaders/raster_dab.gdshader")
+const COMMIT_PAINT_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_paint.gdshader")
+const COMMIT_ERASE_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_erase.gdshader")
+const COPY_SHADER : Shader = preload("res://src/layers/shaders/raster_copy.gdshader")
+const FILL_SHADER : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
+
+## The layer's pixels, saved as a PNG (premultiplied) in the project data folder.
+@export var image_path : String
+
+var holder : _Holder = _Holder.new()
+var pixels : SubViewport
+var display : Sprite2D
+var _loaded : bool = false
+var _dirty : bool = false # Changed since the last save
+var _adding_pixels : bool = false
+
+# Stroke being painted
+var _stroke_active : bool = false
+var _stroke_erase : bool = false
+var _stroke_opacity : float = 1.0
+var _stroke_rect := Rect2i()
+var _pending_dabs : Array = [] # [Rect2, Color] waiting for the next stroke buffer render
+var _dab_material : ShaderMaterial
+var _dab_texture : Texture2D
+## Fills waiting for their animation to end before they're merged (see apply_fill)
+var _pending_fills : Array[Callable] = []
+
+## Shared by all raster layers (one stroke at a time), created on first use.
+static var _stroke_buffer : SubViewport
+static var _white : ImageTexture
+## While a finished stroke is being merged, the next stroke's dabs wait (they share the buffer).
+static var _merging : bool = false
+static var _buffer_needs_clear : bool = false
+
+func set_position(_v): pass
+func set_rotation(_v): pass
+func set_size(_v): pass
+func set_scale(_v): pass
+func get_size(): return Vector2.ZERO
+
+func _init():
+	type = LAYER_TYPE.RASTER
+	holder.layer = self
+	pixels = SubViewport.new()
+	pixels.transparent_bg = true
+	pixels.disable_3d = true
+	# Cleared on the first render (new viewports hold garbage), never after that
+	pixels.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	pixels.render_target_update_mode = SubViewport.UPDATE_ONCE
+	pixels.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	display = Sprite2D.new()
+	display.centered = false
+	display.texture = pixels.get_texture()
+	display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var display_material := ShaderMaterial.new()
+	display_material.shader = DISPLAY_SHADER
+	display.material = display_material
+
+func init(_name: String, project: Project, parent_layer: base_layer = null):
+	name = _name
+	parent_project = project
+	refresh()
+	parent_project.layers_container.add_layer(self, parent_layer)
+
+func get_canvas_node() -> Node:
+	return holder
+
+## Also called after the canvas re-adds the layers (it strips their children), so put the
+## display back, and load the pixels the first time. The pixels viewport lives outside the
+## canvas (under the editor), so re-adding layers never touches it.
+func refresh():
+	if pixels.get_parent() == null and mt_globals.main_window and !_adding_pixels:
+		_adding_pixels = true
+		mt_globals.main_window.add_child.call_deferred(pixels) # The editor may still be setting up
+	if display.get_parent() != holder:
+		if display.get_parent():
+			display.get_parent().remove_child(display)
+		holder.add_child(display)
+	if parent_project and pixels.size != Vector2i(parent_project.canvas_size):
+		pixels.size = Vector2i(parent_project.canvas_size)
+	if !_loaded and parent_project:
+		_loaded = true
+		if image_path != "":
+			var image := Image.load_from_file(parent_project.project_folder_abs_path + "/" + image_path)
+			if image:
+				_draw_once([_copy_node(image, Vector2i.ZERO)])
+
+func get_canvas_size() -> Vector2i:
+	return Vector2i(parent_project.canvas_size) if parent_project else pixels.size
+
+func get_local_bounds() -> Rect2:
+	return Rect2(Vector2.ZERO, get_canvas_size())
+
+func get_rect() -> Rect2:
+	return Rect2()
+
+## The current pixels (premultiplied). Reads them back from the GPU, so not every frame.
+func get_image() -> Image:
+	return pixels.get_texture().get_image()
+
+func get_copy(_name: String = "copy"):
+	var layer := raster_layer.new()
+	layer.init(_name, parent_project, parent)
+	for k in get_inspector_properties()[1].keys():
+		layer.set(k, get(k))
+	layer._loaded = true
+	layer._draw_once([layer._copy_node(get_image(), Vector2i.ZERO)])
+	layer._dirty = true
+	return layer
+
+## Writes the pixels next to the project file, called before the project is saved.
+func save_data():
+	if !_dirty and image_path != "":
+		return
+	if !parent_project:
+		return
+	if image_path == "":
+		image_path = "%s_%d.png" % [name.validate_filename(), Time.get_ticks_usec()]
+	var folder := parent_project.project_folder_abs_path
+	if !MTStorage.dir_exists(folder):
+		MTStorage.make_dir(folder)
+	var error := get_image().save_png(folder + "/" + image_path)
+	if error == OK:
+		_dirty = false
+	else:
+		push_error("Could not save the paint layer \"%s\" to %s (error %d)" % [name, folder + "/" + image_path, error])
+
+# -----------------------------------------------------------------------
+#                              Drawing once
+# -----------------------------------------------------------------------
+
+## Renders the nodes into the pixels once, then frees them. Returns when it's done.
+func _draw_once(nodes : Array) -> void:
+	await _draw_once_into(pixels, nodes)
+	_dirty = true
+
+static func _draw_once_into(viewport : SubViewport, nodes : Array) -> void:
+	if !viewport.is_inside_tree(): # Only renders in the tree (e.g. a layer loading)
+		await viewport.tree_entered
+	for node in nodes:
+		viewport.add_child(node)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	for node in nodes:
+		node.queue_free()
+
+func _sprite_node(texture : Texture2D, at : Vector2, shader : Shader) -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.centered = false
+	sprite.texture = texture
+	sprite.position = at
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	sprite.material = material
+	return sprite
+
+func _copy_node(image : Image, at : Vector2i) -> Sprite2D:
+	return _sprite_node(ImageTexture.create_from_image(image), at, COPY_SHADER)
+
+## Puts back pixels saved by undo/redo.
+func write_region(image : Image, at : Vector2i):
+	_draw_once([_copy_node(image, at)])
+
+## Changes the pixels with the nodes (drawn once) as one undoable action.
+func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i) -> void:
+	rect = rect.intersection(Rect2i(Vector2i.ZERO, get_canvas_size()))
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		for node in nodes:
+			node.free()
+		return
+	var before := get_image().get_region(rect)
+	await _draw_once(nodes)
+	var after := get_image().get_region(rect)
+	if !parent_project or !parent_project.undo_redo:
+		return
+	var undo_redo := parent_project.undo_redo
+	undo_redo.create_action(action_name)
+	undo_redo.add_do_method(write_region.bind(after, rect.position))
+	undo_redo.add_undo_method(write_region.bind(before, rect.position))
+	undo_redo.commit_action(false) # Already drawn
+	ProjectsManager.send_changed_signal()
+
+# -----------------------------------------------------------------------
+#                                 Strokes
+# -----------------------------------------------------------------------
+
+static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
+	if !is_instance_valid(_stroke_buffer):
+		_stroke_buffer = SubViewport.new()
+		_stroke_buffer.transparent_bg = true
+		_stroke_buffer.disable_3d = true
+		_stroke_buffer.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		mt_globals.main_window.add_child(_stroke_buffer)
+		var white_image := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		white_image.fill(Color.WHITE)
+		_white = ImageTexture.create_from_image(white_image)
+	if _stroke_buffer.size != canvas_size:
+		_stroke_buffer.size = canvas_size
+	return _stroke_buffer
+
+## Starts a stroke. tip: a texture whose alpha is the tip shape, or null for a round tip.
+func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false):
+	_finish_pending_fills()
+	var buffer := _get_stroke_buffer(get_canvas_size())
+	if _merging:
+		_buffer_needs_clear = true
+	else:
+		_clear_stroke_buffer()
+	_stroke_active = true
+	_stroke_erase = erase
+	_stroke_opacity = stroke_opacity
+	_stroke_rect = Rect2i()
+	_pending_dabs.clear()
+	_dab_material = ShaderMaterial.new()
+	_dab_material.shader = DAB_SHADER
+	_dab_material.set_shader_parameter("use_tip", tip != null)
+	_dab_material.set_shader_parameter("hardness", hardness)
+	_dab_material.set_shader_parameter("pixel_hard", pixel_hard)
+	_dab_texture = tip if tip else _white
+	var display_material := display.material as ShaderMaterial
+	display_material.set_shader_parameter("stroke_buffer", buffer.get_texture())
+	display_material.set_shader_parameter("stroke_erase", erase)
+	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
+	display_material.set_shader_parameter("stroke_active", true)
+
+## One stamp of the brush, centered at position, size in pixels. color.a is the flow.
+func add_dab(at : Vector2, dab_size : float, color : Color):
+	if !_stroke_active:
+		return
+	var rect := Rect2(at - Vector2.ONE * dab_size * 0.5, Vector2.ONE * dab_size)
+	_pending_dabs.append([rect, color])
+	var covered := Rect2i(rect.position.floor(), rect.size.ceil() + Vector2.ONE * 2.0)
+	_stroke_rect = covered if _stroke_rect.size == Vector2i.ZERO else _stroke_rect.merge(covered)
+
+## Called every frame by the holder: renders the dabs added since the last frame.
+func _flush_dabs():
+	if _pending_dabs.is_empty() or _merging:
+		return
+	var batch := _DabBatch.new()
+	batch.dabs = _pending_dabs
+	batch.texture = _dab_texture
+	batch.material = _dab_material
+	_pending_dabs = []
+	_draw_once_into(_stroke_buffer, [batch])
+
+## Merges the stroke into the layer (one undo step).
+func end_stroke():
+	if !_stroke_active:
+		return
+	_flush_dabs()
+	_stroke_active = false
+	var rect := _stroke_rect
+	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO, COMMIT_ERASE_SHADER if _stroke_erase else COMMIT_PAINT_SHADER)
+	(commit.material as ShaderMaterial).set_shader_parameter("opacity", _stroke_opacity)
+	_merging = true
+	# Wait for the last dabs to be in the buffer before merging it
+	await RenderingServer.frame_post_draw
+	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect)
+	_merging = false
+	if !_stroke_active: # Not already painting the next stroke
+		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
+	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting
+		_buffer_needs_clear = false
+		_clear_stroke_buffer()
+
+static func _clear_stroke_buffer():
+	_stroke_buffer.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	_stroke_buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## Drops the stroke without changing the layer.
+func cancel_stroke():
+	_stroke_active = false
+	_pending_dabs.clear()
+	(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
+
+# -----------------------------------------------------------------------
+#                                  Fills
+# -----------------------------------------------------------------------
+
+## Fills the mask (L8, white where filled) at the position with the color, undoable.
+## With animate, the fill spreads on top first and is merged when the animation ends (or
+## right away if a stroke starts meanwhile).
+func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
+	var texture := ImageTexture.create_from_image(mask)
+	var rect := Rect2i(at, mask.get_size()).grow(grow)
+	var merge := func():
+		var fill := _fill_node(texture, at, color, grow)
+		_apply_with_undo("Bucket Fill", [fill], rect)
+	if animation_center == Vector2.INF:
+		merge.call()
+		return
+	# The animation plays on a copy over the layer, the pixels change when it's done
+	var overlay := _fill_node(texture, at, color, grow)
+	holder.add_child(overlay)
+	var material := overlay.material as ShaderMaterial
+	var max_radius := 1.0
+	for corner in [Vector2.ZERO, Vector2(mask.get_width(), 0), Vector2(0, mask.get_height()), Vector2(mask.get_size())]:
+		max_radius = maxf(max_radius, animation_center.distance_to(corner))
+	material.set_shader_parameter("center", animation_center)
+	material.set_shader_parameter("max_radius", max_radius)
+	material.set_shader_parameter("progress", 0.0)
+	var finish := func():
+		if is_instance_valid(overlay):
+			overlay.queue_free()
+		merge.call()
+	_pending_fills.append(finish)
+	var tween := holder.create_tween()
+	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0,
+			clampf(max_radius / 1500.0, 0.3, 0.8)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.finished.connect(func():
+		if _pending_fills.has(finish):
+			_pending_fills.erase(finish)
+			finish.call())
+
+func _fill_node(texture : Texture2D, at : Vector2i, color : Color, grow : int) -> Sprite2D:
+	var fill := _sprite_node(texture, at, FILL_SHADER)
+	var material := fill.material as ShaderMaterial
+	material.set_shader_parameter("fill_color", color)
+	material.set_shader_parameter("grow", grow)
+	return fill
+
+func _finish_pending_fills():
+	var fills := _pending_fills.duplicate()
+	_pending_fills.clear()
+	for finish in fills:
+		finish.call()
+
+# -----------------------------------------------------------------------
+#                               Helper nodes
+# -----------------------------------------------------------------------
+
+## The layer's node in the canvas. Renders new dabs every frame and keeps the pixels the size
+## of the canvas.
+class _Holder extends Node2D:
+	var layer : raster_layer
+
+	func _process(_delta):
+		if layer == null:
+			return
+		layer._flush_dabs()
+		var canvas_size := layer.get_canvas_size()
+		if layer.pixels.size != canvas_size and !layer._stroke_active:
+			layer._resize_pixels(canvas_size)
+
+## Draws a batch of dabs in one go.
+class _DabBatch extends Node2D:
+	var dabs : Array
+	var texture : Texture2D
+
+	func _draw():
+		for dab in dabs:
+			draw_texture_rect(texture, dab[0], false, dab[1])
+
+## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
+func _resize_pixels(canvas_size : Vector2i):
+	var image := get_image()
+	pixels.size = canvas_size
+	pixels.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	if image and !image.is_empty():
+		_draw_once([_copy_node(image, Vector2i.ZERO)])

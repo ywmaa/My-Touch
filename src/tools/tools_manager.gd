@@ -147,28 +147,28 @@ func update_tool_cursors() -> void:
 
 
 
-func get_paint_layer() -> paint_layer:
-	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
-		select_or_create_paint_layer()
-		return ToolsManager.current_project.layers_container.selected_layers[0]
-	if ToolsManager.current_project.layers_container.selected_layers[0].type != base_layer.LAYER_TYPE.BRUSH:
+## Layers brushes and fills paint on: raster (pixels) and vector brush layers.
+func is_paintable(layer : base_layer) -> bool:
+	return layer != null and (layer.type == base_layer.LAYER_TYPE.RASTER or layer.type == base_layer.LAYER_TYPE.BRUSH)
+
+## The layer to paint on: the active one if it can be painted, else the first paintable layer,
+## else a new raster layer.
+func get_paint_layer() -> base_layer:
+	var selected := ToolsManager.current_project.layers_container.selected_layers
+	if selected.is_empty() or !is_paintable(selected[0]):
 		select_or_create_paint_layer()
 	return ToolsManager.current_project.layers_container.selected_layers[0]
-	
+
 func select_or_create_paint_layer():
-	var selected_paint_layer : bool = false
 	for layer in ToolsManager.current_project.layers_container.layers:
-		if layer.type == base_layer.LAYER_TYPE.BRUSH:
-			ToolsManager.current_project.layers_container.selected_layers.insert(0,layer)
-			selected_paint_layer = true
-			break
-	if selected_paint_layer:
-		return
+		if is_paintable(layer):
+			ToolsManager.current_project.layers_container.selected_layers.insert(0, layer)
+			return
 	if !ProjectsManager.current_project:
 		return
-	var new_paint_layer = paint_layer.new()
-	new_paint_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
-	ToolsManager.current_project.layers_container.selected_layers.insert(0,new_paint_layer) 
+	var new_layer := raster_layer.new()
+	new_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+	ToolsManager.current_project.layers_container.selected_layers.insert(0, new_layer)
 
 func get_tool(p_tool_name : String) -> ToolBase:
 	for tool in TOOLS:

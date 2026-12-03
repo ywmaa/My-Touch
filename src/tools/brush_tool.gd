@@ -97,6 +97,8 @@ func get_inspector_properties():
 	PropertiesToShow["brushsize:minvalue:1.0:maxvalue:1024.0:step:1.0"] = "Settings"
 	PropertiesToShow["hardness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["opacity:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
+	PropertiesToShow["flow:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
+	PropertiesToShow["spacing:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["pen_pressure_usage,size,opacity,tint"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
 		PropertiesToShow["drawing_color1"] = "Color"
@@ -202,18 +204,85 @@ func get_strength_range() -> float:
 
 
 func enable_tool(): # Save History and Enable Tool
-	edited_object = ToolsManager.get_paint_layer() as paint_layer
+	edited_object = ToolsManager.get_paint_layer()
 	start_drawing(ToolsManager.current_mouse_position)
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
+	if tool_active and edited_object is raster_layer:
+		edited_object.cancel_stroke()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
+	if tool_active and edited_object is raster_layer:
+		if _needs_first_dab: # A click without moving: one dot
+			_needs_first_dab = false
+			_dab(last_stroke_pos, 1.0)
+		edited_object.end_stroke() # Merges the stroke, the layer adds the undo step
 	super.confirm_tool()
+
+# -----------------------------------------------------------------------
+#                    Raster layers: stamping dabs along the path
+# -----------------------------------------------------------------------
+
+## Distance between dabs, as a part of the brush size.
+var spacing : float = 0.1
+## How much paint each dab lays down. Overlapping dabs build up to the opacity.
+var flow : float = 1.0
+var _last_pressure : float = 1.0
+var _distance_to_next_dab : float = 0.0
+## The first dab waits for the first movement, to know the pen pressure (a click alone still
+## leaves a dot when the stroke ends).
+var _needs_first_dab : bool = false
+
+func _start_raster_stroke(start_pos : Vector2):
+	var tip : Texture2D = null
+	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE and current_brush_texture_resource:
+		tip = current_brush_texture_resource.texture
+	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
+			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE)
+	_last_pressure = 1.0
+	_distance_to_next_dab = 0.0
+	_needs_first_dab = true
+
+func _dab(at : Vector2, pressure : float):
+	var dab_size := brushsize
+	var color := drawing_color1
+	color.a = flow
+	match pen_pressure_usage:
+		pen_flag.size: dab_size *= pressure
+		pen_flag.opacity: color.a *= pressure
+		pen_flag.tint:
+			color = drawing_color2.lerp(drawing_color1, pressure)
+			color.a = flow
+	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
+		at = at.floor() + Vector2(0.5, 0.5) # Pencil: whole pixels
+	edited_object.add_dab(at, maxf(dab_size, 1.0), color)
+
+## Dabs every spacing along the way, pressure going smoothly from the last point's.
+func _raster_line_to(to : Vector2, pressure : float):
+	var from := last_stroke_pos
+	var length := from.distance_to(to)
+	var step := maxf(brushsize * spacing, 1.0)
+	if _needs_first_dab:
+		_needs_first_dab = false
+		_last_pressure = pressure
+		_dab(from, pressure)
+		_distance_to_next_dab = step
+	var travelled := _distance_to_next_dab
+	while travelled <= length:
+		var t := travelled / length if length > 0.0 else 1.0
+		_dab(from.lerp(to, t), lerpf(_last_pressure, pressure, t))
+		travelled += step
+	_distance_to_next_dab = travelled - length
+	last_stroke_pos = to
+	_last_pressure = pressure
 
 
 func start_drawing(_start_pos):
 	last_stroke_pos = _start_pos
-	
+	if edited_object is raster_layer:
+		_start_raster_stroke(_start_pos)
+		return
+
 	current_stroke = Stroke.new()
 	#last_drawn_index = 0
 	var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
@@ -252,6 +321,13 @@ func mouse_moved(event : InputEventMouseMotion):
 	if !tool_active:
 		return
 	if !edited_object:
+		return
+	if edited_object is raster_layer:
+		var target : Vector2 = ToolsManager.current_mouse_position
+		if ToolsManager.effect_scaling_factor == 0.25: # Shift: smoothed, trailing behind the pen
+			target = last_stroke_pos.lerp(target, 0.05)
+		# Mice (and some platforms) report no pressure at all, which would make an invisible stroke.
+		_raster_line_to(target, event.pressure if event.pressure > 0.0 else 1.0)
 		return
 	#if ToolsManager.mouse_position_delta.length() > 0.0:
 	var pt_count = max(abs(event.relative.x), abs(event.relative.y))

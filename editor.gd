@@ -240,7 +240,8 @@ func create_add_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.add_item("Import Image")
 	context_menu.add_item("Load Project As Image")
 	context_menu.add_separator()
-	context_menu.add_item("Brush Layer", 3)
+	context_menu.add_item("Paint Layer", 8)
+	context_menu.add_item("Vector Brush Layer", 3)
 	context_menu.add_item("Gradient Layer", 7)
 	context_menu.add_separator()
 	context_menu.add_item("Text Layer", 5)
@@ -290,6 +291,10 @@ func add_context_menu_item_pressed(id: int):
 			if !ProjectsManager.current_project:
 				return
 			gradient_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+		8: # paint layer (pixels)
+			if !ProjectsManager.current_project:
+				return
+			raster_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 
 func create_add_resource_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.clear()

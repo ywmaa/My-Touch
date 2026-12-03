@@ -93,7 +93,11 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 		return
 	var rect : Rect2i = result.rect
 
-	var layer := ToolsManager.get_paint_layer() as paint_layer
+	var layer := ToolsManager.get_paint_layer()
+	if layer is raster_layer: # Pixels: the fill is drawn into the layer (it adds the undo step)
+		var center := Vector2(start - rect.position) if mt_globals.get_config("animate_fill") else Vector2.INF
+		layer.apply_fill(mask, rect.position, color, p_grow, center)
+		return
 	var layer_node := layer.main_object as Node2D
 	# The canvas render and the layer may not share the same origin
 	var layer_position : Vector2 = layer_node.get_global_transform().affine_inverse() * Vector2(rect.position)
