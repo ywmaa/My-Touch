@@ -128,7 +128,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   Note: the `AutoSaveTimer` in `editor.tscn` calls a `ProjectsManager.auto_save()` that doesn't
   exist, so add it or remove the timer.
 
-- ⬜ **Drag colors anywhere:** drag from any color picker. While dragging, the cursor shows a
+- ✅ **Drag colors anywhere:** drag from any color picker. While dragging, the cursor shows a
   swatch of the dragged color (`set_drag_preview`).
   - Drop on the canvas: fills there exactly like the bucket fill (same tolerance and grow
     settings, same undo). The graph `Preview` gets `_can_drop_data`/`_drop_data` for
@@ -137,7 +137,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   - Drop on another color picker: copies the color. Godot's ColorPickerButton may already
     support this; check it, and add a small shared drag/drop helper to the inspector's color
     widget and the shading panel's pickers so every picker behaves the same.
-- ⬜ **Current colors in the toolbar:** two overlapping circles (primary in front, secondary
+- ✅ **Current colors in the toolbar:** two overlapping circles (primary in front, secondary
   behind) showing the current tool's `drawing_color1` / `drawing_color2`, updated on
   `tool_changed` and the tool's `changed` signal. Click to open the tool settings, click the
   small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop

@@ -169,3 +169,9 @@ func select_or_create_paint_layer():
 	var new_paint_layer = paint_layer.new()
 	new_paint_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 	ToolsManager.current_project.layers_container.selected_layers.insert(0,new_paint_layer) 
+
+func get_tool(p_tool_name : String) -> ToolBase:
+	for tool in TOOLS:
+		if tool.tool_name == p_tool_name:
+			return tool
+	return null

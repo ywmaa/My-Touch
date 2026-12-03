@@ -113,3 +113,14 @@ func _input(event):
 	if !get_parent().get_parent().get_parent().visible or get_parent().get_parent().get_parent().has_focus == false:
 		return
 	pass_event_to_tool(event)
+
+# Colors dragged from a picker land here: drops go to the control under the mouse inside the
+# canvas viewport, at_position is in canvas pixels.
+func _can_drop_data(at_position : Vector2, data) -> bool:
+	return ColorDrag.is_color(data) and ProjectsManager.current_project != null \
+		and Rect2(Vector2.ZERO, ProjectsManager.current_project.canvas_size).has_point(at_position)
+
+func _drop_data(at_position : Vector2, data) -> void:
+	var bucket = ToolsManager.get_tool("Bucket Tool")
+	if bucket:
+		bucket.fill_with_color(at_position, data)

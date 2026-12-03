@@ -59,7 +59,7 @@ func add_bool(key : StringName, value : bool = false):
 	_add_property_editor(key, value, editor, editor.toggled, _on_bool_changed)
 
 func add_color(key : StringName, value : Color = Color.RED):
-	var editor : ColorPickerButton = ColorPickerButton.new()
+	var editor : ColorPickerButton = ColorDragButton.new() # Colors can be dragged between pickers and onto the canvas
 	editor.color = value
 	_add_property_editor(key, value, editor, editor.color_changed, _on_color_changed)
 

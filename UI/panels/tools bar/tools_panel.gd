@@ -9,10 +9,24 @@ func _ready():
 		custom_minimum_size.x = 75
 	else:
 		custom_minimum_size.x = 35
+	_add_tool_colors()
 	create_menu(ToolsManager.TOOLS, ToolsManager, tree)
 	ToolsManager.connect("tool_changed", selected_tool_changed)
 	self.connect("mouse_entered",_on_mouse_entered)
 	self.connect("mouse_exited",_on_mouse_exited)
+
+## The current tool's colors, under the tool buttons. Not inside the buttons container: its
+## children are matched to ToolsManager.TOOLS by index.
+func _add_tool_colors():
+	var holder : Container = tree.get_parent()
+	var box := VBoxContainer.new()
+	holder.remove_child(tree)
+	box.add_child(tree)
+	var tool_colors := ToolColors.new()
+	tool_colors.open_settings_requested.connect(create_temp_tool_settings_panel)
+	box.add_child(tool_colors)
+	holder.add_child(box)
+	tree.owner = self # Lost when moved, the tool buttons size themselves from it
 
 func create_menu(menu_def : Array, object, menu:HFlowContainer):
 	for child in menu.get_children():

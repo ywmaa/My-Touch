@@ -56,6 +56,11 @@ func key_pressed(_event : InputEventKey):
 	pass
 
 func fill(canvas_position : Vector2):
+	fill_with_color(canvas_position, drawing_color1)
+
+## Fills at canvas_position with the tool's settings but the given color (e.g. a color dropped on
+## the canvas).
+func fill_with_color(canvas_position : Vector2, color : Color):
 	if !ToolsManager.current_project:
 		return
 	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
@@ -67,7 +72,6 @@ func fill(canvas_position : Vector2):
 	# Shift flips the mode, like other paint apps
 	var contiguous : bool = (fill_mode == E_FILL_MODE.CONTIGUOUS) != Input.is_key_pressed(KEY_SHIFT)
 	var project := ToolsManager.current_project
-	var color := drawing_color1
 	var p_grow := grow
 	var p_tolerance := tolerance
 	# Big areas take a moment, compute them off the main thread so the app doesn't freeze

@@ -400,7 +400,7 @@ func _add_color(parent : Control, label_text : String, tooltip : String) -> Colo
 	var label := Label.new()
 	label.text = label_text
 	box.add_child(label)
-	var button := ColorPickerButton.new()
+	var button := ColorDragButton.new()
 	button.custom_minimum_size = Vector2(36, 24)
 	button.tooltip_text = tooltip
 	button.edit_alpha = false
