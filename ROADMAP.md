@@ -64,12 +64,15 @@ Design:
   kept for the user (`user://brush_presets.cfg`), not per project
 - ✅ 2.6 "Convert to raster layer": Layer Inspector button on vector brush layers and
   `layer.convert_to_raster` (pixel-identical, keeps name, place, opacity and children, undoable)
-- ⬜ 2.7 Transform raster layers (position/rotation/scale; they're fixed at the canvas origin
-  for now, like vector brush layers)
-- ⬜ 2.8 Free the pixel viewports of deleted layers when their undo history goes away (today
-  they stay until the app closes)
+- ✅ 2.7 Transform raster layers: position, rotation and scale like other layers (move, rotate,
+  scale tools, inspector, `layer.set`). Brushes, fills and the color picker work on transformed
+  layers in canvas positions
+- ✅ 2.8 Free the pixel viewports of deleted layers when nothing uses them anymore (out of the
+  undo history, or the project closed)
 - ⬜ 2.9 Faster undo snapshots on big canvases: read back only the changed rect (today the
   whole canvas is read, then cropped)
+- ⬜ 2.10 Grow a paint layer's pixel area when painting outside it (today it's canvas-sized
+  in the layer's own space, so a moved or rotated layer can't be painted past its edges)
 
 ## Phase 3: brushes
 

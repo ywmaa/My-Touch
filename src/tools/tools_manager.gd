@@ -195,6 +195,8 @@ func sample_color(canvas_position : Vector2, from_active_layer : bool = false) -
 		image = layer.get_image()
 	else:
 		image = mt_globals.main_window.app_render.get_texture().get_image()
+	if from_active_layer and layer is raster_layer:
+		canvas_position = layer.canvas_to_local(canvas_position) # The layer may be moved or rotated
 	var pixel := Vector2i(canvas_position.floor())
 	if pixel.x < 0 or pixel.y < 0 or pixel.x >= image.get_width() or pixel.y >= image.get_height():
 		return Color(0, 0, 0, 0)

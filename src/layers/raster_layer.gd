@@ -50,15 +50,26 @@ static var _white : ImageTexture
 static var _merging : bool = false
 static var _buffer_needs_clear : bool = false
 
-func set_position(_v): pass
-func set_rotation(_v): pass
+# Moved, rotated and scaled like other layers (through the holder node). Tools give canvas
+# positions, the layer turns them into its own pixels.
 func set_size(_v): pass
-func set_scale(_v): pass
-func get_size(): return Vector2.ZERO
+func get_size(): return Vector2(get_canvas_size())
+
+## From canvas pixels to the layer's own pixels.
+func canvas_to_local(canvas_position : Vector2) -> Vector2:
+	return _canvas_to_local() * canvas_position
+
+func _canvas_to_local() -> Transform2D:
+	return (holder.get_global_transform() if holder.is_inside_tree() else holder.transform).affine_inverse()
+
+## How many layer pixels one canvas pixel is (for brush sizes).
+static func _scale_of(transform : Transform2D) -> float:
+	var scale_xy := transform.get_scale().abs()
+	return (scale_xy.x + scale_xy.y) * 0.5
 
 func _init():
 	type = LAYER_TYPE.RASTER
-	holder.layer = self
+	holder.layer_ref = weakref(self)
 	pixels = SubViewport.new()
 	pixels.transparent_bg = true
 	pixels.disable_3d = true
@@ -109,8 +120,9 @@ func get_canvas_size() -> Vector2i:
 func get_local_bounds() -> Rect2:
 	return Rect2(Vector2.ZERO, get_canvas_size())
 
+## The layer's area on the canvas (used to pick layers by clicking).
 func get_rect() -> Rect2:
-	return Rect2()
+	return _canvas_to_local().affine_inverse() * get_local_bounds()
 
 ## The current pixels (premultiplied). Reads them back from the GPU, so not every frame.
 func get_image() -> Image:
@@ -242,10 +254,13 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
 	display_material.set_shader_parameter("stroke_active", true)
 
-## One stamp of the brush, centered at position, size in pixels. color.a is the flow.
+## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
 func add_dab(at : Vector2, dab_size : float, color : Color):
 	if !_stroke_active:
 		return
+	var to_local := _canvas_to_local()
+	at = to_local * at
+	dab_size *= _scale_of(to_local)
 	var rect := Rect2(at - Vector2.ONE * dab_size * 0.5, Vector2.ONE * dab_size)
 	_pending_dabs.append([rect, color])
 	var covered := Rect2i(rect.position.floor(), rect.size.ceil() + Vector2.ONE * 2.0)
@@ -297,20 +312,23 @@ func cancel_stroke():
 #                                  Fills
 # -----------------------------------------------------------------------
 
-## Fills the mask (L8, white where filled) at the position with the color, undoable.
+## Fills the mask (L8, white where filled) placed at a canvas position with the color, undoable.
 ## With animate, the fill spreads on top first and is merged when the animation ends (or
 ## right away if a stroke starts meanwhile).
 func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
 	var texture := ImageTexture.create_from_image(mask)
-	var rect := Rect2i(at, mask.get_size()).grow(grow)
+	# The mask is in canvas pixels: place it in the layer's own pixels
+	var placement := _canvas_to_local() * Transform2D(0.0, Vector2(at))
+	var local_area := placement * Rect2(Vector2.ZERO, mask.get_size()).grow(grow)
+	var rect := Rect2i(local_area.position.floor(), local_area.size.ceil() + Vector2.ONE)
 	var merge := func():
-		var fill := _fill_node(texture, at, color, grow)
+		var fill := _fill_node(texture, placement, color, grow)
 		_apply_with_undo("Bucket Fill", [fill], rect)
 	if animation_center == Vector2.INF:
-		await _apply_with_undo("Bucket Fill", [_fill_node(texture, at, color, grow)], rect)
+		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect)
 		return
 	# The animation plays on a copy over the layer, the pixels change when it's done
-	var overlay := _fill_node(texture, at, color, grow)
+	var overlay := _fill_node(texture, placement, color, grow)
 	holder.add_child(overlay)
 	var material := overlay.material as ShaderMaterial
 	var max_radius := 1.0
@@ -332,8 +350,9 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 			_pending_fills.erase(finish)
 			finish.call())
 
-func _fill_node(texture : Texture2D, at : Vector2i, color : Color, grow : int) -> Sprite2D:
-	var fill := _sprite_node(texture, at, FILL_SHADER)
+func _fill_node(texture : Texture2D, placement : Transform2D, color : Color, grow : int) -> Sprite2D:
+	var fill := _sprite_node(texture, Vector2.ZERO, FILL_SHADER)
+	fill.transform = placement
 	var material := fill.material as ShaderMaterial
 	material.set_shader_parameter("fill_color", color)
 	material.set_shader_parameter("grow", grow)
@@ -352,11 +371,16 @@ func _finish_pending_fills():
 ## The layer's node in the canvas. Renders new dabs every frame and keeps the pixels the size
 ## of the canvas.
 class _Holder extends Node2D:
-	var layer : raster_layer
+	## Weak, so the layer can be freed (it frees the holder then)
+	var layer_ref : WeakRef
 
 	func _process(_delta):
+		var layer : raster_layer = layer_ref.get_ref() if layer_ref else null
 		if layer == null:
 			return
+		# Sharp pixels when only moved by whole pixels, smooth when rotated or scaled
+		var exact := transform.x == Vector2.RIGHT and transform.y == Vector2.DOWN and transform.origin == transform.origin.round()
+		layer.display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if exact else CanvasItem.TEXTURE_FILTER_LINEAR
 		layer._flush_dabs()
 		var canvas_size := layer.get_canvas_size()
 		if layer.pixels.size != canvas_size and !layer._stroke_active:
@@ -433,3 +457,11 @@ static func convert_from(source : base_layer) -> raster_layer:
 	container.selected_layers.insert(0, converted)
 	container._on_layers_changed()
 	return converted
+
+## Nodes aren't freed with the resource: free the pixels and display when the layer goes away
+## (deleted and out of the undo history, or its project closed).
+func _notification(what):
+	if what == NOTIFICATION_PREDELETE:
+		for node in [pixels, display, holder]:
+			if is_instance_valid(node):
+				node.queue_free()
