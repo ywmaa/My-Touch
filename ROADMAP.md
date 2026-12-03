@@ -1,0 +1,147 @@
+# My Touch roadmap
+
+Status: ✅ done · 🚧 in progress · ⬜ planned · ❓ needs a decision first
+
+Constraints that shape every phase:
+- **Targets:** Windows, macOS, Linux, Android and Web. The Web build runs on the
+  Compatibility renderer, so **no compute shaders / RenderingDevice** unless a fallback exists.
+- **Saved projects** store enums by index (`LAYER_TYPE`, `Stroke.TYPE`): only append new values.
+- Prefer GPU work through regular canvas rendering (SubViewports, canvas shaders), which works
+  on every renderer.
+
+---
+
+## Phase 0: shipped on `feature/brush-fill-shading`
+
+- ✅ Brush size (F) and strength (Shift+F) adjust, Blender style
+- ✅ Brush cursor: size circle plus strength circle
+- ✅ Bucket fill tool (K): scanline fill on a worker thread, tolerance, grow, global mode,
+  fill animation (Preferences toggle)
+- ✅ Shading Reference panel: sphere/cube/cylinder/planar head/glTF, movable light, light,
+  shadow, bounce and local colors, halftones, notan, planes, presets
+
+## Phase 1: performance quick wins
+
+- ✅ Strokes rebuild once per frame instead of after every point (adding 1500 points went
+  from ~270 ms to ~1.3 ms), and textured strokes no longer copy their material on every update
+- ⬜ Profile on Android: a long session with many strokes, and big bucket fills
+- ⬜ Only if profiling shows it: move `ImageFillTools.fill_mask` to a C++ GDExtension
+  (~20-50x faster). Costs a native build for each platform, the Web one being the hardest.
+
+## Phase 2: raster paint layers (GPU brush engine)
+
+Goal: real brushes (stamp spacing, hardness, tips, rotation, jitter, flow) and a cost that stays
+flat as the painting grows, instead of one Line2D per stroke forever.
+
+Design:
+- New layer type `RASTER` (appended to `LAYER_TYPE`). Pixels live in a SubViewport whose
+  render target is never cleared, shown through a ViewportTexture. Works on every renderer.
+- **Brush engine:** while drawing, place dabs along the path at `spacing × size`. Each dab is a
+  textured quad drawn into the layer viewport (hardness falloff in a canvas shader, a tip texture,
+  rotation, scatter and jitter). Pen pressure drives size, opacity or flow. Eraser = a dab with
+  a subtract/erase blend.
+- **Stroke buffer:** the current stroke goes to a separate buffer first and is merged when the
+  stroke ends, so opacity doesn't stack up where dabs overlap (a "wet edges" option later).
+- **Undo:** before a stroke is merged, save the rect it changed (`Image.get_region`) and put the
+  before/after regions in UndoRedo. The GPU→CPU read happens once per stroke, not per dab.
+- **Saving:** one PNG per raster layer in the project folder (as `image_layer` already does).
+- **Bucket fill** on raster layers: draw the mask straight into the layer, so the fill doesn't
+  need its own stroke type there.
+- **Compatibility:** vector paint layers stay, so old projects still open. Add a
+  "Convert to raster layer" command.
+- ⬜ 2.1 Raster layer + viewport + saving/loading
+- ⬜ 2.2 Dab brush engine (circle, texture tip, hardness, spacing, pressure) + eraser
+- ⬜ 2.3 Undo with changed-rect snapshots
+- ⬜ 2.4 Bucket fill, color picking and selection masks on raster layers
+- ⬜ 2.5 Brush presets (save/load brush settings)
+
+## Phase 3: brushes
+
+- ⬜ **Correct geometry mode** (for every brush): when the stroke ends, simplify the path
+  (Ramer-Douglas-Peucker), then snap to a straight line, a circular arc or a smooth curve
+  (least-squares fit) when it fits within a tolerance. Live preview while holding still,
+  like "quick shape" in other apps.
+- ⬜ **Clone brush:** Alt/Ctrl+click sets the source, then dabs sample the canvas (or the
+  layer) at the source offset. Builds on 2.2. The old `brush_clone_tool.gd` doesn't parse
+  and needs a rewrite.
+- ⬜ **Normal map brush:** paints normals encoded as RGB. Modes: direction from the stroke
+  tangent, from pen tilt, or a fixed angle. Bump/height painting turned into normals with a
+  shader. Feeds the lighting system (phase 5).
+
+## Phase 4: editor
+
+- ❓ **Multi-selection inspector, Blender behavior.** Show only the properties every selected
+  layer has, with the active layer's values. To decide: does editing a value apply to all
+  selected layers by default, or only with Alt held as in Blender? Show a "mixed" marker when
+  the values differ.
+  Design: intersect the property keys of `get_inspector_properties()` for the selection. Editing
+  writes to every selected layer in one UndoRedo action.
+- ❓ **Depth (Z) for layers + "Use depth" toggle.** To decide: is depth only the drawing order
+  (`z_index`, independent of the layers tree), or a 3D position that the 3D shadow and light
+  effects use (phase 5)? Proposal: one `depth` value per layer. With depth off, layers draw in
+  tree order. With depth on, `z_index` comes from depth, and the 3D effects use it as the
+  height above the ground.
+- ⬜ **Canvas rulers:** the ruler scripts already exist in `UI/panels/graph/Rulers/` but the
+  graph scene doesn't use them. Add them back (zoom-aware ticks, drag guides out of them),
+  toggled by `mt_globals.show_rulers` from the View menu.
+- ⬜ **Reparent from the inspector:** a "Parent" field in the Layer Inspector. Clicking it opens a
+  popup with the layers tree (like Godot's node picker). Picking a layer reparents through the
+  existing reparenting code (undoable). Can't pick the layer itself or its children; "None"
+  moves it to the root.
+
+## Phase 5: shadows and lighting
+
+Every layer gets an **Effect type**: 2D or 3D.
+- ⬜ **Cast shadows** (per layer)
+  - *Real:* lit by light layers (below), the layer's alpha as the occluder.
+  - *Fake* (no light needed, turns off real casting): a copy of the layer's silhouette, tinted,
+    skewed/scaled/offset by a **shadow transform** and blurred with distance, drawn behind the
+    layer, like the godotshaders.com "2D cast shadow" shader. Options: color, opacity,
+    blur/softness, fade along the length, transform (angle, length, skew, offset).
+- ⬜ **Ground plane** (per layer options): a receiving surface under the layer.
+  - *2D shadow effect:* the shadow is projected flat onto the canvas (the fake shadow above).
+  - *3D shadow effect:* the layer stands as a card in a 3D scene above a ground plane, with
+    a DirectionalLight3D/OmniLight3D casting a real shadow-mapped shadow onto the plane. Uses
+    the layer's depth (phase 4) for its height. This needs a 3D SubViewport composited into
+    the canvas. Check the Compatibility renderer's shadow support for Web.
+- ⬜ **Light2D layers:** point light (PointLight2D with a gradient/texture) and directional
+  light (DirectionalLight2D). Color, energy, range, blend mode, and a cast shadows toggle.
+- ⬜ **Occluders:** generated from each casting layer's alpha (`BitMap.opaque_to_polygons` →
+  LightOccluder2D), rebuilt when the layer changes.
+- ⬜ **Normal maps:** layers can use a normal map (from the normal map brush or an imported
+  image) so Light2D shades them.
+
+## Phase 6: app features
+
+- ⬜ **Paste file paths:** when the clipboard has text that is the path (or a `file://` URI, one
+  per line) of an importable file, paste imports it (images → image layer, `.mt.tres` → project
+  layer). Today paste only handles clipboard images (`on_import_image_clipboard`).
+- ⬜ **Save every change automatically:** a Preferences option. Hook
+  `ProjectsManager.send_changed_signal()` → a debounced (about 1 s) save of the current project.
+  Note: the `AutoSaveTimer` in `editor.tscn` calls a `ProjectsManager.auto_save()` that doesn't
+  exist, so add it or remove the timer.
+
+- ⬜ **Drag colors anywhere:** drag from any color picker. While dragging, the cursor shows a
+  swatch of the dragged color (`set_drag_preview`).
+  - Drop on the canvas: fills there exactly like the bucket fill (same tolerance and grow
+    settings, same undo). The graph `Preview` gets `_can_drop_data`/`_drop_data` for
+    `TYPE_COLOR` and calls a `BucketTool.fill_with_color(position, color)` that takes the color
+    as an argument.
+  - Drop on another color picker: copies the color. Godot's ColorPickerButton may already
+    support this; check it, and add a small shared drag/drop helper to the inspector's color
+    widget and the shading panel's pickers so every picker behaves the same.
+- ⬜ **Current colors in the toolbar:** two overlapping circles (primary in front, secondary
+  behind) showing the current tool's `drawing_color1` / `drawing_color2`, updated on
+  `tool_changed` and the tool's `changed` signal. Click to open the tool settings, click the
+  small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop
+  target for the color dragging above. Hidden for tools without colors.
+
+---
+
+## Order
+
+1. Phase 1 (profiling), then Phase 2: the brush engine everything else builds on
+2. Phase 6: small, useful right away (the color dragging and toolbar colors first)
+3. Phase 4: decide the two ❓ items first
+4. Phase 3: needs Phase 2
+5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)

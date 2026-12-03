@@ -37,6 +37,9 @@ var stroke_node: Node2D = Line2D.new()
 var size_curve: Curve = Curve.new()
 var color_gradiant: Gradient = Gradient.new()
 var need_redraw: bool = true
+var _update_queued : bool = false
+## Which material the line has, so it is only replaced when that changes
+var _line_material_kind : String = ""
 var erase_material : Material = preload("res://src/layers/shaders/erase_material.tres")
 var texture_material : Material = preload("res://src/layers/shaders/texture_material.tres")
 var texture_erase_material : Material = preload("res://src/layers/shaders/texture_erase_material.tres")
@@ -67,6 +70,7 @@ func _create_stroke_node() -> Node2D:
 func _replace_stroke_node(new_node: Node2D) -> void:
 	var old_node := stroke_node
 	stroke_node = new_node
+	_line_material_kind = ""
 	if old_node == null:
 		return
 	var parent := old_node.get_parent()
@@ -102,7 +106,7 @@ func add_point(p_point:Vector2, p_color:Color, p_brush_size:float, size_relative
 			size_pressure.append(size_relative)
 			color.append(p_color)
 
-	update()
+	queue_update()
 func remove_point(index:int):
 	match type:
 		TYPE.CIRCLE:
@@ -119,7 +123,22 @@ func remove_point(index:int):
 			points.remove_at(index)
 			size_pressure.remove_at(index)
 			color.remove_at(index)
-	update()
+	queue_update()
+
+## Rebuilds the stroke once at the end of the frame, however many points were added during it
+## (rebuilding after each point made long strokes slower and slower).
+func queue_update():
+	need_redraw = true
+	if _update_queued:
+		return
+	_update_queued = true
+	_run_queued_update.call_deferred()
+
+func _run_queued_update():
+	_update_queued = false
+	if need_redraw:
+		update_line2D()
+		need_redraw = false
 
 func update():
 	update_line2D()
@@ -185,18 +204,15 @@ func update_line2D():
 	line.width = size
 	line.width_curve =  size_curve
 	line.gradient = color_gradiant
-	match mode:
-		MODE.DRAW:
-			if type == TYPE.TEXTURE:
-				line.material = texture_material.duplicate()
-			else:
-				line.material = null
-		MODE.ERASE:
-			if type == TYPE.TEXTURE:
-				line.material = texture_erase_material.duplicate()
-			else:
-				line.material = erase_material
-			#line.self_modulate = color
+	# Textured strokes get their own material copy (it holds their color), made once
+	var material_kind := ("erase" if mode == MODE.ERASE else "draw") + ("_texture" if type == TYPE.TEXTURE else "")
+	if material_kind != _line_material_kind or (line.material == null) != (material_kind == "draw"):
+		_line_material_kind = material_kind
+		match material_kind:
+			"draw": line.material = null
+			"draw_texture": line.material = texture_material.duplicate()
+			"erase": line.material = erase_material
+			"erase_texture": line.material = texture_erase_material.duplicate()
 	match type:
 		TYPE.CIRCLE:
 			line.points = points
