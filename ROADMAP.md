@@ -162,7 +162,7 @@ can be run from a terminal, chained in one call, written in a script file the ap
 step, or called live by an AI agent (an MCP-style server) without starting and closing the app
 each time. Commands can also return a picture of the canvas.
 
-Foundation (to settle before the details):
+Foundation:
 - ⬜ **Command registry:** one list of every command: name, description, typed parameters,
   result. The GUI, the CLI, script files and the live server all call the same entries, so
   nothing is exposed in one place and missing from another. Tools register their actions
@@ -177,25 +177,44 @@ Foundation (to settle before the details):
   - **CLI:** `my-touch --headless --run "<command>; <command>" project.mt.tres` (runs and quits)
   - **Script files:** a readable text format, run step by step (stops at the first error, with
     the line number)
-  - **Live server:** MCP over stdio or a local socket. The app stays open (with or without a
+  - **Live server:** MCP over stdio and a local port. The app stays open (with or without a
     window), the agent lists the commands from the registry and calls them, and the user can
     watch the canvas change.
   - **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
     a layer), for agents to see what they did.
 
-Open questions (to decide before implementing):
-1. Live server transport: MCP over stdio (the agent starts the app), a local socket/HTTP port
-   (connects to an app already open), or both? Should the port be opt-in from Preferences?
-2. Script file format: a line-based command language (`bucket.fill x=200 y=150 color=#ff0000`),
-   or JSON/YAML lists of `{command, args}`? Variables or loops, or a plain list of steps?
-3. Should headless runs work without a GPU (CI/servers)? Brushes and fills render on the GPU,
-   so no-GPU runs would need a software fallback or would have to be limited.
-4. Security: a live server can edit and save files. Local only? Ask before saving or
-   overwriting? Per-session approval?
-5. Android/Web: desktop only at first, or should the live server also run on Android (a local
-   port) and Web (postMessage)?
-6. Command names: dotted names (`layer.add`, `brush.stroke`) like the examples above, or
-   something else?
+Decisions:
+- **Transport: both.** MCP over stdio (the agent starts the app) *and* a local port for
+  connecting to an app that's already open. The port number can be changed in Preferences.
+- **Scripts: both formats.**
+  - Simple lines for people: `bucket.fill x=200 y=150 color=#ff0000`, one command per line.
+  - A full scripting form for agents and power users, with variables, loops, conditions and
+    command results usable as values (e.g. read the canvas size, loop over layers). Candidate:
+    run GDScript-like expressions through Godot's `Expression` class or a small sandboxed
+    language that can only reach the registry. Both forms compile to the same command calls.
+- **Command names:** dotted (`layer.add`, `brush.stroke`). The CLI and simple lines also accept
+  the space form (`layer add`, `brush stroke`) and turn it into the dotted name.
+- **Permissions, all chosen in Preferences:** ask before saving, ask before overwriting files,
+  or approve once per session. A setting for each, so the user picks how much to trust.
+- **Platforms: all.** Desktop (stdio + port), Android (local port), Web (postMessage from the
+  page hosting the app). The registry and scripts are the same everywhere, only the transport
+  changes.
+
+- ⬜ **Self-describing API for AI models.** The app can describe itself in one read: every
+  command with its description, parameters (types, ranges, defaults, enum values), result,
+  and examples, plus the layer types and their properties, the tools and the current project
+  state (layers tree, canvas size, selection).
+  - Generated from the registry itself, so it's always up to date: tools and functions register
+    their commands, and the inspector property lists (`get_inspector_properties()`) already
+    give names, ranges and enum values to reuse.
+  - Each new feature adds a short description and example for its commands when it registers
+    them (part of finishing a feature, like tests).
+  - Available as `api.describe` (JSON, MCP `tools/list` compatible), `my-touch --describe`
+    on the command line, and a generated `API.md` for people and for agents that read files.
+
+Backlog:
+- ⬜ Headless runs without a GPU (CI/servers): brushes and fills render on the GPU, so this needs
+  a software fallback or a limited command set. Not planned now.
 
 ---
 
@@ -206,5 +225,5 @@ Open questions (to decide before implementing):
 3. Phase 4: editor (the inspector and depth behavior are decided)
 4. Phase 3: needs Phase 2
 5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)
-6. Phase 7: answer its open questions first. Start the command registry early (even before
+6. Phase 7: decided. Start the command registry and `api.describe` early (even before
    the front ends), so new features register their commands as they are built
