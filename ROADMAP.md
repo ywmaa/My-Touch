@@ -1,6 +1,7 @@
+
 # My Touch roadmap
 
-Status: ✅ done · 🚧 in progress · ⬜ planned · ❓ needs a decision first
+Status: ✅ done · 🚧 in progress · ⬜ planned
 
 Constraints that shape every phase:
 - **Targets:** Windows, macOS, Linux, Android and Web. The Web build runs on the
@@ -70,17 +71,23 @@ Design:
 
 ## Phase 4: editor
 
-- ❓ **Multi-selection inspector, Blender behavior.** Show only the properties every selected
-  layer has, with the active layer's values. To decide: does editing a value apply to all
-  selected layers by default, or only with Alt held as in Blender? Show a "mixed" marker when
-  the values differ.
-  Design: intersect the property keys of `get_inspector_properties()` for the selection. Editing
-  writes to every selected layer in one UndoRedo action.
-- ❓ **Depth (Z) for layers + "Use depth" toggle.** To decide: is depth only the drawing order
-  (`z_index`, independent of the layers tree), or a 3D position that the 3D shadow and light
-  effects use (phase 5)? Proposal: one `depth` value per layer. With depth off, layers draw in
-  tree order. With depth on, `z_index` comes from depth, and the 3D effects use it as the
-  height above the ground.
+- ⬜ **Multi-selection inspector, Blender behavior** (decided). Show only the properties every
+  selected layer has, with the **active layer's values**, and a "mixed" marker where the
+  selected layers' values differ.
+  - A plain edit changes **only the active layer**.
+  - Holding **Alt** while editing (dragging, typing + Enter, picking) applies the same value to
+    **every selected layer** that has the property, as Blender does.
+  - Design: intersect the property keys of `get_inspector_properties()` for the selection. An
+    Alt edit writes to all selected layers in one UndoRedo action. Touch has no Alt, so also
+    add an "Apply to all selected" button or toggle in the inspector.
+- ⬜ **Depth (Z) for layers + "Use depth" toggle** (decided): one `depth` value per layer that
+  is a **real 3D height**, used by both the drawing order and the 3D effects.
+  - Depth off: layers draw in tree order, and the 3D effects treat the layer as lying on the
+    ground (height 0).
+  - Depth on: `z_index` comes from depth (higher draws on top), and the 3D shadows and lights
+    (phase 5) place the layer at that height above the ground plane.
+  - Shown in the inspector's Transform group next to position. Moving it updates the cast
+    shadow live.
 - ⬜ **Canvas rulers:** the ruler scripts already exist in `UI/panels/graph/Rulers/` but the
   graph scene doesn't use them. Add them back (zoom-aware ticks, drag guides out of them),
   toggled by `mt_globals.show_rulers` from the View menu.
@@ -142,6 +149,6 @@ Every layer gets an **Effect type**: 2D or 3D.
 
 1. Phase 1 (profiling), then Phase 2: the brush engine everything else builds on
 2. Phase 6: small, useful right away (the color dragging and toolbar colors first)
-3. Phase 4: decide the two ❓ items first
+3. Phase 4: editor (the inspector and depth behavior are decided)
 4. Phase 3: needs Phase 2
 5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)
