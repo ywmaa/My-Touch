@@ -50,11 +50,23 @@ Design:
   need its own stroke type there.
 - **Compatibility:** vector paint layers stay, so old projects still open. Add a
   "Convert to raster layer" command.
-- ⬜ 2.1 Raster layer + viewport + saving/loading
-- ⬜ 2.2 Dab brush engine (circle, texture tip, hardness, spacing, pressure) + eraser
-- ⬜ 2.3 Undo with changed-rect snapshots
-- ⬜ 2.4 Bucket fill, color picking and selection masks on raster layers
+- ✅ 2.1 Raster layer (`src/layers/raster_layer.gd`, "Paint Layer" in the add menu, and the
+  default layer brushes and fills create): a never-cleared SubViewport per layer, saved as a
+  PNG in the project data folder
+- ✅ 2.2 Dab brush engine: round tip (hardness), texture tip, pencil (hard pixels), spacing,
+  flow, opacity per stroke through the shared stroke buffer, pressure to size, flow or tint,
+  eraser, live preview while painting
+- ✅ 2.3 Undo with changed-rect snapshots (one GPU read before and after each stroke)
+- 🚧 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge);
+  color picking and selection masks ⬜
 - ⬜ 2.5 Brush presets (save/load brush settings)
+- ⬜ 2.6 "Convert to raster layer" for vector brush layers
+- ⬜ 2.7 Transform raster layers (position/rotation/scale; they're fixed at the canvas origin
+  for now, like vector brush layers)
+- ⬜ 2.8 Free the pixel viewports of deleted layers when their undo history goes away (today
+  they stay until the app closes)
+- ⬜ 2.9 Faster undo snapshots on big canvases: read back only the changed rect (today the
+  whole canvas is read, then cropped)
 
 ## Phase 3: brushes
 
@@ -143,6 +155,48 @@ Every layer gets an **Effect type**: 2D or 3D.
   small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop
   target for the color dragging above. Hidden for tools without colors.
 
+## Phase 7: terminal commands and AI support (MCP-like)
+
+Goal: everything the app can do (tools, menu commands, export, render) is also a command that
+can be run from a terminal, chained in one call, written in a script file the app runs step by
+step, or called live by an AI agent (an MCP-style server) without starting and closing the app
+each time. Commands can also return a picture of the canvas.
+
+Foundation (to settle before the details):
+- ⬜ **Command registry:** one list of every command: name, description, typed parameters,
+  result. The GUI, the CLI, script files and the live server all call the same entries, so
+  nothing is exposed in one place and missing from another. Tools register their actions
+  (e.g. `brush.stroke`, `bucket.fill`), menus register theirs (`project.export_png`).
+- ⬜ **Planned layer types and addons register commands too:** addons, the procedural node
+  graph and the custom shader layer will add commands to the same registry (e.g. create a node,
+  set a shader uniform, compile a shader layer), so agents and scripts can use them as soon as
+  they exist.
+- ⬜ **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
+  can be one undo step.
+- ⬜ Front ends:
+  - **CLI:** `my-touch --headless --run "<command>; <command>" project.mt.tres` (runs and quits)
+  - **Script files:** a readable text format, run step by step (stops at the first error, with
+    the line number)
+  - **Live server:** MCP over stdio or a local socket. The app stays open (with or without a
+    window), the agent lists the commands from the registry and calls them, and the user can
+    watch the canvas change.
+  - **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
+    a layer), for agents to see what they did.
+
+Open questions (to decide before implementing):
+1. Live server transport: MCP over stdio (the agent starts the app), a local socket/HTTP port
+   (connects to an app already open), or both? Should the port be opt-in from Preferences?
+2. Script file format: a line-based command language (`bucket.fill x=200 y=150 color=#ff0000`),
+   or JSON/YAML lists of `{command, args}`? Variables or loops, or a plain list of steps?
+3. Should headless runs work without a GPU (CI/servers)? Brushes and fills render on the GPU,
+   so no-GPU runs would need a software fallback or would have to be limited.
+4. Security: a live server can edit and save files. Local only? Ask before saving or
+   overwriting? Per-session approval?
+5. Android/Web: desktop only at first, or should the live server also run on Android (a local
+   port) and Web (postMessage)?
+6. Command names: dotted names (`layer.add`, `brush.stroke`) like the examples above, or
+   something else?
+
 ---
 
 ## Order
@@ -152,3 +206,5 @@ Every layer gets an **Effect type**: 2D or 3D.
 3. Phase 4: editor (the inspector and depth behavior are decided)
 4. Phase 3: needs Phase 2
 5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)
+6. Phase 7: answer its open questions first. Start the command registry early (even before
+   the front ends), so new features register their commands as they are built
