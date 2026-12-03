@@ -69,8 +69,11 @@ static func _property_name(key : String) -> String:
 
 func create_ui():
 	super.create_ui()
+	if current_object == null:
+		return
+	_add_parent_row()
 	var selected := _selected()
-	if selected.size() < 2 or current_object == null:
+	if selected.size() < 2:
 		return
 	# A header saying what edits change, with the toggle for touch screens
 	var header := VBoxContainer.new()
@@ -155,3 +158,71 @@ func _view_has(layer : base_layer, property : String) -> bool:
 		if _property_name(key) == property or key.split(":").has(property): # e.g. scale:lock_aspect
 			return true
 	return false
+
+# -----------------------------------------------------------------------
+#      Parent: pick the layer to move this one into, from the tree
+# -----------------------------------------------------------------------
+
+func _add_parent_row():
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = "Parent"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var button := Button.new()
+	button.text = (current_object.parent.name if current_object.parent else "(none: top level)") + "  ▾"
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.clip_text = true
+	button.tooltip_text = "Move this layer into another one (Alt: all selected layers)"
+	button.pressed.connect(_open_parent_picker.bind(button))
+	row.add_child(button)
+	properties_box.add_child(row)
+	properties_box.move_child(row, 0)
+
+## A popup with the layers tree: picking one moves the layer into it.
+func _open_parent_picker(button : Button):
+	var move_all : bool = _selected().size() > 1 and (apply_to_all or Input.is_key_pressed(KEY_ALT))
+	var moving : Array = _selected().duplicate() if move_all else [current_object]
+	var container := current_project.layers_container
+	var popup := PopupPanel.new()
+	var tree := Tree.new()
+	tree.custom_minimum_size = Vector2(260, 320)
+	tree.hide_root = true
+	var root := tree.create_item()
+	var none := tree.create_item(root)
+	none.set_text(0, "(none: top level)")
+	none.set_metadata(0, null)
+	_fill_parent_tree(tree, root, container.layers, moving)
+	tree.item_activated.connect(func(): _pick_parent(tree.get_selected(), moving, popup))
+	tree.item_selected.connect(func(): _pick_parent(tree.get_selected(), moving, popup))
+	popup.add_child(tree)
+	add_child(popup)
+	popup.popup_hide.connect(popup.queue_free)
+	var at := Vector2i(button.get_screen_position() + Vector2(0, button.size.y))
+	var window_size := DisplayServer.window_get_size()
+	at.x = clampi(at.x, 0, maxi(window_size.x - 270, 0)) # Kept inside the window
+	at.y = clampi(at.y, 0, maxi(window_size.y - 330, 0))
+	popup.popup(Rect2i(at, Vector2i(260, 320)))
+
+func _fill_parent_tree(tree : Tree, parent_item : TreeItem, layers : Array, moving : Array):
+	for layer in layers:
+		var item := tree.create_item(parent_item)
+		item.set_text(0, layer.name)
+		item.set_metadata(0, layer)
+		# A layer can't go into itself or into its own children
+		var blocked := moving.any(func(m): return m == layer or current_project.layers_container.is_ancestor_of(m, layer))
+		item.set_selectable(0, !blocked)
+		if blocked:
+			item.set_custom_color(0, Color(1, 1, 1, 0.35))
+		_fill_parent_tree(tree, item, layer.children, moving)
+
+func _pick_parent(item : TreeItem, moving : Array, popup : PopupPanel):
+	if item == null:
+		return
+	var target = item.get_metadata(0)
+	var container := current_project.layers_container
+	for layer in moving:
+		if layer.parent != target:
+			container.move_layer_into(layer, target) # Undoable
+	popup.hide()
+	current_object_changed.emit() # Shows the new parent

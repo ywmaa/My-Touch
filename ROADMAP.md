@@ -120,10 +120,9 @@ Design:
   following zoom and pan (1/2/5 steps, minor ticks), mouse position marked. View > Show rulers
   (Ctrl+Shift+R, remembered). ⬜ Drag guides out of them. The old `UI/panels/graph/Rulers/`
   scripts are Godot 3 code from another app and unused.
-- ⬜ **Reparent from the inspector:** a "Parent" field in the Layer Inspector. Clicking it opens a
-  popup with the layers tree (like Godot's node picker). Picking a layer reparents through the
-  existing reparenting code (undoable). Can't pick the layer itself or its children; "None"
-  moves it to the root.
+- ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
+  with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
+  level), undoable, Alt/the toggle moves all selected layers.
 
 ## Phase 5: shadows and lighting
 
