@@ -93,6 +93,11 @@ layout_mode = 2
 text = "Animate the bucket fill"
 config_variable = "animate_fill"
 
+[node name="KeepDrafts" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Keep unsaved projects as drafts (File > Projects)"
+config_variable = "keep_drafts"
+
 [node name="Space3" type="Control" parent="VBoxContainer/TabContainer/General"]
 layout_mode = 2
 

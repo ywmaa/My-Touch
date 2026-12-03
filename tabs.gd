@@ -45,6 +45,10 @@ func check_save_tabs() -> bool:
 
 func check_save_tab(tab) -> bool:
 	var project = ProjectsManager.projects[tab]
+	if MTStorage.is_draft_path(project.save_path): # Drafts are kept (File > Projects), nothing to ask
+		if project.need_save:
+			ProjectsManager.save_draft(project)
+		return true
 	if project.need_save and mt_globals.get_config("confirm_close_project"):
 		var dialog = preload("res://UI/windows/accept_dialog/accept_dialog.tscn").instantiate()
 		var save_path = project.save_path

@@ -42,6 +42,14 @@ static func register_all(r):
 		[MTCommand.param("path", "path", "where to save (.mt.tres), empty: where it is", "")],
 		func(a): return project_save(a)).writing_files().with_result("the saved path") \
 		.with_examples(["project.save", "project.save path=/home/me/art/sketch.mt.tres"])
+	r.register("project.open", "Opens a project file (or a draft) and makes it current.",
+		[MTCommand.param("path", "path", "the .mt.tres file (see project.list)")],
+		func(a): return project_open(a)).with_examples(["project.open path=\"/home/me/art/sketch.mt.tres\""])
+	r.register("project.list", "The drafts the app kept automatically (unsaved projects with enough changes, never overwritten) and the recent projects.",
+		[], func(_a): return {"drafts": Array(MTStorage.list_drafts()), "recent": mt_globals.main_window.recent_files.filter(func(p): return !MTStorage.is_draft_path(p))}) \
+		.with_result("{drafts: [paths, newest first], recent: [paths]}")
+	r.register("project.delete_draft", "Deletes a draft (its file, pictures and thumbnail). Can't be undone.",
+		[MTCommand.param("path", "path", "the draft's path (see project.list)")], func(a): return project_delete_draft(a)).writing_files()
 	r.register("project.export_png", "Saves the whole canvas as a PNG image.",
 		[MTCommand.param("path", "path", "the PNG file to write")],
 		func(a): return await canvas_snapshot({"path": a.path, "layer": "", "max_size": 0})) \
@@ -556,3 +564,21 @@ static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	else:
 		done = await layer.clear_selected()
 	return layer.name if done else MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+
+static func project_open(a : Dictionary):
+	if !MTStorage.is_saf(a.path) and !FileAccess.file_exists(a.path):
+		return MTCommand.fail("No project at " + a.path)
+	if !mt_globals.main_window.do_load_project(a.path):
+		return MTCommand.fail("Couldn't open " + a.path)
+	ToolsManager.current_project = ProjectsManager.current_project
+	return project_state()
+
+static func project_delete_draft(a : Dictionary):
+	if !MTStorage.is_draft_path(a.path):
+		return MTCommand.fail("%s isn't a draft (see project.list)" % a.path)
+	if ProjectsManager.projects.any(func(p): return p.save_path == a.path):
+		return MTCommand.fail("Close the draft first")
+	if !MTStorage.delete_draft(a.path):
+		return MTCommand.fail("Couldn't delete " + a.path)
+	mt_globals.main_window.remove_recent(a.path)
+	return a.path

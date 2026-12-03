@@ -3,7 +3,7 @@ extends Node
 var projects : Array[Project]
 var current_project : Project:
 	set(value):
-		if current_project and mt_globals.get_config("save_inactive_project"):
+		if current_project and mt_globals.get_config("save_inactive_project") and current_project != _closing_project:
 			current_project.save_project()
 		current_project = value
 		if !current_project:
@@ -96,7 +96,12 @@ func project_get_unused_save_path(naming: String = "unnamed") -> String:
 			return_name = naming + " " + str(count)
 	return "user://" + return_name + ".mt.tres"
 
+## The project being closed: not saved again when switching away from it (its files may be gone).
+var _closing_project : Project
+
 func close_project(index:int):
+	_closing_project = projects[index]
+	_draft_countdowns.erase(_closing_project)
 	if projects.size() > 1:
 		if projects[index] == current_project:
 			if index-1 < 0:
@@ -107,6 +112,7 @@ func close_project(index:int):
 	else:
 		current_project = null
 		projects.clear()
+	_closing_project = null
 
 func on_import_image_clipboard():
 	if !current_project:
@@ -316,6 +322,9 @@ func save_as() -> bool:
 		var old_file = current_project.save_path
 		current_project.save_path = files[0]
 		if current_project.save_project():
+			if MTStorage.is_draft_path(old_file): # Saved somewhere real: the draft is gone
+				DirAccess.remove_absolute(MTStorage.draft_thumbnail_path(old_file))
+				mt_globals.main_window.remove_recent(old_file)
 			if !MTStorage.is_saf(old_file) and old_file != current_project.save_path:
 				old_file = ProjectSettings.globalize_path(old_file)
 				var dir = DirAccess.open(old_file.get_base_dir())
@@ -365,3 +374,76 @@ func redo():
 	current_project.undo_redo.redo()
 	get_node("/root/Editor/MessageLabel").show_message("Current Step : " + str(current_project.undo_redo.get_current_action() + 1))
 	
+
+# -----------------------------------------------------------------------
+#   Drafts: unsaved projects with enough work are kept, never overwritten
+# -----------------------------------------------------------------------
+
+## Changes (undo steps) after which an unsaved project is kept as a draft.
+const DRAFT_MIN_CHANGES := 5
+## Seconds after a change before a draft saves itself.
+const DRAFT_SAVE_DELAY := 2.0
+
+signal draft_created(project : Project)
+
+var _draft_countdowns : Dictionary = {} # Project -> seconds left before saving it
+
+func _process(delta : float) -> void:
+	for project in projects:
+		if is_scratch(project):
+			if mt_globals.get_config("keep_drafts") and project.undo_redo \
+					and project.undo_redo.get_history_count() >= DRAFT_MIN_CHANGES:
+				promote_to_draft(project)
+		elif MTStorage.is_draft_path(project.save_path) and project.need_save:
+			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta
+			if _draft_countdowns[project] <= 0.0:
+				save_draft(project)
+
+## A new project nobody saved yet, and not a draft: it goes away when closed.
+func is_scratch(project : Project) -> bool:
+	return MTStorage.is_temp_path(project.save_path) and !MTStorage.is_draft_path(project.save_path)
+
+## Moves an unsaved project to the drafts folder under a new name, so it's kept.
+func promote_to_draft(project : Project) -> void:
+	var path := MTStorage.new_draft_path()
+	if path == "":
+		return
+	var old_path := project.save_path
+	project.save_path = path # Moves its data folder along
+	if FileAccess.file_exists(old_path): # The scratch file (saved when switching tabs) isn't needed
+		DirAccess.remove_absolute(old_path)
+	save_draft(project)
+	mt_globals.main_window.add_recent(path)
+	draft_created.emit(project)
+	var message_label = get_node_or_null("/root/Editor/MessageLabel")
+	if message_label:
+		message_label.show_message("Kept as a draft: %s (File > Projects)" % MTStorage.display_path(path))
+
+func save_draft(project : Project) -> void:
+	_draft_countdowns.erase(project)
+	if project.save_project():
+		save_thumbnail(project)
+
+## A small picture of the canvas next to the draft, for the Projects window. Only the current
+## project is on the canvas, so only it gets a new one.
+func save_thumbnail(project : Project) -> void:
+	if project != current_project or mt_globals.main_window == null:
+		return
+	var image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	if image == null or image.is_empty():
+		return
+	var factor := 256.0 / maxf(image.get_width(), image.get_height())
+	if factor < 1.0:
+		image.resize(maxi(1, int(image.get_width() * factor)), maxi(1, int(image.get_height() * factor)), Image.INTERPOLATE_BILINEAR)
+	image.save_png(MTStorage.draft_thumbnail_path(project.save_path))
+
+## Saves drafts with changes now (the app is pausing or closing: Android may not come back).
+func save_pending_drafts() -> void:
+	for project in projects:
+		if MTStorage.is_draft_path(project.save_path) and project.need_save:
+			save_draft(project)
+
+func _notification(what : int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
+			save_pending_drafts()

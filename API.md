@@ -599,6 +599,12 @@ Menu Help > User manual.
 
 _opens a dialog_
 
+#### `menu.show_projects_window`
+
+Menu File > Projects....
+
+_opens a dialog_
+
 #### `menu.touch_mode_switch`
 
 Menu View > Tablet Friendly Layout.
@@ -625,6 +631,16 @@ _opens a dialog_
 
 ### project
 
+#### `project.delete_draft`
+
+Deletes a draft (its file, pictures and thumbnail). Can't be undone.
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the draft's path (see project.list) |
+
 #### `project.export_png`
 
 Saves the whole canvas as a PNG image.
@@ -647,6 +663,12 @@ The open project: canvas size, layers tree (with each layer's properties), activ
 
 Returns: project state
 
+#### `project.list`
+
+The drafts the app kept automatically (unsaved projects with enough changes, never overwritten) and the recent projects.
+
+Returns: {drafts: [paths, newest first], recent: [paths]}
+
 #### `project.new`
 
 Creates a new project (canvas) and makes it the current one.
@@ -662,6 +684,18 @@ Returns: the project state (as project.info)
 
 ```
 project.new width=800 height=600 name=sketch
+```
+
+#### `project.open`
+
+Opens a project file (or a draft) and makes it current.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the .mt.tres file (see project.list) |
+
+```
+project.open path="/home/me/art/sketch.mt.tres"
 ```
 
 #### `project.save`

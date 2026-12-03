@@ -149,9 +149,14 @@ Every layer gets an **Effect type**: 2D or 3D.
   layer). Today paste only handles clipboard images (`on_import_image_clipboard`).
 - ⬜ **Save every change automatically:** a Preferences option. Hook
   `ProjectsManager.send_changed_signal()` → a debounced (about 1 s) save of the current project.
-  Note: the `AutoSaveTimer` in `editor.tscn` calls a `ProjectsManager.auto_save()` that doesn't
-  exist, so add it or remove the timer.
+  Note: `ProjectsManager.auto_save()` exists (the `AutoSaveTimer` in `editor.tscn` calls it),
+  build on it.
 
+- ✅ **Drafts:** an unsaved project with 5+ changes moves to `user://drafts/` with a unique name
+  ("Draft 2026-12-04 14.32 k7q2"), saves itself 2 s after changes and when the app pauses or
+  closes (Android), is never overwritten or deleted on close, shows in recents and in
+  File > Projects (thumbnails, open, save as, delete). Preference "Keep unsaved projects as
+  drafts". Commands: `project.open`, `project.list`, `project.delete_draft`.
 - ✅ **Drag colors anywhere:** drag from any color picker. While dragging, the cursor shows a
   swatch of the dragged color (`set_drag_preview`).
   - Drop on the canvas: fills there exactly like the bucket fill (same tolerance and grow

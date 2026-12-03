@@ -34,6 +34,7 @@ const MENU = [
 	{ menu="File/Create Custom Brush from Canvas", command="canvas_custom_brush" },
 	{ menu="File/Load", command="load_project", shortcut="Control+O" },
 	{ menu="File/Load recent", submenu="load_recent", standalone_only=true },
+	{ menu="File/Projects...", command="show_projects_window" },
 	{ menu="File/-" },
 	{ menu="File/Save", command="save_project", shortcut="Control+S" },
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
@@ -511,7 +512,7 @@ func create_menu_load_recent(menu) -> void:
 		menu.set_item_disabled(0, true)
 	else:
 		for i in recent_files.size():
-			menu.add_item(recent_files[i], i)
+			menu.add_item(MTStorage.display_path(recent_files[i]), i)
 		if !menu.is_connected("id_pressed", _on_LoadRecent_id_pressed):
 			menu.connect("id_pressed", _on_LoadRecent_id_pressed)
 
@@ -676,6 +677,7 @@ func quit() -> void:
 	#Save Layout
 	if layout.layout.resource_name != "default_layout" and layout.layout.resource_name != "touch_layout":
 		ResourceSaver.save(layout.layout, SAVED_LAYOUT_PATH)
+	ProjectsManager.save_pending_drafts()
 	get_tree().quit()
 	quitting = false
 
@@ -892,6 +894,13 @@ func about() -> void:
 	about_box.popup_centered()
 
 
+
+## File > Projects: drafts kept automatically and recent projects.
+func show_projects_window() -> void:
+	var window := PopupPanel.new()
+	window.set_script(load("res://UI/windows/projects_window/projects_window.gd"))
+	add_child(window)
+	window.popup_centered_ratio(0.7)
 
 func start_screen() -> void:
 	#replace with preload

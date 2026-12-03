@@ -21,6 +21,56 @@ static func is_web() -> bool:
 static func is_saf(path: String) -> bool:
 	return path.begins_with(CONTENT_PREFIX)
 
+## Drafts: unsaved projects with enough work in them, kept automatically in the app's folder
+## (works the same on every platform: desktop, Android, web) until saved somewhere or deleted.
+const DRAFTS_DIR := "user://drafts"
+
+static func is_draft_path(path: String) -> bool:
+	return path.begins_with(DRAFTS_DIR + "/")
+
+static func drafts_dir() -> String:
+	DirAccess.make_dir_recursive_absolute(DRAFTS_DIR)
+	return DRAFTS_DIR
+
+## A new, unused draft path: "Draft 2026-12-04 14.32 k7q2.mt.tres".
+static func new_draft_path() -> String:
+	var now := Time.get_datetime_dict_from_system()
+	var letters := "abcdefghijkmnpqrstuvwxyz23456789"
+	while true:
+		var suffix := ""
+		for i in 4:
+			suffix += letters[randi() % letters.length()]
+		var path := "%s/Draft %04d-%02d-%02d %02d.%02d %s%s" % [drafts_dir(), now.year, now.month, now.day, now.hour, now.minute, suffix, PROJECT_EXTENSION]
+		if !FileAccess.file_exists(path) and !DirAccess.dir_exists_absolute(path + " Project Data"):
+			return path
+	return ""
+
+## Every draft project file, newest first.
+static func list_drafts() -> PackedStringArray:
+	var drafts : Array = []
+	for file in DirAccess.get_files_at(drafts_dir()):
+		if file.ends_with(PROJECT_EXTENSION):
+			drafts.append(drafts_dir() + "/" + file)
+	drafts.sort_custom(func(a, b): return FileAccess.get_modified_time(a) > FileAccess.get_modified_time(b))
+	return PackedStringArray(drafts)
+
+## Deletes a draft: its file, its data folder and its thumbnail.
+static func delete_draft(path: String) -> bool:
+	if !is_draft_path(path):
+		return false
+	var data_folder := path + " Project Data"
+	if DirAccess.dir_exists_absolute(data_folder):
+		for file in DirAccess.get_files_at(data_folder):
+			DirAccess.remove_absolute(data_folder + "/" + file)
+		DirAccess.remove_absolute(data_folder)
+	DirAccess.remove_absolute(draft_thumbnail_path(path))
+	var error := DirAccess.remove_absolute(path)
+	sync_web_storage()
+	return error == OK
+
+static func draft_thumbnail_path(path: String) -> String:
+	return path.trim_suffix(PROJECT_EXTENSION) + ".thumbnail.png"
+
 ## Unsaved projects live in user:// and are deleted when closed.
 ## Saved projects never use a user:// path (on the web they use the absolute browser storage path).
 static func is_temp_path(path: String) -> bool:
@@ -101,7 +151,10 @@ static func display_name(path: String) -> String:
 	return last
 
 ## Path to show to the user, SAF URIs are not readable so only their file name is shown.
+## Drafts show as "Draft ..." (their folder is the app's, not the user's).
 static func display_path(path: String) -> String:
+	if is_draft_path(path):
+		return path.get_file().trim_suffix(PROJECT_EXTENSION)
 	return display_name(path) if is_saf(path) else path
 
 ## Removes characters that are not safe in a file name / URI fragment.
