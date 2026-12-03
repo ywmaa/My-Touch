@@ -108,7 +108,8 @@ Design:
   changes the active layer, Alt (or the "Apply to all selected" toggle, for touch) changes every
   selected layer, buttons run on each. Inspector edits are undoable now (a slider drag is one
   step).
-- ⬜ **Depth (Z) for layers + "Use depth" toggle** (decided): one `depth` value per layer that
+- ✅ **Depth (Z) for layers + "Use depth" toggle** (decided, done: Layer Inspector "Depth" group,
+  `layer.set use_depth=true depth=5`, `base_layer.get_height()` for phase 5): one `depth` value per layer that
   is a **real 3D height**, used by both the drawing order and the 3D effects.
   - Depth off: layers draw in tree order, and the 3D effects treat the layer as lying on the
     ground (height 0).
@@ -156,6 +157,12 @@ Every layer gets an **Effect type**: 2D or 3D.
   Note: `ProjectsManager.auto_save()` exists (the `AutoSaveTimer` in `editor.tscn` calls it),
   build on it.
 
+- ⬜ **Pick colors from the desktop:** the color picker can take a color from anywhere on the
+  screen, not only the canvas. Design: a "Pick from screen" button (and Shift+I) captures the
+  screen (`DisplayServer.screen_get_image`), shows it in a full-screen overlay with a loupe, and
+  a click picks the pixel there. Works where the system allows screen capture (Windows, macOS
+  with the screen recording permission, Linux X11); Wayland, Android and Web don't let apps
+  read the screen, so the button says so there.
 - ✅ **Drafts:** an unsaved project with 5+ changes moves to `user://drafts/` with a unique name
   ("Draft 2026-12-04 14.32 k7q2"), saves itself 2 s after changes and when the app pauses or
   closes (Android), is never overwritten or deleted on close, shows in recents and in

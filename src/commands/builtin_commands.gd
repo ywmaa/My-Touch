@@ -452,25 +452,36 @@ static func layer_get(a : Dictionary):
 static func layer_set_properties(a : Dictionary):
 	var layer := find_layer(a.layer)
 	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
-	var specs := {}
-	for spec in settings_specs(layer):
-		specs[spec.name] = spec
+	# In the given order, each checked against the properties shown at that moment (use_depth=true
+	# shows depth), applied right away, then one undo step for all of them
 	var changes := {}
+	var before := {}
 	for key in a.keys():
 		if key == "layer":
 			continue
-		if !specs.has(key):
-			return MTCommand.fail("\"%s\" has no property \"%s\" (see layer.get)" % [a.layer, key])
-		var converted := MTCommand.coerce(a[key], specs[key])
+		var spec := {}
+		for candidate in settings_specs(layer):
+			if candidate.name == key:
+				spec = candidate
+		if spec.is_empty():
+			for property in before: # Put back what was already changed
+				layer.set(property, before[property])
+			return MTCommand.fail("\"%s\" has no property \"%s\" now (see layer.get)" % [a.layer, key])
+		var converted := MTCommand.coerce(a[key], spec)
 		if converted[1] != "":
+			for property in before:
+				layer.set(property, before[property])
 			return MTCommand.fail(converted[1])
+		if !before.has(key):
+			before[key] = layer.get(key)
+		layer.set(key, converted[0])
 		changes[key] = converted[0]
 	var undo_redo := ToolsManager.current_project.undo_redo
 	undo_redo.create_action("Set Layer Properties")
 	for key in changes:
 		undo_redo.add_do_property(layer, key, changes[key])
-		undo_redo.add_undo_property(layer, key, layer.get(key))
-	undo_redo.commit_action()
+		undo_redo.add_undo_property(layer, key, before[key])
+	undo_redo.commit_action(false) # Already applied
 	ProjectsManager.send_changed_signal()
 	return values_of(layer)
 

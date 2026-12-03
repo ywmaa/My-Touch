@@ -101,6 +101,29 @@ func get_scale():
 			return main_object.self_modulate.a
 		
 		return opacity
+## Depth: a real 3D height for the layer. On: it sets the drawing order (higher draws on top,
+## whatever the layers tree says), and the 3D shadows and lights will use it as the height above
+## the ground. Off: tree order, and the layer lies on the ground.
+@export var use_depth : bool = false:
+	set(v):
+		use_depth = v
+		_apply_depth()
+		emit_changed()
+@export var depth : float = 0.0:
+	set(v):
+		depth = v
+		_apply_depth()
+		emit_changed()
+
+func _apply_depth():
+	var node := main_object as CanvasItem
+	if node:
+		node.z_index = clampi(int(round(depth)), RenderingServer.CANVAS_ITEM_Z_MIN, RenderingServer.CANVAS_ITEM_Z_MAX) if use_depth else 0
+
+## The height the 3D effects use (0 when depth is off).
+func get_height() -> float:
+	return depth if use_depth else 0.0
+
 @export var lock_aspect : bool = false
 @export var affect_children_opacity :bool = false
 
@@ -119,6 +142,10 @@ func get_inspector_properties() -> Array:
 	
 	PropertiesToShow["opacity:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Visibility"
 	PropertiesToShow["affect_children_opacity"] = "Visibility"
+	PropertiesGroups.append("Depth")
+	PropertiesToShow["use_depth"] = "Depth"
+	if use_depth:
+		PropertiesToShow["depth:minvalue:-1000:maxvalue:1000:step:1"] = "Depth"
 	
 	
 	PropertiesView.append(PropertiesGroups)

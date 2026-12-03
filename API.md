@@ -605,6 +605,12 @@ Menu File > Projects....
 
 _opens a dialog_
 
+#### `menu.toggle_rulers`
+
+Menu View > Show rulers.
+
+_opens a dialog_
+
 #### `menu.touch_mode_switch`
 
 Menu View > Tablet Friendly Layout.
