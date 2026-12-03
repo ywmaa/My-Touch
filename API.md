@@ -245,6 +245,17 @@ Returns: the picked color
 color.pick x=40 y=60
 ```
 
+#### `color.pick_screen`
+
+Picks the color at a screen position (anywhere on the screen, outside the app too) into a tool's color. Only where the system lets apps read the screen (Windows, macOS, Linux X11).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | int | required | screen x |
+| `y` | int | required | screen y |
+| `tool` | string |  | tool to set (empty: the last painting tool) |
+| `secondary` | bool | false | set the second color instead of the first |
+
 ### color_picker
 
 #### `color_picker.get`
@@ -252,6 +263,10 @@ color.pick x=40 y=60
 The Color Picker Tool settings and their values.
 
 Returns: {setting: value}
+
+#### `color_picker.pick_from_screen`
+
+Color Picker Tool: Pick From Screen.
 
 #### `color_picker.set`
 

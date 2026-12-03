@@ -154,6 +154,11 @@ static func register_all(r):
 		MTCommand.param("from_layer", "bool", "only the active paint layer, not everything visible", false),
 		MTCommand.param("secondary", "bool", "set the second color instead of the first", false)],
 		func(a): return await color_pick(a)).with_result("the picked color").with_examples(["color.pick x=40 y=60"])
+	r.register("color.pick_screen", "Picks the color at a screen position (anywhere on the screen, outside the app too) into a tool's color. Only where the system lets apps read the screen (Windows, macOS, Linux X11).",
+		[MTCommand.param("x", "int", "screen x"), MTCommand.param("y", "int", "screen y"),
+		MTCommand.param("tool", "string", "tool to set (empty: the last painting tool)", ""),
+		MTCommand.param("secondary", "bool", "set the second color instead of the first", false)],
+		func(a): return color_pick_screen(a))
 	r.register("brush.preset_save", "Saves the current brush settings as a preset (replaces one with the same name).",
 		[MTCommand.param("name", "string", "preset name")], func(a): return find_tool("brush").save_preset(a.name)) \
 		.with_examples(["brush.set brushsize=8 hardness=1; brush.preset_save name=\"fine liner\""])
@@ -640,3 +645,17 @@ static func reference_set(a : Dictionary):
 	if a.visible != "": options.visible = a.visible.to_lower() in ["true", "1", "yes", "on"]
 	ShadingBackground.set_options(project, options)
 	return project.reference_background
+
+static func color_pick_screen(a : Dictionary):
+	if !ScreenColorPicker.is_supported():
+		return MTCommand.fail("This system doesn't let apps read the screen (Wayland, Android, web)")
+	var tool : ToolBase = find_tool(a.tool) if a.tool != "" else ToolsManager.last_color_tool
+	if tool == null:
+		tool = find_tool("brush")
+	if !("drawing_color1" in tool):
+		return MTCommand.fail("%s has no colors" % tool.tool_name)
+	var color := DisplayServer.screen_get_pixel(Vector2i(a.x, a.y))
+	color.a = 1.0
+	tool.set("drawing_color2" if a.secondary else "drawing_color1", color)
+	tool.changed.emit()
+	return color

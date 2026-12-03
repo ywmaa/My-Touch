@@ -157,12 +157,16 @@ Every layer gets an **Effect type**: 2D or 3D.
   Note: `ProjectsManager.auto_save()` exists (the `AutoSaveTimer` in `editor.tscn` calls it),
   build on it.
 
-- ⬜ **Pick colors from the desktop:** the color picker can take a color from anywhere on the
+- 🚧 **Pick colors from the desktop:** the color picker can take a color from anywhere on the
   screen, not only the canvas. Design: a "Pick from screen" button (and Shift+I) captures the
   screen (`DisplayServer.screen_get_image`), shows it in a full-screen overlay with a loupe, and
   a click picks the pixel there. Works where the system allows screen capture (Windows, macOS
   with the screen recording permission, Linux X11); Wayland, Android and Web don't let apps
   read the screen, so the button says so there.
+  Done: "Pick from screen" button in the Color Picker tool, Shift+I, the full-screen capture with
+  a loupe (`UI/windows/screen_color_picker/`), `color.pick_screen x= y=`, and the message where
+  it's not allowed. Not tried on a system that allows it yet (this machine is Wayland).
+  ⬜ Wayland: the desktop portal's color picker (org.freedesktop.portal.Screenshot.PickColor).
 - ✅ **Drafts:** an unsaved project with 5+ changes moves to `user://drafts/` with a unique name
   ("Draft 2026-12-04 14.32 k7q2"), saves itself 2 s after changes and when the app pauses or
   closes (Android), is never overwritten or deleted on close, shows in recents and in
