@@ -140,6 +140,7 @@ _accepts other parameters_
 | `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
 | `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
 | `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
 | `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |

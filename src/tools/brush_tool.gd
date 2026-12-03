@@ -101,6 +101,9 @@ func get_inspector_properties():
 	PropertiesToShow["flow:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["spacing:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["pen_pressure_usage,size,opacity,tint"] = "Settings"
+	PropertiesToShow["correct_geometry,Off,Auto,Straighten,Smooth"] = "Settings"
+	if correct_geometry != StrokeGeometry.MODE.OFF:
+		PropertiesToShow["geometry_tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
 		PropertiesToShow["drawing_color1"] = "Color"
 		PropertiesToShow["drawing_color2"] = "Color"
@@ -224,6 +227,8 @@ func cancel_tool(): # Redo Actions
 		edited_object.cancel_stroke()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
+	if tool_active:
+		_correct_geometry()
 	if tool_active and edited_object is raster_layer:
 		if _needs_first_dab: # A click without moving: one dot
 			_needs_first_dab = false
@@ -297,6 +302,8 @@ func _raster_line_to(to : Vector2, pressure : float):
 
 func start_drawing(_start_pos):
 	last_stroke_pos = _start_pos
+	_path = PackedVector2Array([_start_pos])
+	_path_pressures = PackedFloat32Array([1.0])
 	if edited_object is raster_layer:
 		_start_raster_stroke(_start_pos)
 		return
@@ -338,6 +345,8 @@ func start_drawing(_start_pos):
 func mouse_moved(event : InputEventMouseMotion):
 	if !tool_active:
 		return
+	if edited_object:
+		_record_path(ToolsManager.current_mouse_position, event.pressure if event.pressure > 0.0 else 1.0)
 	if !edited_object:
 		return
 	if edited_object is raster_layer:
@@ -502,6 +511,8 @@ func get_property_descriptions() -> Dictionary:
 		"drawing_color2": "second color (pressure tint, swap)",
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
+		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
+		"geometry_tolerance": "how far from a perfect line or circle the drawing may be and still snap to it",
 		"clone_from": "clone: copy what the canvas shows, or only the active paint layer",
 		"clone_aligned": "clone: keep the same offset for every stroke (off: each stroke starts from the source point)",
 		"preset": "load a saved brush preset by name (see brush.preset_list)",
@@ -514,7 +525,8 @@ func get_property_descriptions() -> Dictionary:
 const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
-	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal"]
+	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
+	"correct_geometry", "geometry_tolerance"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:
@@ -617,3 +629,51 @@ func _clone_snapshot() -> Texture2D:
 	else:
 		image = mt_globals.main_window.app_render.get_texture().get_image()
 	return ImageTexture.create_from_image(image)
+
+# -----------------------------------------------------------------------
+#      Correct geometry: straighten or smooth the stroke when it ends
+# -----------------------------------------------------------------------
+
+## Off; Auto: a straight line, an arc or a circle when close to one, else a smooth curve;
+## Straighten: always a line; Smooth: always a smooth curve.
+var correct_geometry : StrokeGeometry.MODE = StrokeGeometry.MODE.OFF
+## How far from a perfect line or circle the drawing may be and still snap to it.
+var geometry_tolerance : float = 0.5
+var _path : PackedVector2Array = []
+var _path_pressures : PackedFloat32Array = []
+
+func _record_path(at : Vector2, pressure : float):
+	if _path.size() == 1:
+		_path_pressures[0] = pressure # The press itself has no pressure, the first move does
+	if !_path.is_empty() and _path[-1].distance_to(at) < 0.5:
+		return
+	_path.append(at)
+	_path_pressures.append(pressure)
+
+## Replaces the stroke drawn so far with the corrected path.
+func _correct_geometry():
+	if correct_geometry == StrokeGeometry.MODE.OFF or _path.size() < 3:
+		return
+	var corrected := StrokeGeometry.correct(_path, _path_pressures, correct_geometry, geometry_tolerance)
+	if corrected.shape == "none":
+		return
+	var points : PackedVector2Array = corrected.points
+	var pressures : PackedFloat32Array = corrected.pressures
+	if edited_object is raster_layer:
+		edited_object.restart_stroke()
+		last_stroke_pos = points[0]
+		_needs_first_dab = true
+		_distance_to_next_dab = 0.0
+		for i in range(1, points.size()):
+			_raster_line_to(points[i], pressures[i])
+	elif current_stroke:
+		var color : Color = current_stroke.color[0] if !current_stroke.color.is_empty() else drawing_color1
+		current_stroke.points = points
+		var sizes := PackedFloat32Array()
+		var colors := PackedColorArray()
+		for pressure in pressures:
+			sizes.append(pressure if pen_pressure_usage == pen_flag.size else 1.0)
+			colors.append(color)
+		current_stroke.size_pressure = sizes
+		current_stroke.color = colors
+		current_stroke.queue_update()

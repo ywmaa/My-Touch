@@ -80,10 +80,11 @@ Design:
 
 ## Phase 3: brushes
 
-- ⬜ **Correct geometry mode** (for every brush): when the stroke ends, simplify the path
-  (Ramer-Douglas-Peucker), then snap to a straight line, a circular arc or a smooth curve
-  (least-squares fit) when it fits within a tolerance. Live preview while holding still,
-  like "quick shape" in other apps.
+- ✅ **Correct geometry mode** (brush setting, paint and vector brush layers): when the stroke
+  ends, Auto snaps it to a straight line, an arc or a circle when close to one (least-squares
+  circle fit), else smooths it (Ramer-Douglas-Peucker + Catmull-Rom); Straighten and Smooth
+  force one. Tolerance setting, pressure kept along the new path (`src/tools/stroke_geometry.gd`).
+  ⬜ Live preview of the snapped shape while holding still, like "quick shape" in other apps
 - ✅ **Clone brush:** brush type "Clone" on paint layers. Ctrl+click (or `brush.clone_source`)
   sets the source, strokes copy from a snapshot of the canvas (or the active layer) taken when
   the stroke starts, aligned or not. The old `brush_clone_tool.gd` (never registered) can go.
