@@ -49,7 +49,7 @@ func update():
 ## Adds a [Button]. Retrieve the value with [method get_button].
 func add_button(key : StringName, value : Callable):
 	var editor = Button.new()
-	editor.text = key
+	editor.text = String(key).trim_suffix("_function").trim_suffix("_dialog").capitalize() # e.g. switch_color_function: "Switch Color"
 	editor.pressed.connect(value)
 	_add_property_editor(key, value, editor, editor.pressed, _on_button_pressed)
 ## Adds a [CheckBox]. Retrieve the value with [method get_bool].
@@ -293,7 +293,7 @@ func _add_property_editor(key : StringName, value, editor : Control, editor_sign
 
 	var box = HBoxContainer.new()
 	var label = Label.new()
-	label.text = key.replace("_", " ").capitalize()
+	label.text = String(key).trim_suffix("_function").trim_suffix("_dialog").replace("_", " ").capitalize()
 	label.clip_text = true
 	label.size_flags_vertical = 0
 	label.size_flags_horizontal = SIZE_EXPAND_FILL

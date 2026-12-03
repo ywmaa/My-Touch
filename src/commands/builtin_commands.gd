@@ -86,6 +86,34 @@ static func register_all(r):
 	layer_set.open_params = true
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true"])
 
+	# --- pixel selection
+	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
+	r.register("selection.rect", "Selects a rectangle of pixels. Painting and fills then only change selected pixels.",
+		[MTCommand.param("x", "float", "left"), MTCommand.param("y", "float", "top"), MTCommand.param("width", "float", "width"), MTCommand.param("height", "float", "height"), mode_param],
+		func(a): return await selection_op(func(s): await s.select_rect(Rect2(a.x, a.y, a.width, a.height), a.mode))) \
+		.with_examples(["selection.rect x=10 y=10 width=200 height=100", "selection.rect x=50 y=50 width=20 height=20 mode=subtract"])
+	r.register("selection.ellipse", "Selects an ellipse inside a rectangle.",
+		[MTCommand.param("x", "float", "left"), MTCommand.param("y", "float", "top"), MTCommand.param("width", "float", "width"), MTCommand.param("height", "float", "height"), mode_param],
+		func(a): return await selection_op(func(s): await s.select_ellipse(Rect2(a.x, a.y, a.width, a.height), a.mode)))
+	r.register("selection.polygon", "Selects the inside of a polygon (lasso).",
+		[MTCommand.param("points", "points", "the polygon corners, canvas pixels"), mode_param],
+		func(a): return await selection_op(func(s): await s.select_polygon(a.points, a.mode, "Lasso Selection"))) \
+		.with_examples(["selection.polygon points=\"10,10 200,30 120,180\""])
+	r.register("selection.wand", "Selects the color area under a point (magic wand), as the canvas shows it.",
+		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
+		MTCommand.param("tolerance", "float", "how different a color can be (0 exact, 1 everything)", 0.1, {"min": 0.0, "max": 1.0}),
+		MTCommand.param("contiguous", "bool", "only the connected area", true), mode_param],
+		func(a): return await selection_wand(a))
+	r.register("selection.all", "Selects every pixel.", [], func(_a): return await selection_op(func(s): s.select_all()))
+	r.register("selection.none", "Selects nothing (tools work everywhere again).", [], func(_a): return await selection_op(func(s): s.select_none()))
+	r.register("selection.invert", "Selects what isn't selected.", [], func(_a): return await selection_op(func(s): await s.invert()))
+	r.register("selection.info", "Whether pixels are selected, and their bounds.", [], func(_a): return await selection_op(func(_s): pass))
+	r.register("selection.clear_pixels", "Erases the selected pixels of the active paint layer (or the given one).",
+		[MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")], func(a): return await selection_paint(a, false, Color.WHITE))
+	r.register("selection.fill", "Fills the selection with a color on the active paint layer (or the given one).",
+		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
+		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
+
 	# --- tools
 	r.register("tool.select", "Makes a tool the current one in the app.",
 		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
@@ -133,6 +161,8 @@ static func register_automatic(r):
 		r.register(id + ".get", "The %s settings and their values." % tool.tool_name, [],
 			func(_a): return values_of(tool), id).with_result("{setting: value}")
 		for action in actions_of(tool):
+			if r._commands.has(id + "." + action.name): # A written command does it better (e.g. awaits)
+				continue
 			r.register(id + "." + action.name, "%s: %s." % [tool.tool_name, action.name.capitalize()], [],
 				func(_a): tool.get(action.property).call(); tool.changed.emit(); return true, id)
 	var editor = mt_globals.main_window
@@ -475,3 +505,38 @@ static func layer_convert(a : Dictionary):
 	if layer is raster_layer: return MTCommand.fail("\"%s\" is already a paint layer" % a.layer)
 	var converted : raster_layer = await raster_layer.convert_from(layer)
 	return converted.name
+
+static func _selection_state(selection : PixelSelection) -> Dictionary:
+	if !selection.has_selection():
+		return {"selected": false}
+	var bounds := selection.get_bounds()
+	return {"selected": true, "bounds": [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]}
+
+## Runs a change on the project's selection (may await), returns the selection state.
+static func selection_op(change : Callable):
+	if _needs_project(): return _needs_project()
+	var selection := ToolsManager.current_project.selection
+	await change.call(selection)
+	return _selection_state(selection)
+
+static func selection_wand(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var tool = find_tool("selection")
+	tool.tolerance = a.tolerance
+	tool.contiguous = a.contiguous
+	await RenderingServer.frame_post_draw # Sample what the canvas shows now
+	if !await tool.magic_wand(Vector2(a.x, a.y), a.mode):
+		return MTCommand.fail("Nothing to select at %d,%d" % [a.x, a.y])
+	return _selection_state(ToolsManager.current_project.selection)
+
+static func selection_paint(a : Dictionary, fill : bool, color : Color):
+	if _needs_project(): return _needs_project()
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
+	if !(layer is raster_layer):
+		return MTCommand.fail("Needs a paint (RASTER) layer (layer.add type=RASTER, or layer.select)")
+	var done : bool
+	if fill:
+		done = await layer.fill_selected(color)
+	else:
+		done = await layer.clear_selected()
+	return layer.name if done else MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")

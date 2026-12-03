@@ -84,7 +84,9 @@ func execute(command_name : String, args : Dictionary = {}) -> Dictionary:
 		elif spec.get("required", false):
 			return _finish(command_name, args, {"ok": false, "error": "%s needs %s (%s)" % [command.name, spec.name, spec.get("description", "")]})
 		elif spec.has("default"):
-			checked[spec.name] = spec.default
+			# Typed like given values (e.g. an enum name to its index); "" defaults mean "not given"
+			var converted_default := MTCommand.coerce(spec.default, spec)
+			checked[spec.name] = converted_default[0] if converted_default[1] == "" else spec.default
 	for key in args.keys():
 		if !checked.has(key):
 			if !command.open_params:

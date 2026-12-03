@@ -79,10 +79,11 @@ func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -
 	var project := ToolsManager.current_project
 	var p_grow := grow
 	var p_tolerance := tolerance
+	var selected := project.selection.get_alpha_bytes() # Fills stay inside the pixel selection
 	# Big areas take a moment, compute them off the main thread so the app doesn't freeze
 	filling = true
 	fill_task = WorkerThreadPool.add_task(func():
-		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous)
+		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous, selected)
 		_finish_fill.call_deferred(result, project, start, color, p_grow, p_animate)
 	, false, "Bucket Fill")
 	return true

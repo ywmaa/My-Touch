@@ -8,6 +8,8 @@ uniform bool stroke_active = false;
 uniform bool stroke_erase = false;
 uniform float stroke_opacity = 1.0;
 
+#include "res://src/layers/shaders/raster_selection.gdshaderinc"
+
 varying float layer_opacity;
 
 void vertex() {
@@ -17,7 +19,7 @@ void vertex() {
 void fragment() {
 	vec4 layer = texture(TEXTURE, UV);
 	if (stroke_active) {
-		vec4 stroke = texture(stroke_buffer, UV) * stroke_opacity;
+		vec4 stroke = texture(stroke_buffer, UV) * stroke_opacity * selected(UV);
 		layer = stroke_erase ? layer * (1.0 - stroke.a) : stroke + layer * (1.0 - stroke.a);
 	}
 	COLOR = layer * layer_opacity;

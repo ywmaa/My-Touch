@@ -252,6 +252,7 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	display_material.set_shader_parameter("stroke_buffer", buffer.get_texture())
 	display_material.set_shader_parameter("stroke_erase", erase)
 	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
+	_apply_selection(display_material)
 	display_material.set_shader_parameter("stroke_active", true)
 
 ## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
@@ -286,6 +287,7 @@ func end_stroke():
 	var rect := _stroke_rect
 	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO, COMMIT_ERASE_SHADER if _stroke_erase else COMMIT_PAINT_SHADER)
 	(commit.material as ShaderMaterial).set_shader_parameter("opacity", _stroke_opacity)
+	_apply_selection(commit.material)
 	_merging = true
 	# Wait for the last dabs to be in the buffer before merging it
 	await RenderingServer.frame_post_draw
@@ -465,3 +467,50 @@ func _notification(what):
 		for node in [pixels, display, holder]:
 			if is_instance_valid(node):
 				node.queue_free()
+
+# -----------------------------------------------------------------------
+#                    Pixel selection: paint only inside it
+# -----------------------------------------------------------------------
+
+## Gives a shader using raster_selection.gdshaderinc the project's selection, seen from this
+## layer's pixels (the layer may be moved, rotated or scaled).
+func _apply_selection(material : ShaderMaterial):
+	var selection : PixelSelection = parent_project.selection if parent_project else null
+	var active : bool = selection != null and selection.has_selection()
+	material.set_shader_parameter("use_selection", active)
+	if !active:
+		return
+	var to_canvas := _canvas_to_local().affine_inverse()
+	material.set_shader_parameter("selection", selection.texture)
+	material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
+	material.set_shader_parameter("layer_size", Vector2(pixels.size))
+	material.set_shader_parameter("to_canvas_x", to_canvas.x)
+	material.set_shader_parameter("to_canvas_y", to_canvas.y)
+	material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
+
+static var _CLEAR_SELECTED_SHADER := PixelSelection._shader("blend_mul", "vec4(1.0 - texture(TEXTURE, UV).a)")
+static var _FILL_SELECTED_SHADER : Shader = (func():
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item;\nuniform vec4 fill_color : source_color;\nvoid fragment() { COLOR = vec4(fill_color.rgb, fill_color.a * texture(TEXTURE, UV).a); }\n"
+	return shader).call()
+
+## Erases the selected pixels (undoable). Returns false without a selection.
+func clear_selected() -> bool:
+	return await _apply_to_selection("Clear Selection", _CLEAR_SELECTED_SHADER, Color.WHITE)
+
+## Fills the selection with a color (undoable). Returns false without a selection.
+func fill_selected(color : Color) -> bool:
+	return await _apply_to_selection("Fill Selection", _FILL_SELECTED_SHADER, color)
+
+func _apply_to_selection(action_name : String, shader : Shader, color : Color) -> bool:
+	var selection : PixelSelection = parent_project.selection if parent_project else null
+	if selection == null or !selection.has_selection():
+		return false
+	_finish_pending_fills()
+	var node := _sprite_node(selection.texture, Vector2.ZERO, shader)
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	node.transform = _canvas_to_local() # The selection is in canvas pixels
+	(node.material as ShaderMaterial).set_shader_parameter("fill_color", color)
+	var bounds := node.transform * Rect2(selection.get_bounds())
+	await _apply_with_undo(action_name, [node], Rect2i(bounds.position.floor(), bounds.size.ceil() + Vector2.ONE))
+	return true

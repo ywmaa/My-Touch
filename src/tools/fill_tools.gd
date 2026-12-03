@@ -116,7 +116,8 @@ static func is_out_of_bounds(pos : Vector2i, rect_size : Vector2i) -> bool:
 ## Fast fill for big images. Returns the filled pixels as an L8 image cropped to the filled
 ## area (white where filled), and that area in "rect". Empty image when nothing was filled.
 ## "tolerance" is 0..1 like fill_on_image. Pixels where both colors are transparent always match.
-static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, contiguous : bool) -> Dictionary:
+## "selected": one byte per pixel (the pixel selection), unselected pixels are never filled.
+static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, contiguous : bool, selected := PackedByteArray()) -> Dictionary:
 	var result := {"mask": Image.new(), "rect": Rect2i()}
 	var w := image.get_width()
 	var h := image.get_height()
@@ -127,6 +128,9 @@ static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, co
 		image.convert(Image.FORMAT_RGBA8)
 	var pixels : PackedInt32Array = image.get_data().to_int32_array()
 	var start : int = pixels[start_pos.y * w + start_pos.x]
+	var use_selection := selected.size() == w * h
+	if use_selection and selected[start_pos.y * w + start_pos.x] == 0:
+		return result # Outside the selection
 	# Same distance as get_color_distance_squared, in 0..255 channel units
 	var max_distance : int = int(tolerance * 3.0 * 255.0 * 255.0)
 	var sr : int = start & 0xFF
@@ -153,6 +157,8 @@ static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, co
 			else:
 				hit = _color_matches(c, sr, sg, sb, sa, max_distance)
 				matches_cache[c] = hit
+			if hit and use_selection and selected[i] == 0:
+				hit = false
 			if hit:
 				mask[i] = 255
 				var x := i % w
@@ -176,6 +182,7 @@ static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, co
 			while left > 0:
 				var c : int = pixels[row + left - 1]
 				if mask[row + left - 1] != 0: break
+				if use_selection and selected[row + left - 1] == 0: break
 				if c != start:
 					if exact: break
 					if !matches_cache.has(c): matches_cache[c] = _color_matches(c, sr, sg, sb, sa, max_distance)
@@ -184,6 +191,7 @@ static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, co
 			while right < w - 1:
 				var c : int = pixels[row + right + 1]
 				if mask[row + right + 1] != 0: break
+				if use_selection and selected[row + right + 1] == 0: break
 				if c != start:
 					if exact: break
 					if !matches_cache.has(c): matches_cache[c] = _color_matches(c, sr, sg, sb, sa, max_distance)
@@ -201,7 +209,7 @@ static func fill_mask(image : Image, start_pos : Vector2i, tolerance : float, co
 				for x in range(left, right + 1):
 					var i : int = nrow + x
 					var hit : bool = false
-					if mask[i] == 0:
+					if mask[i] == 0 and (!use_selection or selected[i] != 0):
 						var c : int = pixels[i]
 						if c == start: hit = true
 						elif !exact:

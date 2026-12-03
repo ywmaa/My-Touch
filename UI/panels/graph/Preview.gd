@@ -1,7 +1,29 @@
 extends TextureRect
 
 
+## Marching ants around the pixel selection, drawn over the canvas (not part of the picture).
+var _selection_overlay : TextureRect
+const SELECTION_ANTS_SHADER : Shader = preload("res://src/selection/selection_ants.gdshader")
+
+func _update_selection_overlay():
+	if _selection_overlay == null:
+		_selection_overlay = TextureRect.new()
+		_selection_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_selection_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		var material := ShaderMaterial.new()
+		material.shader = SELECTION_ANTS_SHADER
+		_selection_overlay.material = material
+		add_child(_selection_overlay)
+	var project := ProjectsManager.current_project
+	var selection : PixelSelection = project.selection if project else null
+	var shown : bool = selection != null and selection.has_selection()
+	_selection_overlay.visible = shown
+	if shown:
+		_selection_overlay.texture = selection.texture
+		_selection_overlay.size = selection.texture.get_size()
+
 func _process(delta):
+	_update_selection_overlay()
 	if !texture.viewport_path:
 		texture.viewport_path = mt_globals.main_window.app_render.get_path()
 	queue_redraw()

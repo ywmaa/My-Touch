@@ -58,8 +58,7 @@ Design:
   eraser, live preview while painting
 - ✅ 2.3 Undo with changed-rect snapshots (one GPU read before and after each stroke)
 - 🚧 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge); color
-  picking ✅ (Color Picker tool, I key, Alt+click while painting, `color.pick`); selection masks
-  ⬜ (the app has no pixel selections yet: needs a selection mask feature first)
+  picking ✅ (Color Picker tool, I key, Alt+click while painting, `color.pick`); selection masks ✅
 - ✅ 2.5 Brush presets: save/load/delete in the brush settings and `brush.preset_*` commands,
   kept for the user (`user://brush_presets.cfg`), not per project
 - ✅ 2.6 "Convert to raster layer": Layer Inspector button on vector brush layers and
@@ -69,6 +68,11 @@ Design:
   layers in canvas positions
 - ✅ 2.8 Free the pixel viewports of deleted layers when nothing uses them anymore (out of the
   undo history, or the project closed)
+- ✅ 2.11 Pixel selections (`src/selection/`): Selection tool (M) with rectangle, ellipse, lasso and
+  magic wand, replace/add/subtract/intersect (Shift, Alt, Shift+Alt), select all/none/invert,
+  marching ants, undoable. Paint layer strokes are clipped to it (merge and live preview), bucket
+  fills stay inside it, `selection.fill` / `selection.clear_pixels` on paint layers.
+  `selection.*` commands. Vector brush layers aren't clipped yet ⬜
 - ⬜ 2.9 Faster undo snapshots on big canvases: read back only the changed rect (today the
   whole canvas is read, then cropped)
 - ⬜ 2.10 Grow a paint layer's pixel area when painting outside it (today it's canvas-sized

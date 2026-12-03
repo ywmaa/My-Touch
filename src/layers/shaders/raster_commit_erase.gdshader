@@ -4,6 +4,8 @@ render_mode blend_mul;
 
 uniform float opacity = 1.0;
 
+#include "res://src/layers/shaders/raster_selection.gdshaderinc"
+
 void fragment() {
-	COLOR = vec4(1.0 - texture(TEXTURE, UV).a * opacity);
+	COLOR = vec4(1.0 - texture(TEXTURE, UV).a * opacity * selected(UV));
 }

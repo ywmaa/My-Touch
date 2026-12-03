@@ -135,3 +135,11 @@ func clear_data_folder():
 	if MTStorage.is_temp_path(save_path) and DirAccess.dir_exists_absolute(project_folder_abs_path):
 		for file in DirAccess.get_files_at(project_folder_abs_path):
 			DirAccess.remove_absolute(project_folder_abs_path + "/" + file)
+
+## The selected pixels (see PixelSelection). Not saved with the project.
+var selection : PixelSelection:
+	get:
+		if _selection == null:
+			_selection = PixelSelection.new(self)
+		return _selection
+var _selection : PixelSelection

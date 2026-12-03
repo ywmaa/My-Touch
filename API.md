@@ -44,6 +44,7 @@ BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER
 - **Gradient Tool** (`gradient`): Drag to create a gradient layer, drag its ends to edit it
 - **Bucket Tool** (`bucket`): Click to fill an area with the color (hold Shift to fill every matching pixel)
 - **Color Picker Tool** (`color_picker`): Click the canvas to pick a color for the last painting tool (Alt+click picks while painting)
+- **Selection Tool** (`selection`): Selects pixels to paint in: rectangle, ellipse, lasso or magic wand (Shift adds, Alt subtracts, Shift+Alt intersects, a click selects nothing)
 
 ## Commands
 
@@ -686,6 +687,114 @@ Changes Select Tool settings (the ones in the tool settings panel).
 |---|---|---|---|
 | `operation` | enum: Replace / Add (Ctrl) / Subtract (Right-click) / Intersection / Invert |  | Operation |
 | `dragging_mode` | enum: Transparent BG / Secondary Color BG / Move Selection Only / Never Drag |  | Dragging Mode |
+
+### selection
+
+#### `selection.all`
+
+Selects every pixel.
+
+#### `selection.clear_pixels`
+
+Erases the selected pixels of the active paint layer (or the given one).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | this paint layer instead of the active one |
+
+#### `selection.ellipse`
+
+Selects an ellipse inside a rectangle.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | left |
+| `y` | float | required | top |
+| `width` | float | required | width |
+| `height` | float | required | height |
+| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+#### `selection.fill`
+
+Fills the selection with a color on the active paint layer (or the given one).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `color` | color | required | fill color |
+| `layer` | layer |  | this paint layer instead of the active one |
+
+```
+selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00
+```
+
+#### `selection.get`
+
+The Selection Tool settings and their values.
+
+Returns: {setting: value}
+
+#### `selection.info`
+
+Whether pixels are selected, and their bounds.
+
+#### `selection.invert`
+
+Selects what isn't selected.
+
+#### `selection.none`
+
+Selects nothing (tools work everywhere again).
+
+#### `selection.polygon`
+
+Selects the inside of a polygon (lasso).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `points` | points | required | the polygon corners, canvas pixels |
+| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+```
+selection.polygon points="10,10 200,30 120,180"
+```
+
+#### `selection.rect`
+
+Selects a rectangle of pixels. Painting and fills then only change selected pixels.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | left |
+| `y` | float | required | top |
+| `width` | float | required | width |
+| `height` | float | required | height |
+| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+```
+selection.rect x=10 y=10 width=200 height=100
+selection.rect x=50 y=50 width=20 height=20 mode=subtract
+```
+
+#### `selection.set`
+
+Changes Selection Tool settings (the ones in the tool settings panel).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `shape` | enum: Rectangle / Ellipse / Lasso / Magic wand |  | how to select: drag a rectangle or ellipse, draw around (lasso), or click a color area (magic wand) |
+| `mode` | enum: Replace / Add / Subtract / Intersect |  | how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect) |
+
+#### `selection.wand`
+
+Selects the color area under a point (magic wand), as the canvas shows it.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | canvas x |
+| `y` | float | required | canvas y |
+| `tolerance` | float (0.0 to 1.0) | 0.1 | how different a color can be (0 exact, 1 everything) |
+| `contiguous` | bool | true | only the connected area |
+| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
 
 ### tool
 
