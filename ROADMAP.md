@@ -116,9 +116,10 @@ Design:
     (phase 5) place the layer at that height above the ground plane.
   - Shown in the inspector's Transform group next to position. Moving it updates the cast
     shadow live.
-- ⬜ **Canvas rulers:** the ruler scripts already exist in `UI/panels/graph/Rulers/` but the
-  graph scene doesn't use them. Add them back (zoom-aware ticks, drag guides out of them),
-  toggled by `mt_globals.show_rulers` from the View menu.
+- ✅ **Canvas rulers** (`UI/panels/graph/canvas_ruler.gd`): top and left, in canvas pixels,
+  following zoom and pan (1/2/5 steps, minor ticks), mouse position marked. View > Show rulers
+  (Ctrl+Shift+R, remembered). ⬜ Drag guides out of them. The old `UI/panels/graph/Rulers/`
+  scripts are Godot 3 code from another app and unused.
 - ⬜ **Reparent from the inspector:** a "Parent" field in the Layer Inspector. Clicking it opens a
   popup with the layers tree (like Godot's node picker). Picking a layer reparents through the
   existing reparenting code (undoable). Can't pick the layer itself or its children; "None"

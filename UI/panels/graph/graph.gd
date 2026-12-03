@@ -31,6 +31,7 @@ func _ready() -> void:
 	mt_globals.main_window.connect("signal_view_reset_zoom",camera.zoom_100)
 	OS.low_processor_usage_mode = true
 	resize_tool.connect("value_changed",resize_canvas)
+	_add_rulers()
 	
 func resize_canvas(delta, expand_direction):
 	ProjectsManager.current_project.canvas_size += delta.round()
@@ -82,6 +83,7 @@ func pass_event_to_tool(event) -> bool:
 
 	
 func _process(_delta):
+	_layout_rulers()
 	if !ProjectsManager.current_project:
 		visible = false
 		return
@@ -138,3 +140,35 @@ func _on_mouse_exited():
 
 func _exit_tree():
 	ToolsManager.active_canvas.erase(self)
+
+# -----------------------------------------------------------------------
+#                      Rulers along the top and the left
+# -----------------------------------------------------------------------
+
+var _rulers : Array = []
+
+func _add_rulers():
+	var overlay := Control.new() # Plain control: the rulers are placed by hand, mouse goes through
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+	for vertical in [false, true]:
+		var ruler := CanvasRuler.new()
+		ruler.vertical = vertical
+		ruler.graph = self
+		overlay.add_child(ruler)
+		_rulers.append(ruler)
+
+func _layout_rulers():
+	if _rulers.is_empty():
+		return
+	var shown : bool = mt_globals.get_config("show_rulers")
+	var top : float = $TopBar.size.y if $TopBar.visible else 0.0
+	var thickness := CanvasRuler.THICKNESS
+	var horizontal : Control = _rulers[0]
+	var vertical : Control = _rulers[1]
+	horizontal.visible = shown
+	vertical.visible = shown
+	horizontal.position = Vector2(thickness, top)
+	horizontal.size = Vector2(maxf(size.x - thickness, 0.0), thickness)
+	vertical.position = Vector2(0.0, top + thickness)
+	vertical.size = Vector2(thickness, maxf(size.y - top - thickness, 0.0))

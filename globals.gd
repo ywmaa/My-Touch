@@ -54,6 +54,7 @@ const DEFAULT_CONFIG = {
 	animate_fill = true,
 	keep_drafts = true,
 	save_every_change = false,
+	show_rulers = true,
 	use_native_file_dialog = false,
 	vsync = true,
 	fps_limit = 145,

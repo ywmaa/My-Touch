@@ -69,6 +69,7 @@ const MENU = [
 
 	{ menu="View/Center view", command="view_center", shortcut="C" },
 	{ menu="View/Reset zoom", command="view_reset_zoom", shortcut="Control+0" },
+	{ menu="View/Show rulers", command="toggle_rulers", shortcut="Control+Shift+R" },
 	{ menu="View/-" },
 	{ menu="View/Mobile Friendly Layout", command="graph_only_mode", shortcut="" },
 	{ menu="View/Tablet Friendly Layout", command="touch_mode_switch", shortcut="Control+Space" },
@@ -994,3 +995,7 @@ func get_drop_position() -> Vector2:
 #	if !open and !collapsible.is_closed() and !collapsible.is_opening():
 #		print("close")
 #		collapsible.close_tween()
+
+## View > Show rulers: the rulers along the canvas (remembered).
+func toggle_rulers() -> void:
+	mt_globals.set_config("show_rulers", !mt_globals.get_config("show_rulers"))
