@@ -53,6 +53,7 @@ const DEFAULT_CONFIG = {
 	keep_drawer_open = false,
 	animate_fill = true,
 	keep_drafts = true,
+	save_every_change = false,
 	use_native_file_dialog = false,
 	vsync = true,
 	fps_limit = 145,

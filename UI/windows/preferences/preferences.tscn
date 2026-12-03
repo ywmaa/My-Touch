@@ -98,6 +98,11 @@ layout_mode = 2
 text = "Keep unsaved projects as drafts (File > Projects)"
 config_variable = "keep_drafts"
 
+[node name="SaveEveryChange" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Save every change automatically (saved projects)"
+config_variable = "save_every_change"
+
 [node name="Space3" type="Control" parent="VBoxContainer/TabContainer/General"]
 layout_mode = 2
 

@@ -144,11 +144,11 @@ Every layer gets an **Effect type**: 2D or 3D.
 
 ## Phase 6: app features
 
-- ⬜ **Paste file paths:** when the clipboard has text that is the path (or a `file://` URI, one
-  per line) of an importable file, paste imports it (images → image layer, `.mt.tres` → project
-  layer). Today paste only handles clipboard images (`on_import_image_clipboard`).
-- ⬜ **Save every change automatically:** a Preferences option. Hook
-  `ProjectsManager.send_changed_signal()` → a debounced (about 1 s) save of the current project.
+- ✅ **Paste file paths:** text in the clipboard with paths or `file://` URIs (one per line, quotes
+  allowed, Android `content://` too) of importable files opens them like dropped files (images
+  become image layers, projects open). Pasting with nothing copied no longer crashes.
+- ✅ **Save every change automatically:** Preferences option, projects saved somewhere save
+  themselves 2 s after a change (drafts always do).
   Note: `ProjectsManager.auto_save()` exists (the `AutoSaveTimer` in `editor.tscn` calls it),
   build on it.
 

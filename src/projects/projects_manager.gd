@@ -165,9 +165,16 @@ func copy() -> void:
 func paste(duplicate:bool = false) -> void:
 	if !current_project:
 		return
-	current_project.need_save = true
+	if !ResourceLoader.exists(clipboard_file_path): # Nothing copied yet
+		return
 	var clipboard_data = ResourceLoader.load(clipboard_file_path) as mt_clipboard
-	var paste_parent = current_project.layers_container.selected_layers.back().parent if duplicate else current_project.layers_container.selected_layers.back()
+	if clipboard_data == null:
+		return
+	current_project.need_save = true
+	var selected := current_project.layers_container.selected_layers
+	var paste_parent = null
+	if !selected.is_empty():
+		paste_parent = selected.back().parent if duplicate else selected.back()
 	
 	for layer in clipboard_data.layers:
 		current_project.layers_container.duplicate_layer(layer, paste_parent)
@@ -398,6 +405,12 @@ func _process(delta : float) -> void:
 			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta
 			if _draft_countdowns[project] <= 0.0:
 				save_draft(project)
+		elif project.need_save and mt_globals.get_config("save_every_change") and !MTStorage.is_temp_path(project.save_path):
+			# "Save every change": projects saved somewhere save themselves shortly after a change
+			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta
+			if _draft_countdowns[project] <= 0.0:
+				_draft_countdowns.erase(project)
+				project.save_project()
 
 ## A new project nobody saved yet, and not a draft: it goes away when closed.
 func is_scratch(project : Project) -> bool:

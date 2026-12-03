@@ -710,7 +710,30 @@ func edit_paste() -> void:
 	if DisplayServer.clipboard_has_image():
 		ProjectsManager.on_import_image_clipboard()
 		return
+	# Copied files (paths or file:// URIs, e.g. "Copy path" in a file manager) import like dropped ones
+	var paths := importable_paths(DisplayServer.clipboard_get())
+	if !paths.is_empty():
+		open_files(paths)
+		return
 	ProjectsManager.paste()
+
+const IMPORTABLE_EXTENSIONS := ["tres", "zip", "jpg", "jpeg", "png", "svg", "webp"]
+
+## The existing files My Touch can open in some text: one path or file:// URI per line, quotes allowed.
+func importable_paths(text : String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for line in text.split("\n", false):
+		var path := line.strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("'").trim_suffix("'")
+		if path.begins_with("file://"):
+			path = path.trim_prefix("file://").uri_decode()
+		if path == "" or path.length() > 4096:
+			continue
+		if MTStorage.is_saf(path):
+			if MTStorage.file_exists(path):
+				paths.append(path)
+		elif path.get_extension().to_lower() in IMPORTABLE_EXTENSIONS and FileAccess.file_exists(path):
+			paths.append(path)
+	return paths
 
 func edit_duplicate() -> void:
 	ProjectsManager.duplicate_selected()
