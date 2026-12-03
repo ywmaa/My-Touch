@@ -230,7 +230,10 @@ static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 	return _stroke_buffer
 
 ## Starts a stroke. tip: a texture whose alpha is the tip shape, or null for a round tip.
-func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false):
+## clone_source: a canvas-sized snapshot (premultiplied) to copy from, clone_offset canvas pixels
+## from the painted spot to the copied one.
+func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false,
+		clone_source : Texture2D = null, clone_offset := Vector2.ZERO):
 	_finish_pending_fills()
 	var buffer := _get_stroke_buffer(get_canvas_size())
 	if _merging:
@@ -248,6 +251,15 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	_dab_material.set_shader_parameter("hardness", hardness)
 	_dab_material.set_shader_parameter("pixel_hard", pixel_hard)
 	_dab_texture = tip if tip else _white
+	_dab_material.set_shader_parameter("clone", clone_source != null)
+	if clone_source:
+		var to_canvas := _canvas_to_local().affine_inverse()
+		_dab_material.set_shader_parameter("clone_source", clone_source)
+		_dab_material.set_shader_parameter("clone_offset", clone_offset)
+		_dab_material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
+		_dab_material.set_shader_parameter("to_canvas_x", to_canvas.x)
+		_dab_material.set_shader_parameter("to_canvas_y", to_canvas.y)
+		_dab_material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
 	var display_material := display.material as ShaderMaterial
 	display_material.set_shader_parameter("stroke_buffer", buffer.get_texture())
 	display_material.set_shader_parameter("stroke_erase", erase)
@@ -303,6 +315,18 @@ func end_stroke():
 static func _clear_stroke_buffer():
 	_stroke_buffer.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	_stroke_buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## Throws away the dabs painted so far and keeps the stroke going (e.g. to repaint it along a
+## corrected path).
+func restart_stroke():
+	if !_stroke_active:
+		return
+	_pending_dabs.clear()
+	_stroke_rect = Rect2i()
+	if _merging:
+		_buffer_needs_clear = true
+	else:
+		_clear_stroke_buffer()
 
 ## Drops the stroke without changing the layer.
 func cancel_stroke():

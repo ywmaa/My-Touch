@@ -84,9 +84,9 @@ Design:
   (Ramer-Douglas-Peucker), then snap to a straight line, a circular arc or a smooth curve
   (least-squares fit) when it fits within a tolerance. Live preview while holding still,
   like "quick shape" in other apps.
-- ⬜ **Clone brush:** Alt/Ctrl+click sets the source, then dabs sample the canvas (or the
-  layer) at the source offset. Builds on 2.2. The old `brush_clone_tool.gd` doesn't parse
-  and needs a rewrite.
+- ✅ **Clone brush:** brush type "Clone" on paint layers. Ctrl+click (or `brush.clone_source`)
+  sets the source, strokes copy from a snapshot of the canvas (or the active layer) taken when
+  the stroke starts, aligned or not. The old `brush_clone_tool.gd` (never registered) can go.
 - ⬜ **Normal map brush:** paints normals encoded as RGB. Modes: direction from the stroke
   tangent, from pen tilt, or a fixed angle. Bump/height painting turned into normals with a
   shader. Feeds the lighting system (phase 5).

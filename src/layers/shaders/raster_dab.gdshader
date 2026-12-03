@@ -1,15 +1,25 @@
 shader_type canvas_item;
 // One brush dab into the stroke buffer: the draw color tinted by the tip's shape.
 // Normal blending onto the transparent buffer keeps it premultiplied.
+// Clone: the color comes from a snapshot of the source, at this pixel + the clone offset.
 
 uniform bool use_tip = false; // Texture tip, else a round tip
 uniform float hardness : hint_range(0.0, 1.0) = 1.0;
 uniform bool pixel_hard = false; // No antialiasing (pencil)
 
+uniform bool clone = false;
+uniform sampler2D clone_source : filter_linear; // Premultiplied, canvas-sized
+uniform vec2 clone_offset = vec2(0.0); // Canvas pixels from the painted spot to its source
+
+// canvas_size and to_canvas_* (layer pixels to canvas pixels)
+#include "res://src/layers/shaders/raster_selection.gdshaderinc"
+
 varying vec4 tint;
+varying vec2 layer_position;
 
 void vertex() {
 	tint = COLOR;
+	layer_position = VERTEX; // The dabs are drawn in the layer's own pixels
 }
 
 void fragment() {
@@ -25,5 +35,16 @@ void fragment() {
 			shape = 1.0 - smoothstep(1.0 - edge, 1.0, r);
 		}
 	}
-	COLOR = vec4(tint.rgb, tint.a * shape);
+	if (clone) {
+		vec2 canvas_position = to_canvas_x * layer_position.x + to_canvas_y * layer_position.y + to_canvas_origin;
+		vec2 source_uv = (canvas_position + clone_offset) / canvas_size;
+		vec4 source = vec4(0.0);
+		if (source_uv.x >= 0.0 && source_uv.y >= 0.0 && source_uv.x <= 1.0 && source_uv.y <= 1.0) {
+			source = texture(clone_source, source_uv);
+		}
+		// Back to straight color: normal blending multiplies by alpha again
+		COLOR = vec4(source.rgb / max(source.a, 0.0001), source.a * tint.a * shape);
+	} else {
+		COLOR = vec4(tint.rgb, tint.a * shape);
+	}
 }

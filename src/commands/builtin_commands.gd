@@ -139,6 +139,10 @@ static func register_all(r):
 	r.register("brush.preset_delete", "Deletes a brush preset.", [MTCommand.param("name", "string", "preset name")],
 		func(a): return a.name if find_tool("brush").delete_preset(a.name) else MTCommand.fail("No preset \"%s\"" % a.name))
 	r.register("brush.preset_list", "The saved brush presets.", [], func(_a): return Array(find_tool("brush").get_preset_names()))
+	r.register("brush.clone_source", "Sets where the clone brush (brush.set brush_type=Clone) copies from, like Ctrl+click.",
+		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y")],
+		func(a): find_tool("brush").set_clone_source(Vector2(a.x, a.y)); return true) \
+		.with_examples(["brush.set brush_type=Clone; brush.clone_source x=50 y=50; brush.stroke points=\"200,50 260,90\""])
 	r.register("bucket.fill", "Fills the area under a point (as the canvas shows it) with a color, on the active paint layer. Uses the bucket settings (bucket.set: tolerance, grow, fill_mode).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("color", "color", "fill color (empty: the bucket's color)", ""),
@@ -158,6 +162,7 @@ static func register_automatic(r):
 		var set_command : MTCommand = r.register(id + ".set", "Changes %s settings (the ones in the tool settings panel)." % tool.tool_name,
 			[], func(a): return tool_set(tool, a), id)
 		set_command.params_provider = get_specs
+		set_command.open_params = true # Settings appear as others change (brush_type=Clone shows clone_from)
 		r.register(id + ".get", "The %s settings and their values." % tool.tool_name, [],
 			func(_a): return values_of(tool), id).with_result("{setting: value}")
 		for action in actions_of(tool):
@@ -254,8 +259,18 @@ static func values_of(object : Object) -> Dictionary:
 	return values
 
 static func tool_set(tool : ToolBase, args : Dictionary):
+	# In the given order, checking each against the settings shown at that moment
 	for key in args:
-		tool.set(key, args[key])
+		var spec := {}
+		for candidate in settings_specs(tool):
+			if candidate.name == key:
+				spec = candidate
+		if spec.is_empty():
+			return MTCommand.fail("%s has no setting \"%s\" now (settings: %s)" % [tool.tool_name, key, ", ".join(settings_specs(tool).map(func(s): return s.name))])
+		var converted := MTCommand.coerce(args[key], spec)
+		if converted[1] != "":
+			return MTCommand.fail(converted[1])
+		tool.set(key, converted[0])
 	tool.changed.emit() # Refreshes the tool settings panel
 	return values_of(tool)
 
@@ -455,6 +470,7 @@ static func brush_stroke(a : Dictionary):
 		return MTCommand.fail("points is empty")
 	var pressures : PackedFloat32Array = a.pressures if a.pressures is PackedFloat32Array else PackedFloat32Array()
 	var brush = find_tool("brush")
+	await RenderingServer.frame_post_draw # The canvas shows the latest changes (clone copies it)
 	await brush.paint_stroke(points, pressures)
 	return ToolsManager.get_paint_layer().name
 

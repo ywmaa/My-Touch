@@ -89,11 +89,12 @@ func get_inspector_properties():
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		PropertiesGroups.append("Texture")
 	var PropertiesToShow : Dictionary = {}
-	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
-		PropertiesToShow["brush_type,Draw,Erase"] = "Settings"
-		PropertiesToShow["brush_shape,Circle,Texture,Line"] = "Settings"
+	PropertiesToShow["brush_type,Draw,Erase,Clone"] = "Settings"
+	PropertiesToShow["brush_shape,Circle,Texture,Line"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE:
-		PropertiesToShow["copy_from_whole_canvas"] = "Settings"
+		PropertiesGroups.insert(1, "Clone")
+		PropertiesToShow["clone_from,Canvas,Active layer"] = "Clone"
+		PropertiesToShow["clone_aligned"] = "Clone"
 	PropertiesToShow["brushsize:minvalue:1.0:maxvalue:1024.0:step:1.0"] = "Settings"
 	PropertiesToShow["hardness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["opacity:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
@@ -146,6 +147,10 @@ func shortcut_pressed():
 		if tool_active:
 			confirm_tool()
 			return
+	if Input.is_action_just_pressed("mouse_left") and brush_type == E_BRUSH_TYPE.BRUSH_CLONE \
+			and Input.is_key_pressed(KEY_CTRL) and ToolsManager.current_tool == self and !tool_active:
+		set_clone_source(ToolsManager.current_mouse_position) # Ctrl+click: where to copy from
+		return
 	if Input.is_action_just_pressed("mouse_left"):
 		if !tool_active and ToolsManager.current_tool == self:
 			enable_tool()
@@ -210,6 +215,8 @@ func get_strength_range() -> float:
 
 func enable_tool(): # Save History and Enable Tool
 	edited_object = ToolsManager.get_paint_layer()
+	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and !(edited_object is raster_layer):
+		return # Cloning copies pixels: paint layers only
 	start_drawing(ToolsManager.current_mouse_position)
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
@@ -242,8 +249,14 @@ func _start_raster_stroke(start_pos : Vector2):
 	var tip : Texture2D = null
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE and current_brush_texture_resource:
 		tip = current_brush_texture_resource.texture
+	var clone_source : Texture2D = null
+	var clone_offset := Vector2.ZERO
+	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE:
+		clone_source = _clone_snapshot()
+		if clone_source_point != Vector2.INF:
+			clone_offset = _clone_stroke_offset(start_pos)
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
-			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE)
+			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset)
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
 	_needs_first_dab = true
@@ -386,6 +399,14 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	if adjust_mode != E_ADJUST_MODE.NONE:
 		draw_adjust_preview(image_view)
 		return
+	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and clone_source_point != Vector2.INF:
+		# Where it copies from: the source point, or the same offset as the painting
+		var source : Vector2 = clone_source_point
+		if _clone_offset != Vector2.INF and (clone_aligned or tool_active):
+			source = Vector2(mouse_position) + _clone_offset
+		image_view.draw_arc(source, brushsize * 0.5, 0.0, TAU, 32, Color(0, 0, 0, 0.6), 2.0 * canvas_pixels_per_screen_pixel)
+		image_view.draw_arc(source, brushsize * 0.5, 0.0, TAU, 32, Color.WHITE, canvas_pixels_per_screen_pixel)
+		draw_crosshair(image_view, Vector2i(source), 4, Color.WHITE)
 
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		if !ruler_mode:
@@ -481,7 +502,8 @@ func get_property_descriptions() -> Dictionary:
 		"drawing_color2": "second color (pressure tint, swap)",
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
-		"copy_from_whole_canvas": "clone: sample everything visible, not only the layer",
+		"clone_from": "clone: copy what the canvas shows, or only the active paint layer",
+		"clone_aligned": "clone: keep the same offset for every stroke (off: each stroke starts from the source point)",
 		"preset": "load a saved brush preset by name (see brush.preset_list)",
 	}
 
@@ -563,3 +585,35 @@ func _save_preset_dialog():
 	var result : Dictionary = await dialog.enter_text("Save Brush Preset", "Preset name:", _current_preset)
 	if result.get("ok", false):
 		save_preset(result.text)
+
+# -----------------------------------------------------------------------
+#        Clone: Ctrl+click sets the source, strokes copy from there
+# -----------------------------------------------------------------------
+
+enum E_CLONE_FROM { CANVAS, ACTIVE_LAYER }
+## Copy what the canvas shows, or only the active paint layer.
+var clone_from : E_CLONE_FROM = E_CLONE_FROM.CANVAS
+## Keep the same offset for every stroke (on), or start each stroke from the source point (off).
+var clone_aligned : bool = true
+var clone_source_point := Vector2.INF
+var _clone_offset := Vector2.INF # Canvas pixels from the painted spot to the copied one
+
+## Sets where cloning copies from (Ctrl+click, or the brush.clone_source command).
+func set_clone_source(canvas_position : Vector2):
+	clone_source_point = canvas_position
+	_clone_offset = Vector2.INF # The next stroke measures it
+
+func _clone_stroke_offset(stroke_start : Vector2) -> Vector2:
+	if _clone_offset == Vector2.INF or !clone_aligned:
+		_clone_offset = clone_source_point - stroke_start
+	return _clone_offset
+
+## What strokes copy from, taken once when the stroke starts (so it can't copy itself).
+func _clone_snapshot() -> Texture2D:
+	var image : Image
+	var layer := ToolsManager.current_project.layers_container.get_active_layer()
+	if clone_from == E_CLONE_FROM.ACTIVE_LAYER and layer is raster_layer:
+		image = layer.get_image() # Layer pixels: same as canvas pixels when the layer isn't moved
+	else:
+		image = mt_globals.main_window.app_render.get_texture().get_image()
+	return ImageTexture.create_from_image(image)

@@ -73,6 +73,19 @@ api.describe format=mcp
 
 ### brush
 
+#### `brush.clone_source`
+
+Sets where the clone brush (brush.set brush_type=Clone) copies from, like Ctrl+click.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | canvas x |
+| `y` | float | required | canvas y |
+
+```
+brush.set brush_type=Clone; brush.clone_source x=50 y=50; brush.stroke points="200,50 260,90"
+```
+
 #### `brush.get`
 
 The Brush Tool settings and their values.
@@ -115,9 +128,11 @@ brush.set brushsize=8 hardness=1; brush.preset_save name="fine liner"
 
 Changes Brush Tool settings (the ones in the tool settings panel).
 
+_accepts other parameters_
+
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `brush_type` | enum: Draw / Erase |  | Draw paints, Erase removes paint |
+| `brush_type` | enum: Draw / Erase / Clone |  | Draw paints, Erase removes paint |
 | `brush_shape` | enum: Circle / Texture / Line |  | Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil) |
 | `brushsize` | float (1.0 to 1024.0) |  | tip diameter in canvas pixels |
 | `hardness` | float (0.0 to 1.0) |  | edge of the round tip: 0 soft, 1 sharp |
@@ -175,6 +190,8 @@ Returns: {setting: value}
 #### `bucket.set`
 
 Changes Bucket Tool settings (the ones in the tool settings panel).
+
+_accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -239,6 +256,8 @@ Returns: {setting: value}
 
 Changes Color Picker Tool settings (the ones in the tool settings panel).
 
+_accepts other parameters_
+
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `sample` | enum: Canvas / Active layer |  | Canvas: the color you see; Active layer: only the active paint layer's color |
@@ -269,6 +288,8 @@ Returns: {setting: value}
 #### `gradient.set`
 
 Changes Gradient Tool settings (the ones in the tool settings panel).
+
+_accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -683,6 +704,8 @@ Select Tool: Invert.
 
 Changes Select Tool settings (the ones in the tool settings panel).
 
+_accepts other parameters_
+
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `operation` | enum: Replace / Add (Ctrl) / Subtract (Right-click) / Intersection / Invert |  | Operation |
@@ -778,6 +801,8 @@ selection.rect x=50 y=50 width=20 height=20 mode=subtract
 #### `selection.set`
 
 Changes Selection Tool settings (the ones in the tool settings panel).
+
+_accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
