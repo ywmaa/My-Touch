@@ -95,15 +95,20 @@ Design:
 
 ## Phase 4: editor
 
-- ⬜ **Multi-selection inspector, Blender behavior** (decided). Show only the properties every
-  selected layer has, with the **active layer's values**, and a "mixed" marker where the
-  selected layers' values differ.
-  - A plain edit changes **only the active layer**.
-  - Holding **Alt** while editing (dragging, typing + Enter, picking) applies the same value to
-    **every selected layer** that has the property, as Blender does.
-  - Design: intersect the property keys of `get_inspector_properties()` for the selection. An
-    Alt edit writes to all selected layers in one UndoRedo action. Touch has no Alt, so also
-    add an "Apply to all selected" button or toggle in the inspector.
+- ⬜ **Shading reference as a canvas background:** drag the Shading Reference view onto the main
+  canvas to show it behind the painting as a drawing reference. It keeps the panel's settings
+  (model, light, colors, rotation, presets) and follows changes made in the panel. It is never
+  part of the picture: not exported, not seen by the bucket fill or the color picker, not saved
+  as a layer. Options: opacity, position/scale on the canvas, show/hide, remove.
+  Design: the panel renders into a SubViewport already; the canvas shows its ViewportTexture
+  in a background node under the layers but outside the AppRender viewport (like the
+  transparent checker), so exports and canvas reads never include it. One per project, saved
+  with the project as reference settings (not pixels).
+- ✅ **Multi-selection inspector, Blender behavior:** only the properties every selected layer
+  has, the active layer's values, "≈" before properties whose values differ. A plain edit
+  changes the active layer, Alt (or the "Apply to all selected" toggle, for touch) changes every
+  selected layer, buttons run on each. Inspector edits are undoable now (a slider drag is one
+  step).
 - ⬜ **Depth (Z) for layers + "Use depth" toggle** (decided): one `depth` value per layer that
   is a **real 3D height**, used by both the drawing order and the 3D effects.
   - Depth off: layers draw in tree order, and the 3D effects treat the layer as lying on the

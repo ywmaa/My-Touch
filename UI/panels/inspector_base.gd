@@ -13,6 +13,11 @@ func _ready():
 
 var _built_keys : Array = [] # The properties the UI was built for
 
+## The properties to show: [groups, {key: group}]. Subclasses can change it (e.g. only the
+## properties shared by several selected layers).
+func _get_view():
+	return current_object.get_inspector_properties()
+
 func create_ui():
 	_built_keys = _property_keys()
 	#print("(" + get_script().resource_path.get_file() + ") UI Refresh")
@@ -20,9 +25,9 @@ func create_ui():
 	
 	if !current_object:
 		return
-	if !current_object.get_inspector_properties():
+	if !_get_view():
 		return
-	var PropertiesView : Array = current_object.get_inspector_properties()
+	var PropertiesView : Array = _get_view()
 	var PropertiesGroups : Array[String] = PropertiesView[0]
 	var PropertiesToShow : Dictionary = PropertiesView[1]
 	
@@ -113,7 +118,7 @@ func create_ui():
 func _property_keys() -> Array:
 	if !current_object or !current_object.has_method("get_inspector_properties"):
 		return []
-	var view = current_object.get_inspector_properties()
+	var view = _get_view()
 	return view[1].keys() if view is Array and view.size() > 1 else []
 
 func update():
@@ -128,9 +133,9 @@ func value_changed(property:String, value):
 	current_object.disconnect("changed",update)
 	current_object.set(property, value)
 	current_object.connect("changed",update)
-	if !current_object.get_inspector_properties():
+	if !_get_view():
 		return
-	var PropertiesView : Array = current_object.get_inspector_properties()
+	var PropertiesView : Array = _get_view()
 	var PropertiesToShow : Dictionary = PropertiesView[1]
 	if PropertiesToShow.size() != properties_box._editors.size():
 		current_object_changed.emit()
