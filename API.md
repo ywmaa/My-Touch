@@ -132,7 +132,7 @@ _accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `brush_type` | enum: Draw / Erase / Clone |  | Draw paints, Erase removes paint |
+| `brush_type` | enum: Draw / Erase / Clone / Normal map |  | Draw paints, Erase removes paint |
 | `brush_shape` | enum: Circle / Texture / Line |  | Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil) |
 | `brushsize` | float (1.0 to 1024.0) |  | tip diameter in canvas pixels |
 | `hardness` | float (0.0 to 1.0) |  | edge of the round tip: 0 soft, 1 sharp |

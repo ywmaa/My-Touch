@@ -88,9 +88,10 @@ Design:
 - ✅ **Clone brush:** brush type "Clone" on paint layers. Ctrl+click (or `brush.clone_source`)
   sets the source, strokes copy from a snapshot of the canvas (or the active layer) taken when
   the stroke starts, aligned or not. The old `brush_clone_tool.gd` (never registered) can go.
-- ⬜ **Normal map brush:** paints normals encoded as RGB. Modes: direction from the stroke
-  tangent, from pen tilt, or a fixed angle. Bump/height painting turned into normals with a
-  shader. Feeds the lighting system (phase 5).
+- ✅ **Normal map brush:** brush type "Normal map" on paint layers, normals encoded as RGB
+  (OpenGL style, or DirectX with "flip green"). Modes: Direction (across the stroke, ridges),
+  Fixed angle, Dome (round bumps, per pixel), Flat (reset). Tilt setting. Feeds the lighting
+  system (phase 5). ⬜ From pen tilt (needs tilt input), ⬜ height painting turned into normals
 
 ## Phase 4: editor
 

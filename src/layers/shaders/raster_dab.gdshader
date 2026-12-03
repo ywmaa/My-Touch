@@ -11,6 +11,11 @@ uniform bool clone = false;
 uniform sampler2D clone_source : filter_linear; // Premultiplied, canvas-sized
 uniform vec2 clone_offset = vec2(0.0); // Canvas pixels from the painted spot to its source
 
+// Normal map brush, dome mode: a round bump per dab, its normals encoded as colors
+uniform bool normal_dome = false;
+uniform float normal_tilt = 0.785; // How steep the bump's edge leans (radians)
+uniform bool normal_flip_green = false; // DirectX style (green down)
+
 // canvas_size and to_canvas_* (layer pixels to canvas pixels)
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
 
@@ -44,6 +49,12 @@ void fragment() {
 		}
 		// Back to straight color: normal blending multiplies by alpha again
 		COLOR = vec4(source.rgb / max(source.a, 0.0001), source.a * tint.a * shape);
+	} else if (normal_dome) {
+		vec2 d = UV * 2.0 - 1.0;
+		float steepness = tan(clamp(normal_tilt, -1.5, 1.5));
+		vec3 n = normalize(vec3(d * steepness, sqrt(max(0.0, 1.0 - dot(d, d)))));
+		float green = normal_flip_green ? n.y : -n.y;
+		COLOR = vec4(n.x * 0.5 + 0.5, green * 0.5 + 0.5, n.z * 0.5 + 0.5, tint.a * shape);
 	} else {
 		COLOR = vec4(tint.rgb, tint.a * shape);
 	}

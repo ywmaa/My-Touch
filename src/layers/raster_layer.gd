@@ -233,7 +233,7 @@ static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 ## clone_source: a canvas-sized snapshot (premultiplied) to copy from, clone_offset canvas pixels
 ## from the painted spot to the copied one.
 func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false,
-		clone_source : Texture2D = null, clone_offset := Vector2.ZERO):
+		clone_source : Texture2D = null, clone_offset := Vector2.ZERO, options := {}):
 	_finish_pending_fills()
 	var buffer := _get_stroke_buffer(get_canvas_size())
 	if _merging:
@@ -251,6 +251,10 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	_dab_material.set_shader_parameter("hardness", hardness)
 	_dab_material.set_shader_parameter("pixel_hard", pixel_hard)
 	_dab_texture = tip if tip else _white
+	# Normal map brush, dome mode: each dab is a round bump (normal per pixel)
+	_dab_material.set_shader_parameter("normal_dome", options.get("normal_dome", false))
+	_dab_material.set_shader_parameter("normal_tilt", options.get("normal_tilt", PI * 0.25))
+	_dab_material.set_shader_parameter("normal_flip_green", options.get("normal_flip_green", false))
 	_dab_material.set_shader_parameter("clone", clone_source != null)
 	if clone_source:
 		var to_canvas := _canvas_to_local().affine_inverse()

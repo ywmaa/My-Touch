@@ -4,8 +4,8 @@ enum E_BRUSH_TYPE {
   BRUSH_DRAW,
   BRUSH_ERASE,
   BRUSH_CLONE,
+  BRUSH_NORMALMAP, # Before SHADING (unused): the settings list shows types by index
   BRUSH_SHADING,
-  BRUSH_NORMALMAP,
 }
 
 enum E_BRUSH_SHAPE {
@@ -89,12 +89,20 @@ func get_inspector_properties():
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		PropertiesGroups.append("Texture")
 	var PropertiesToShow : Dictionary = {}
-	PropertiesToShow["brush_type,Draw,Erase,Clone"] = "Settings"
+	PropertiesToShow["brush_type,Draw,Erase,Clone,Normal map"] = "Settings"
 	PropertiesToShow["brush_shape,Circle,Texture,Line"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE:
 		PropertiesGroups.insert(1, "Clone")
 		PropertiesToShow["clone_from,Canvas,Active layer"] = "Clone"
 		PropertiesToShow["clone_aligned"] = "Clone"
+	if brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP:
+		PropertiesGroups.insert(1, "Normal map")
+		PropertiesToShow["normal_mode,Direction,Fixed angle,Dome,Flat"] = "Normal map"
+		if normal_mode == E_NORMAL_MODE.FIXED:
+			PropertiesToShow["normal_angle:minvalue:-180:maxvalue:180:step:1"] = "Normal map"
+		if normal_mode != E_NORMAL_MODE.FLAT:
+			PropertiesToShow["normal_tilt:minvalue:-90:maxvalue:90:step:1"] = "Normal map"
+		PropertiesToShow["normal_flip_green"] = "Normal map"
 	PropertiesToShow["brushsize:minvalue:1.0:maxvalue:1024.0:step:1.0"] = "Settings"
 	PropertiesToShow["hardness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["opacity:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
@@ -260,8 +268,11 @@ func _start_raster_stroke(start_pos : Vector2):
 		clone_source = _clone_snapshot()
 		if clone_source_point != Vector2.INF:
 			clone_offset = _clone_stroke_offset(start_pos)
+	_last_dab_position = Vector2.INF
+	var normal_dome : bool = brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP and normal_mode == E_NORMAL_MODE.DOME
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
-			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset)
+			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset,
+			{"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
 	_needs_first_dab = true
@@ -276,6 +287,11 @@ func _dab(at : Vector2, pressure : float):
 		pen_flag.tint:
 			color = drawing_color2.lerp(drawing_color1, pressure)
 			color.a = flow
+	if brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP:
+		var alpha := color.a if pen_pressure_usage != pen_flag.tint else flow
+		color = _normal_dab_color(at)
+		color.a = alpha
+		_last_dab_position = at
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		at = at.floor() + Vector2(0.5, 0.5) # Pencil: whole pixels
 	edited_object.add_dab(at, maxf(dab_size, 1.0), color)
@@ -513,6 +529,10 @@ func get_property_descriptions() -> Dictionary:
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
 		"geometry_tolerance": "how far from a perfect line or circle the drawing may be and still snap to it",
+		"normal_mode": "normal map brush: Direction tilts the surface across the stroke (ridges), Fixed angle tilts it one way, Dome paints round bumps, Flat resets to a flat surface",
+		"normal_angle": "normal map brush, fixed angle: which way the surface faces, degrees (0 right, 90 down)",
+		"normal_tilt": "normal map brush: how far the surface leans, degrees (negative: the other way)",
+		"normal_flip_green": "normal map brush: green for DirectX-style normal maps (off: OpenGL style, used by Godot)",
 		"clone_from": "clone: copy what the canvas shows, or only the active paint layer",
 		"clone_aligned": "clone: keep the same offset for every stroke (off: each stroke starts from the source point)",
 		"preset": "load a saved brush preset by name (see brush.preset_list)",
@@ -677,3 +697,37 @@ func _correct_geometry():
 		current_stroke.size_pressure = sizes
 		current_stroke.color = colors
 		current_stroke.queue_update()
+
+# -----------------------------------------------------------------------
+#      Normal map brush: paints surface directions encoded as colors
+# -----------------------------------------------------------------------
+
+enum E_NORMAL_MODE { DIRECTION, FIXED, DOME, FLAT }
+var normal_mode : E_NORMAL_MODE = E_NORMAL_MODE.DIRECTION
+var normal_angle : float = 0.0
+var normal_tilt : float = 45.0
+var normal_flip_green : bool = false
+var _last_dab_position := Vector2.INF
+var _normal_direction := Vector2.RIGHT
+
+## The color of a surface normal: xyz from -1..1 to rgb 0..1. Godot (OpenGL style) has green up,
+## the canvas has y down, so y is flipped unless flip_green (DirectX style).
+func encode_normal(normal : Vector3) -> Color:
+	normal = normal.normalized()
+	var green := normal.y if normal_flip_green else -normal.y
+	return Color(normal.x * 0.5 + 0.5, green * 0.5 + 0.5, normal.z * 0.5 + 0.5)
+
+## The normal map color for a dab at a canvas position (DOME is computed per pixel by the shader).
+func _normal_dab_color(at : Vector2) -> Color:
+	var tilt := deg_to_rad(normal_tilt)
+	match normal_mode:
+		E_NORMAL_MODE.FLAT:
+			return encode_normal(Vector3(0, 0, 1))
+		E_NORMAL_MODE.FIXED:
+			var direction := Vector2.from_angle(deg_to_rad(normal_angle))
+			return encode_normal(Vector3(direction.x * sin(tilt), direction.y * sin(tilt), cos(tilt)))
+		_: # Across the stroke, to its left
+			if _last_dab_position != Vector2.INF and _last_dab_position.distance_to(at) > 0.01:
+				_normal_direction = (at - _last_dab_position).normalized()
+			var across := _normal_direction.orthogonal()
+			return encode_normal(Vector3(across.x * sin(tilt), across.y * sin(tilt), cos(tilt)))
