@@ -109,40 +109,16 @@ func _finish(command_name : String, args : Dictionary, result : Dictionary) -> D
 	command_executed.emit(command_name, args, result)
 	return result
 
-## Runs command lines: one command per line or several separated by ";", "#" starts a comment.
-## Stops at the first error. Returns {ok, results: [...], error, line}.
+## Runs a script (see MTScript): command lines, one per line or several separated by ";", "#"
+## starts a comment, plus set/get/for/while/if and {expressions}. Stops at the first error. Returns {ok, results: [...], error, line}.
 ## one_undo_step: everything the script changes in a project undoes (and redoes) in one go,
 ## even when it stopped at an error.
 func run_script(text : String, one_undo_step := true) -> Dictionary:
 	var group := UndoGroup.new() if one_undo_step else null
-	var result := await _run_lines(text, group)
+	var result : Dictionary = await MTScript.new(self, group).run(text)
 	if group:
 		group.finish("Script")
 	return result
-
-func _run_lines(text : String, group : UndoGroup) -> Dictionary:
-	var results : Array = []
-	var line_number := 0
-	for line in text.split("\n"):
-		line_number += 1
-		var stripped := line.strip_edges()
-		if stripped == "" or stripped.begins_with("#"):
-			continue
-		for part in _split_outside_quotes(stripped, ";"):
-			if part.strip_edges() == "":
-				continue
-			var parsed := parse_line(part)
-			if parsed.has("error"):
-				return {"ok": false, "line": line_number, "error": parsed.error, "results": results}
-			if group:
-				group.watch_current()
-			var result := await execute(parsed.name, parsed.args)
-			if group:
-				group.watch_current() # It may have made or opened another project
-			results.append({"command": parsed.name, "line": line_number, "result": result})
-			if !result.ok:
-				return {"ok": false, "line": line_number, "error": result.error, "results": results}
-	return {"ok": true, "results": results}
 
 ## Makes many changes one undo step. Godot's nested actions only run their changes when the
 ## outermost one commits, which breaks commands that build on the previous one (layer.add, then
@@ -214,10 +190,15 @@ static func _split_outside_quotes(text : String, separator : String) -> PackedSt
 	var parts : PackedStringArray = []
 	var current := ""
 	var quoted := false
+	var braces := 0 # {expressions} in scripts may hold spaces and ;
 	for character in text:
 		if character == "\"":
 			quoted = !quoted
-		if character == separator and !quoted:
+		elif character == "{" and !quoted:
+			braces += 1
+		elif character == "}" and braces > 0 and !quoted:
+			braces -= 1
+		if character == separator and !quoted and braces == 0:
 			parts.append(current)
 			current = ""
 		else:
@@ -242,12 +223,13 @@ func describe() -> Dictionary:
 		"about": "A painting and image editing app. Projects hold layers (paint, vector brush, image, gradient, text...) drawn on a canvas. Everything the app does is a command listed here.",
 		"how_to_call": {
 			"command_line": "name param=value param=\"text with spaces\"; next.command ...  (the space form also works: \"layer add\" = layer.add)",
-			"script_files": "one command per line (or several separated by ;), # starts a comment, stops at the first error",
+			"script_files": "one command per line (or several separated by ;), # starts a comment, stops at the first error. A whole script is one undo step. Scripts also have variables, loops and conditions (see scripts)",
 			"results": "every command returns {ok: true, result} or {ok: false, error}",
 			"coordinates": "canvas pixels, (0, 0) at the top left of the canvas",
 			"colors": "#rrggbb or #rrggbbaa, or a color name",
 			"layers": "by name (see project.info or layer.list)",
 		},
+		"scripts": MTScript.describe(),
 		"param_types": MTCommand.TYPES,
 		"layer_types": base_layer.LAYER_TYPE.keys(),
 		"tools": BuiltinCommands.describe_tools(),
@@ -271,7 +253,10 @@ func describe_markdown() -> String:
 	for key in api.how_to_call:
 		md += "- **%s:** %s\n" % [key.capitalize(), api.how_to_call[key]]
 	md += "\nFrom a terminal: `my-touch -- --run \"layer.add type=RASTER name=sky; bucket.fill x=10 y=10 color=#88ccff\"`, "
-	md += "`--run-file script.txt`, `--describe api.json`.\n\n## Connecting an AI agent (MCP)\n\n"
+	md += "`--run-file script.txt`, `--describe api.json`.\n\n## Scripts\n\n" + api.scripts.summary + "\n\n"
+	for key in api.scripts.syntax:
+		md += "- `%s`: %s\n" % [key, api.scripts.syntax[key]]
+	md += "\n```\n" + api.scripts.example + "\n```\n\n## Connecting an AI agent (MCP)\n\n"
 	md += "- **The agent starts the app** (stdio): command `my-touch` (or `godot --path <project>`) with arguments `--no-header -- --mcp`. Add `--headless` for no window (no GPU drawing then).\n"
 	md += "- **The app is already open** (HTTP): turn on Preferences > Live server, then connect to `http://127.0.0.1:7464/mcp` (the port is in Preferences). Only this computer can connect.\n"
 	md += "- Every command is an MCP tool, named with _ for the dots (`layer_add` is `layer.add`). `canvas_snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).\n\n## Parameter types\n\n"

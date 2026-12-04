@@ -7,13 +7,39 @@ A painting and image editing app. Projects hold layers (paint, vector brush, ima
 ## How to call commands
 
 - **Command Line:** name param=value param="text with spaces"; next.command ...  (the space form also works: "layer add" = layer.add)
-- **Script Files:** one command per line (or several separated by ;), # starts a comment, stops at the first error
+- **Script Files:** one command per line (or several separated by ;), # starts a comment, stops at the first error. A whole script is one undo step. Scripts also have variables, loops and conditions (see scripts)
 - **Results:** every command returns {ok: true, result} or {ok: false, error}
 - **Coordinates:** canvas pixels, (0, 0) at the top left of the canvas
 - **Colors:** #rrggbb or #rrggbbaa, or a color name
 - **Layers:** by name (see project.info or layer.list)
 
 From a terminal: `my-touch -- --run "layer.add type=RASTER name=sky; bucket.fill x=10 y=10 color=#88ccff"`, `--run-file script.txt`, `--describe api.json`.
+
+## Scripts
+
+Scripts (script.run, --run, --run-file, script files) are command lines plus variables, loops and conditions. Plain command lines work as they are. A whole script undoes in one step.
+
+- `set name = expression`: a variable (numbers, text, [lists], {dictionaries}, Color(...), Vector2(...))
+- `get name = command line`: a command's result into a variable, e.g. get info = project.info, then info.canvas_size
+- `{expression}`: inside any command value: x={i * 40} color={colors[i % 3]} (lists of 2 numbers become x,y, lists of points become "x,y x,y"). Write {{ and }} for literal braces
+- `for name in expression ... end`: over a list, range(n), range(a, b, step), a number, or a dictionary's keys
+- `while expression ... end`: stops after 100000 rounds
+- `if expression ... elif expression ... else ... end`: conditions: == != < > <= >= and or not in
+- `break / continue`: leave a loop / go to its next round
+- `echo expression`: adds a value to the results (to read values back)
+- `expressions`: math, comparisons, value.key, value[index], value.method(), and only these functions: PI, TAU, INF, NAN, abs, sign, min, max, clamp, clampf, clampi, lerp, inverse_lerp, remap, round, floor, ceil, snapped, sqrt, pow, exp, log, sin, cos, tan, asin, acos, atan, atan2, deg_to_rad, rad_to_deg, fmod, fposmod, posmod, wrapf, wrapi, randf, randi, randf_range, randi_range, str, int, float, bool, len, range, Color, Vector2, Vector2i
+
+```
+set colors = ["#e04040", "#40a0e0", "#f0c040"]
+layer.add type=RASTER name=dots
+for i in range(6)
+    selection.ellipse x={10 + i * 48} y=40 width=40 height=40
+    selection.fill color={colors[i % len(colors)]} layer=dots
+end
+selection.none
+get info = project.info
+echo info.canvas_size
+```
 
 ## Connecting an AI agent (MCP)
 

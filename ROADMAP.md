@@ -246,7 +246,7 @@ Foundation:
     resources (assets, not picture content), tool settings.
 - ⬜ Front ends:
   - ✅ **CLI:** `my-touch -- --run "<command>; <command>"` and `--run-file script.txt` (run, then
-    quit unless `--keep-open`; exit code 1 on errors). Simple-line scripts work, loops ⬜
+    quit unless `--keep-open`; exit code 1 on errors). Simple lines and the full script form (variables, loops) both work ✅
   - **Script files:** a readable text format, run step by step (stops at the first error, with
     the line number)
   - ✅ **Live server** (`src/commands/mcp_server.gd`): MCP over stdio (`--no-header -- --mcp`, the
@@ -269,10 +269,13 @@ Decisions:
   connecting to an app that's already open. The port number can be changed in Preferences.
 - **Scripts: both formats.**
   - Simple lines for people: `bucket.fill x=200 y=150 color=#ff0000`, one command per line.
-  - A full scripting form for agents and power users, with variables, loops, conditions and
-    command results usable as values (e.g. read the canvas size, loop over layers). Candidate:
-    run GDScript-like expressions through Godot's `Expression` class or a small sandboxed
-    language that can only reach the registry. Both forms compile to the same command calls.
+  - ✅ A full scripting form for agents and power users (`src/commands/mt_script.gd`): `set`,
+    `get name = command` (results as values), `for` / `while` / `if` / `elif` / `else` / `end`,
+    `break`, `continue`, `echo`, and `{expression}` in any command value. Plain lines are the same
+    language, so both forms run the same way. Expressions use Godot's `Expression`, sandboxed: a
+    name must be a script variable or an allowed math/text function (no engine, files or system);
+    loops stop after 100000 rounds. Documented in `api.describe` (scripts) and API.md; the
+    "Script loops: a sunflower spiral" example shows it.
 - **Command names:** dotted (`layer.add`, `brush.stroke`). The CLI and simple lines also accept
   the space form (`layer add`, `brush stroke`) and turn it into the dotted name.
 - **Permissions, all chosen in Preferences:** ask before saving, ask before overwriting files,

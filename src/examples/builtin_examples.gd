@@ -94,7 +94,29 @@ layer.set layer=lamp position=200,240 light_range=650 energy=1.3 light_color=#ff
 layer.select layer=lamp
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, FAKE_SHADOWS, LIGHTS_AND_SHADOWS]
+const SCRIPT_SPIRAL := """
+# title: Script loops: a sunflower spiral
+# description: Built by a script with a loop and math instead of one command per dot: each dot turns by the golden angle and moves out a little, its size and color changing along the way. Read it with File > Examples (or example.list) to learn the script language: set, for, {expressions}.
+project.new width=800 height=800 name="Example - Script spiral"
+layer.add type=GRADIENT name=background
+layer.set layer=background shape=Radial start_color=#1d3557 end_color=#0b1320 start_point=400,400 end_point=400,1000
+layer.add type=RASTER name=dots
+
+set count = 160
+set golden_angle = 2.39996
+for i in range(count)
+    set t = float(i) / count
+    set radius = 26 * sqrt(i)
+    set size = 8 + 18 * t
+    set x = 400 + radius * cos(i * golden_angle) - size / 2
+    set y = 400 + radius * sin(i * golden_angle) - size / 2
+    selection.ellipse x={x} y={y} width={size} height={size}
+    selection.fill color={Color("#8fd8e8").lerp(Color("#f2c14e"), t)} layer=dots
+end
+selection.none
+"""
+
+const EXAMPLES := [NORMAL_MAP_SPHERE, FAKE_SHADOWS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")
