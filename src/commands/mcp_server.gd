@@ -192,7 +192,7 @@ func handle_message(text : String) -> Dictionary:
 				"protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
 				"capabilities": {"tools": {"listChanged": false}},
 				"serverInfo": {"name": SERVER_NAME, "version": str(ProjectSettings.get_setting("application/config/actual_release", ""))},
-				"instructions": "My Touch, a painting app. Every tool is one of its commands. Call api.describe first: it explains coordinates, colors, layers and every command. canvas.snapshot returns a picture of the canvas so you can see your work. example.list shows built-in example projects.",
+				"instructions": "My Touch, a painting app. Every tool is one of its commands (tool names use _ for the dots in the command names). Call api_describe first: it explains coordinates, colors, layers and every command. canvas_snapshot returns a picture of the canvas so you can see your work. example_list shows built-in example projects.",
 			})
 		"ping":
 			return _result(id, {})
@@ -205,6 +205,12 @@ func handle_message(text : String) -> Dictionary:
 
 func _call_tool(tool_name : String, arguments : Dictionary) -> Dictionary:
 	var command := Commands.get_command(tool_name)
+	if command == null: # MCP names use _ for the dots (layer_add is layer.add)
+		for command_name in Commands.get_command_names():
+			if command_name.replace(".", "_") == tool_name:
+				command = Commands.get_command(command_name)
+	if command:
+		tool_name = command.name
 	if command == null:
 		return {"content": [{"type": "text", "text": "Unknown tool " + tool_name}], "isError": true}
 	if command.writes_files and !await _allowed_to_write(tool_name, arguments):

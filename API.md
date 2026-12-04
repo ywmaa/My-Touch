@@ -19,7 +19,7 @@ From a terminal: `my-touch -- --run "layer.add type=RASTER name=sky; bucket.fill
 
 - **The agent starts the app** (stdio): command `my-touch` (or `godot --path <project>`) with arguments `--no-header -- --mcp`. Add `--headless` for no window (no GPU drawing then).
 - **The app is already open** (HTTP): turn on Preferences > Live server, then connect to `http://127.0.0.1:7464/mcp` (the port is in Preferences). Only this computer can connect.
-- Every command is an MCP tool (dots in the names). `canvas.snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).
+- Every command is an MCP tool, named with _ for the dots (`layer_add` is `layer.add`). `canvas_snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).
 
 ## Parameter types
 

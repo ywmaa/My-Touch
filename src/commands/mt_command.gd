@@ -215,7 +215,8 @@ func to_mcp_tool() -> Dictionary:
 	var text := description
 	if result_description != "":
 		text += " Returns: " + result_description
-	return {"name": name, "description": text,
+	# MCP clients (and model APIs) allow only letters, digits, _ and - in tool names: layer.add -> layer_add
+	return {"name": name.replace(".", "_"), "description": text,
 		"inputSchema": {"type": "object", "properties": properties, "required": required,
 			"additionalProperties": open_params}}
 
