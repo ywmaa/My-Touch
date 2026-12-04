@@ -11,6 +11,9 @@ uniform float stroke_opacity = 1.0;
 // Another paint layer's pixels as this layer's normal map (lights shade it), unpainted = flat
 uniform bool use_normal_map = false;
 uniform sampler2D normal_texture : filter_linear;
+// Where this layer's pixels are in the normal map layer's (their areas may differ, see pixel_rect)
+uniform vec2 normal_uv_scale = vec2(1.0);
+uniform vec2 normal_uv_offset = vec2(0.0);
 
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
 
@@ -31,7 +34,9 @@ void fragment() {
 	// (0.5, 0.5, 1).
 	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	if (use_normal_map) {
-		vec4 normal_pixel = texture(normal_texture, UV); // Premultiplied
+		vec2 normal_uv = UV * normal_uv_scale + normal_uv_offset;
+		bool inside = normal_uv.x >= 0.0 && normal_uv.y >= 0.0 && normal_uv.x <= 1.0 && normal_uv.y <= 1.0;
+		vec4 normal_pixel = inside ? texture(normal_texture, normal_uv) : vec4(0.0); // Premultiplied
 		vec3 encoded = normal_pixel.a > 0.0 ? normal_pixel.rgb / normal_pixel.a : vec3(0.5, 0.5, 1.0);
 		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), encoded, normal_pixel.a);
 	}

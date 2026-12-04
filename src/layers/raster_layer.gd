@@ -21,6 +21,23 @@ const FILL_SHADER : Shader = preload("res://src/layers/shaders/bucket_fill.gdsha
 
 ## The layer's pixels, saved as a PNG (premultiplied) in the project data folder.
 @export var image_path : String
+## Where the pixels are in the layer's own space. Empty: the canvas (0, 0, canvas size), following
+## its size. Painting past the edge (e.g. of a moved or rotated layer) grows it, and from then on
+## it only grows (with the canvas too).
+@export var pixel_rect : Rect2i
+
+## Painting this close to the edge grows the pixels by this much more (fewer, bigger growths).
+const GROW_MARGIN := 256
+## Past this size (per side) the pixels stop growing: GPUs can't hold bigger textures.
+const MAX_PIXELS_SIZE := 16384
+## The area the pixels are growing to (see _request_growth), empty when not asked.
+var _grow_target := Rect2i()
+## Growing: waiting for the pixels to be free, then moving them (_resizing).
+var _growing := false
+## The pixels are being moved into the bigger area: nothing may draw into or read them.
+var _resizing := false
+## end_stroke is waiting for a growth before merging the stroke.
+var _ending := false
 
 var holder : _Holder = _Holder.new()
 var pixels : SubViewport
@@ -62,7 +79,19 @@ func canvas_to_local(canvas_position : Vector2) -> Vector2:
 	return _canvas_to_local() * canvas_position
 
 func _canvas_to_local() -> Transform2D:
+	return _canvas_to_holder().translated(-Vector2(_origin()))
+
+## From canvas pixels to the layer's own space (its node's), where pixel_rect is.
+func _canvas_to_holder() -> Transform2D:
 	return (holder.get_global_transform() if holder.is_inside_tree() else holder.transform).affine_inverse()
+
+## The pixels' area in the layer's own space.
+func get_pixel_area() -> Rect2i:
+	return pixel_rect if pixel_rect.has_area() else Rect2i(Vector2i.ZERO, get_canvas_size())
+
+## Where pixel (0, 0) is in the layer's own space.
+func _origin() -> Vector2i:
+	return pixel_rect.position if pixel_rect.has_area() else Vector2i.ZERO
 
 ## How many layer pixels one canvas pixel is (for brush sizes).
 static func _scale_of(transform : Transform2D) -> float:
@@ -109,8 +138,9 @@ func refresh():
 		if display.get_parent():
 			display.get_parent().remove_child(display)
 		holder.add_child(display)
-	if parent_project and pixels.size != Vector2i(parent_project.canvas_size):
-		pixels.size = Vector2i(parent_project.canvas_size)
+	if parent_project and !_growing and pixels.size != get_pixel_area().size:
+		pixels.size = get_pixel_area().size
+	display.position = Vector2(_origin())
 	if !_loaded and parent_project:
 		_loaded = true
 		if image_path != "":
@@ -122,11 +152,11 @@ func get_canvas_size() -> Vector2i:
 	return Vector2i(parent_project.canvas_size) if parent_project else pixels.size
 
 func get_local_bounds() -> Rect2:
-	return Rect2(Vector2.ZERO, get_canvas_size())
+	return Rect2(get_pixel_area())
 
 ## The layer's area on the canvas (used to pick layers by clicking).
 func get_rect() -> Rect2:
-	return _canvas_to_local().affine_inverse() * get_local_bounds()
+	return _canvas_to_holder().affine_inverse() * get_local_bounds()
 
 ## The current pixels (premultiplied). Reads them back from the GPU, so not every frame.
 func get_image() -> Image:
@@ -134,6 +164,7 @@ func get_image() -> Image:
 
 func get_copy(_name: String = "copy"):
 	var layer := raster_layer.new()
+	layer.pixel_rect = pixel_rect # Before init sizes the pixels
 	layer.init(_name, parent_project, parent)
 	for k in get_inspector_properties()[1].keys():
 		layer.set(k, get(k))
@@ -168,6 +199,8 @@ func save_data():
 var _pending_draws := 0
 
 func _draw_once(nodes : Array) -> void:
+	while _resizing:
+		await RenderingServer.frame_post_draw
 	_pending_draws += 1
 	await _draw_once_into(pixels, nodes)
 	_pending_draws -= 1
@@ -206,13 +239,17 @@ func read_region(rect : Rect2i) -> Image:
 	return _finish_region_read(reading)
 
 func _start_region_read(rect : Rect2i) -> SubViewport:
+	return _start_copy(pixels.get_texture(), rect)
+
+## A viewport copying rect of a texture with the next frame.
+func _start_copy(texture : Texture2D, rect : Rect2i) -> SubViewport:
 	var viewport := SubViewport.new()
 	viewport.size = rect.size
 	viewport.transparent_bg = true
 	viewport.disable_3d = true
 	viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var sprite := _sprite_node(pixels.get_texture(), Vector2.ZERO, COPY_SHADER)
+	var sprite := _sprite_node(texture, Vector2.ZERO, COPY_SHADER)
 	sprite.region_enabled = true
 	sprite.region_rect = Rect2(rect)
 	viewport.add_child(sprite)
@@ -224,9 +261,12 @@ static func _finish_region_read(viewport : SubViewport) -> Image:
 	viewport.queue_free()
 	return image
 
-## Puts back pixels saved by undo/redo.
+## Puts back pixels saved by undo/redo. at: in the layer's own space (not the pixels', which
+## move when they grow), so steps recorded before a growth still land in the right place.
 func write_region(image : Image, at : Vector2i):
-	await _draw_once([_copy_node(image, at)])
+	while _growing:
+		await RenderingServer.frame_post_draw
+	await _draw_once([_copy_node(image, at - _origin())])
 	if cast_shadow:
 		shadow_content_changed()
 
@@ -236,7 +276,16 @@ var _undo_busy := false
 ## Changes the pixels with the nodes (drawn once) as one undoable action. Only the changed area
 ## is read back (before and after), not the whole canvas. before: that area already read.
 func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before : Image = null) -> void:
-	rect = rect.intersection(Rect2i(Vector2i.ZERO, get_canvas_size()))
+	var origin := _origin()
+	while _resizing:
+		await RenderingServer.frame_post_draw
+	if origin != _origin(): # The pixels grew meanwhile: the nodes and area move with them
+		var shift := origin - _origin()
+		rect.position += shift
+		for node in nodes:
+			node.position += Vector2(shift)
+		before = null
+	rect = rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		for node in nodes:
 			node.free()
@@ -257,8 +306,8 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 		return
 	var history : ProjectHistory = parent_project.history
 	history.create_action(action_name)
-	history.add_do_method(write_region.bind(after, rect.position))
-	history.add_undo_method(write_region.bind(before, rect.position))
+	history.add_do_method(write_region.bind(after, rect.position + _origin()))
+	history.add_undo_method(write_region.bind(before, rect.position + _origin()))
 	history.commit_action(false) # Already drawn
 	ProjectsManager.send_changed_signal()
 
@@ -286,7 +335,7 @@ static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false,
 		clone_source : Texture2D = null, clone_offset := Vector2.ZERO, options := {}):
 	_finish_pending_fills()
-	var buffer := _get_stroke_buffer(get_canvas_size())
+	var buffer := _get_stroke_buffer(pixels.size)
 	var show_now := !_merging
 	if _merging: # The buffer still holds the stroke being merged: show this one once it's cleared
 		_buffer_needs_clear = true
@@ -310,64 +359,92 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	_dab_material.set_shader_parameter("normal_flip_green", options.get("normal_flip_green", false))
 	_dab_material.set_shader_parameter("clone", clone_source != null)
 	if clone_source:
-		var to_canvas := _canvas_to_local().affine_inverse()
 		_dab_material.set_shader_parameter("clone_source", clone_source)
 		_dab_material.set_shader_parameter("clone_offset", clone_offset)
-		_dab_material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
-		_dab_material.set_shader_parameter("to_canvas_x", to_canvas.x)
-		_dab_material.set_shader_parameter("to_canvas_y", to_canvas.y)
-		_dab_material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
+	_apply_stroke_placement()
 	var display_material := display.material as ShaderMaterial
 	display_material.set_shader_parameter("stroke_buffer", buffer.get_texture())
 	display_material.set_shader_parameter("stroke_erase", erase)
 	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
-	_apply_selection(display_material)
 	display_material.set_shader_parameter("stroke_active", show_now)
+
+## Where the stroke's pixels are on the canvas, for the shaders (the selection, cloning). Again
+## when the pixels grow mid-stroke.
+func _apply_stroke_placement():
+	if _dab_material:
+		var to_canvas := _canvas_to_local().affine_inverse()
+		_dab_material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
+		_dab_material.set_shader_parameter("to_canvas_x", to_canvas.x)
+		_dab_material.set_shader_parameter("to_canvas_y", to_canvas.y)
+		_dab_material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
+	_apply_selection(display.material)
 
 ## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
 func add_dab(at : Vector2, dab_size : float, color : Color):
 	if !_stroke_active:
 		return
-	var to_local := _canvas_to_local()
-	at = to_local * at
-	dab_size *= _scale_of(to_local)
+	# In the layer's own space (not the pixels'): they may grow before the dab is drawn
+	var to_holder := _canvas_to_holder()
+	at = to_holder * at
+	dab_size *= _scale_of(to_holder)
 	var rect := Rect2(at - Vector2.ONE * dab_size * 0.5, Vector2.ONE * dab_size)
 	_pending_dabs.append([rect, color])
 	var covered := Rect2i(rect.position.floor(), rect.size.ceil() + Vector2.ONE * 2.0)
 	_stroke_rect = covered if _stroke_rect.size == Vector2i.ZERO else _stroke_rect.merge(covered)
+	if !get_pixel_area().encloses(covered):
+		_request_growth(covered)
 
 ## Called every frame by the holder: renders the dabs added since the last frame.
 func _flush_dabs():
-	if _pending_dabs.is_empty() or _merging:
+	if _pending_dabs.is_empty() or _merging or _resizing:
 		return
-	var batch := _DabBatch.new()
-	batch.dabs = _pending_dabs
-	batch.texture = _dab_texture
-	batch.material = _dab_material
+	_draw_dabs(_pending_dabs, _dab_texture, _dab_material)
 	_pending_dabs = []
+
+## Draws dabs (placed in the layer's own space) into the stroke buffer.
+func _draw_dabs(dabs : Array, texture : Texture2D, material : Material):
+	var batch := _DabBatch.new()
+	var origin := Vector2(_origin())
+	batch.dabs = dabs.map(func(dab): return [Rect2(dab[0].position - origin, dab[0].size), dab[1]])
+	batch.texture = texture
+	batch.material = material
 	_draw_once_into(_stroke_buffer, [batch])
 
 ## Merges the stroke into the layer (one undo step).
 func end_stroke():
 	if !_stroke_active:
 		return
-	_flush_dabs()
 	_stroke_active = false
-	var rect := _stroke_rect
-	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO, COMMIT_ERASE_SHADER if _stroke_erase else COMMIT_PAINT_SHADER)
-	(commit.material as ShaderMaterial).set_shader_parameter("opacity", _stroke_opacity)
+	# The stroke as it is now: a next stroke may start while this one waits
+	var erase := _stroke_erase
+	var stroke_opacity := _stroke_opacity
+	var dabs := _pending_dabs
+	var dab_texture := _dab_texture
+	var dab_material := _dab_material
+	var stroke_rect := _stroke_rect
+	_pending_dabs = []
+	_merging = true # The buffer is this stroke's until merged
+	if _growing: # Painted past the edge: the pixels (and the stroke so far) move first
+		_ending = true
+		while _growing:
+			await RenderingServer.frame_post_draw
+		_ending = false
+	if !dabs.is_empty():
+		_draw_dabs(dabs, dab_texture, dab_material)
+	var rect := Rect2i(stroke_rect.position - _origin(), stroke_rect.size)
+	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO, COMMIT_ERASE_SHADER if erase else COMMIT_PAINT_SHADER)
+	(commit.material as ShaderMaterial).set_shader_parameter("opacity", stroke_opacity)
 	_apply_selection(commit.material)
-	_merging = true
 	# Wait for the last dabs to be in the buffer before merging it. The pixels don't change in
 	# that frame: read the area's "before" for undo meanwhile
-	rect = rect.intersection(Rect2i(Vector2i.ZERO, get_canvas_size()))
+	rect = rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
 	var reading := _start_region_read(rect) if rect.size.x > 0 and rect.size.y > 0 and !_undo_busy else null
 	await RenderingServer.frame_post_draw
 	var before : Image = _finish_region_read(reading) if reading else null
 	# The merge and hiding the preview land in the same frame (the pixels render before the canvas)
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
-	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect, before)
+	await _apply_with_undo("Erase" if erase else "Paint Stroke", [commit], rect, before)
 	_merging = false
 	stroke_merged.emit()
 	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting
@@ -377,6 +454,76 @@ func end_stroke():
 		_waiting_layer = null
 		if waiting and waiting._stroke_active: # Shown from the frame the buffer is cleared
 			(waiting.display.material as ShaderMaterial).set_shader_parameter("stroke_active", true)
+
+# -----------------------------------------------------------------------
+#                 Growing: painting past the edge of the pixels
+# -----------------------------------------------------------------------
+
+## Grows the pixels to hold area (in the layer's own space), with a margin, soon. Strokes keep
+## going meanwhile: their dabs wait, and end_stroke waits for it.
+func _request_growth(area : Rect2i) -> void:
+	var current := get_pixel_area()
+	for margin in [GROW_MARGIN, 0]:
+		var wanted := current.merge(area.grow(margin))
+		if wanted.size.x <= MAX_PIXELS_SIZE and wanted.size.y <= MAX_PIXELS_SIZE:
+			_resize_to(wanted)
+			return
+	# Too big: what's past the edge isn't painted
+
+## Makes the pixels cover exactly this area (in the layer's own space), keeping them where they are.
+func _resize_to(area : Rect2i) -> void:
+	if area == get_pixel_area() and !_grow_target.has_area():
+		return
+	_grow_target = area if !_grow_target.has_area() else _grow_target.merge(area)
+	if !_growing:
+		_grow()
+
+func _grow() -> void:
+	_growing = true
+	while _grow_target.has_area():
+		# Not while pixels are being drawn or read, or another layer's stroke is merging (the
+		# stroke buffer is shared)
+		while (_merging and !_ending) or _pending_draws > 0 or _undo_busy or !pixels.is_inside_tree():
+			await RenderingServer.frame_post_draw
+		var target := _grow_target
+		_grow_target = Rect2i()
+		if target != get_pixel_area():
+			await _move_pixels(get_pixel_area(), target)
+	_growing = false
+
+## Moves the pixels (and this layer's stroke being painted) into a new area: a resized viewport
+## loses what it holds, so they're copied aside first, then back at their new place.
+func _move_pixels(from : Rect2i, to : Rect2i) -> void:
+	_resizing = true
+	var own_stroke := (_stroke_active or _ending) and is_instance_valid(_stroke_buffer)
+	var pixels_copy := _start_copy(pixels.get_texture(), Rect2i(Vector2i.ZERO, pixels.size))
+	var stroke_copy := _start_copy(_stroke_buffer.get_texture(), Rect2i(Vector2i.ZERO, _stroke_buffer.size)) if own_stroke else null
+	await RenderingServer.frame_post_draw
+	var shift := Vector2(from.position - to.position)
+	pixels.size = to.size
+	pixels.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+	_draw_once_into(pixels, [_sprite_node(pixels_copy.get_texture(), shift, COPY_SHADER)])
+	if own_stroke:
+		_get_stroke_buffer(to.size)
+		_stroke_buffer.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
+		_draw_once_into(_stroke_buffer, [_sprite_node(stroke_copy.get_texture(), shift, COPY_SHADER)])
+	# Shown at the new place in the frame the moved pixels are drawn
+	pixel_rect = to
+	display.position = Vector2(to.position)
+	await RenderingServer.frame_post_draw
+	pixels_copy.queue_free()
+	if stroke_copy:
+		stroke_copy.queue_free()
+	if _stroke_active:
+		_apply_stroke_placement()
+	_resizing = false
+	_dirty = true
+	if parent_project: # Layers using these pixels as their normal map read them at the new place
+		for layer in parent_project._all_layers(parent_project.layers_container.layers):
+			if layer is raster_layer:
+				layer._apply_normal_map()
+	if cast_shadow:
+		shadow_content_changed()
 
 static func _clear_stroke_buffer():
 	_stroke_buffer.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
@@ -408,6 +555,14 @@ func cancel_stroke():
 ## With animate, the fill spreads on top first and is merged when the animation ends (or
 ## right away if a stroke starts meanwhile).
 func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
+	# A moved or rotated layer may not have pixels everywhere on the canvas yet (the mask itself:
+	# its few grow pixels past the canvas edge aren't worth growing for)
+	var holder_area := (_canvas_to_holder() * Transform2D(0.0, Vector2(at)) * Rect2(Vector2.ZERO, mask.get_size())).grow(-0.5)
+	var needed := Rect2i(holder_area.position.floor(), holder_area.size.ceil())
+	if !get_pixel_area().encloses(needed):
+		_request_growth(needed)
+		while _growing:
+			await RenderingServer.frame_post_draw
 	var texture := ImageTexture.create_from_image(mask)
 	# The mask is in canvas pixels: place it in the layer's own pixels
 	var placement := _canvas_to_local() * Transform2D(0.0, Vector2(at))
@@ -475,9 +630,13 @@ class _Holder extends Node2D:
 		layer.display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if exact else CanvasItem.TEXTURE_FILTER_LINEAR
 		layer._flush_dabs()
 		var canvas_size := layer.get_canvas_size()
+		if layer.pixel_rect.has_area(): # Grown pixels: they grow with the canvas, never shrink
+			var wanted := layer.pixel_rect.merge(Rect2i(Vector2i.ZERO, canvas_size))
+			if wanted != layer.pixel_rect and !layer._growing:
+				layer._resize_to(wanted)
 		# Not while pixels are still to be drawn: reading them back now would lose those (e.g.
 		# redoing a stroke and a canvas size change at once)
-		if layer.pixels.size != canvas_size and !layer._stroke_active and layer._pending_draws == 0:
+		elif layer.pixels.size != canvas_size and !layer._stroke_active and layer._pending_draws == 0 and !layer._growing:
 			layer._resize_pixels(canvas_size)
 
 ## Draws a batch of dabs in one go.
@@ -498,9 +657,9 @@ func restore_all_pixels_later(image : Image):
 func restore_all_pixels(image : Image):
 	if image == null or image.is_empty():
 		return
-	if pixels.size != get_canvas_size():
+	if !pixel_rect.has_area() and pixels.size != get_canvas_size():
 		_resize_pixels(get_canvas_size())
-	write_region(image, Vector2i.ZERO)
+	write_region(image, _origin()) # The whole pixels, as they were
 
 ## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
 func _resize_pixels(canvas_size : Vector2i):
@@ -671,6 +830,11 @@ func _apply_normal_map():
 				source = layer
 	material.set_shader_parameter("use_normal_map", source != null)
 	material.set_shader_parameter("normal_texture", source.pixels.get_texture() if source else null)
+	if source: # Its pixels may cover another area than this layer's (grown differently)
+		var area := Vector2(get_pixel_area().size)
+		var source_area := Rect2(source.get_pixel_area())
+		material.set_shader_parameter("normal_uv_scale", area / source_area.size)
+		material.set_shader_parameter("normal_uv_offset", (Vector2(_origin()) - source_area.position) / source_area.size)
 
 func get_inspector_properties() -> Array:
 	var view := super.get_inspector_properties()

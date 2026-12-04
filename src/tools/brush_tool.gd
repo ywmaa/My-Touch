@@ -663,6 +663,9 @@ func _clone_snapshot() -> Texture2D:
 	var layer := ToolsManager.current_project.layers_container.get_active_layer()
 	if clone_from == E_CLONE_FROM.ACTIVE_LAYER and layer is raster_layer:
 		image = layer.get_image() # Layer pixels: same as canvas pixels when the layer isn't moved
+		var canvas_area := Rect2i(-layer.get_pixel_area().position, ToolsManager.current_project.canvas_size)
+		if canvas_area != Rect2i(Vector2i.ZERO, image.get_size()): # Grown pixels: the canvas part
+			image = image.get_region(canvas_area)
 	else:
 		image = mt_globals.main_window.app_render.get_texture().get_image()
 	return ImageTexture.create_from_image(image)

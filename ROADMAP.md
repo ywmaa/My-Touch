@@ -79,8 +79,14 @@ Design:
   that size copies it), the stroke's "before" in the frame it already waits for its last dabs.
   A small stroke on 4000x3000: 103 ms -> 20 ms; 8000x6000: 440 ms -> 20 ms (this PC). Undoable
   changes of one layer also run one after another now (two fills in a row each undo alone).
-- ⬜ 2.10 Grow a paint layer's pixel area when painting outside it (today it's canvas-sized
-  in the layer's own space, so a moved or rotated layer can't be painted past its edges)
+- ✅ 2.10 Paint layers grow when painted past their edge (a moved or rotated layer, or a stroke
+  off the canvas): `pixel_rect` is the pixels' area in the layer's own space (empty = the canvas,
+  as old projects load). A dab outside it grows it with a 256 px margin (16384 px per side at
+  most): the pixels and the stroke being painted are copied aside on the GPU, the viewports
+  resized and the copies drawn back at their new place, while the stroke keeps going. Grown
+  layers grow with the canvas but never shrink. Undo steps place pixels in the layer's own space,
+  so they stay right after a growth (saved histories too). Fills on moved layers grow it as well,
+  normal map layers line up whatever their areas.
 
 ## Phase 3: brushes
 
