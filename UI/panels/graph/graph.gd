@@ -381,6 +381,26 @@ static func snap_to_guides(canvas_position : Vector2) -> Vector2:
 			snapped.y = guide.position
 	return snapped
 
+## How far to move a rect so its nearest edge or center (per axis) lands on a guide within a few
+## screen pixels ("Snap to guides"). Zero on an axis with no guide near.
+static func snap_rect_to_guides(rect : Rect2) -> Vector2:
+	var project := ProjectsManager.current_project
+	if !project or project.guides.is_empty() or !mt_globals.get_config("snap_to_guides") or !mt_globals.get_config("show_guides"):
+		return Vector2.ZERO
+	var distance := 8.0 / maxf(_current_zoom(), 0.0001)
+	var best := Vector2(INF, INF)
+	for guide in project.guides:
+		var edges : Array = [rect.position.x, rect.get_center().x, rect.end.x] if guide.vertical else [rect.position.y, rect.get_center().y, rect.end.y]
+		for edge in edges:
+			var shift : float = guide.position - edge
+			if absf(shift) > distance:
+				continue
+			if guide.vertical and absf(shift) < absf(best.x):
+				best.x = shift
+			elif !guide.vertical and absf(shift) < absf(best.y):
+				best.y = shift
+	return Vector2(best.x if is_finite(best.x) else 0.0, best.y if is_finite(best.y) else 0.0)
+
 static func _current_zoom() -> float:
 	var camera_node = ToolsManager.camera
 	return camera_node.zoom.x if camera_node else 1.0

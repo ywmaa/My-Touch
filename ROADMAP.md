@@ -128,8 +128,11 @@ Design:
   transforms when near (a "Snap to guides" toggle), can be locked, hidden (View menu) and
   cleared, and are saved with the project. Commands: `guide.add`, `guide.remove`, `guide.list`.
   Done: drag out, move, drop on a ruler to delete, undoable, View menu (show, lock, snap, clear),
-  saved with the project, `guide.*` commands, the Selection tool snaps. ⬜ Snapping for brush
-  strokes, fills and transforms.
+  saved with the project, `guide.*` commands, the Selection tool snaps. Brush strokes (vector and
+  paint) snap point by point, so a stroke along a guide comes out straight; the Move tool snaps
+  the moved layers' edges or center (the drag is kept unsnapped, so pulling past a guide lets
+  go smoothly). Not done: fills (snapping the click does nothing; see the questions below),
+  scale and rotate.
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.
@@ -445,3 +448,13 @@ Canvas:
 7. Phase 8: requested by the user (2026-12-04). Small ones first (color circles, layer rows,
    + button, wheel scrolling, saved thumbnails), then painting mode, touch gestures, the
    projects view, layouts, and the saved history last (the biggest change)
+
+## Questions for when you're back
+
+Decisions taken while you were away, and things to ask. Answer whenever; nothing waits on them.
+
+1. **Guides and fills:** snapping a bucket click to a guide is useless, so fills don't snap. Should
+   guides act as walls for the bucket instead (fill stops at a guide)? Off by default, a toggle?
+2. **Snap to guides is off in your settings** (View > Snap to guides). Brush and move snapping
+   only work with it on. Keep one toggle for everything, or a separate one for brush strokes
+   (snapping strokes can surprise when sketching near a guide)?

@@ -236,7 +236,7 @@ func enable_tool(): # Save History and Enable Tool
 	edited_object = ToolsManager.get_paint_layer()
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and !(edited_object is raster_layer):
 		return # Cloning copies pixels: paint layers only
-	start_drawing(ToolsManager.current_mouse_position)
+	start_drawing(MTGraph.snap_to_guides(ToolsManager.current_mouse_position)) # Strokes start on a guide near the pen
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
 	if tool_active and edited_object is raster_layer:
@@ -367,7 +367,7 @@ func mouse_moved(event : InputEventMouseMotion):
 	if !edited_object:
 		return
 	if edited_object is raster_layer:
-		var target : Vector2 = ToolsManager.current_mouse_position
+		var target : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position) # Along a guide: a straight line
 		if ToolsManager.effect_scaling_factor == 0.25: # Shift: smoothed, trailing behind the pen
 			target = last_stroke_pos.lerp(target, 0.05)
 		# Mice (and some platforms) report no pressure at all, which would make an invisible stroke.
@@ -378,7 +378,7 @@ func mouse_moved(event : InputEventMouseMotion):
 	var lerp_step = 0.01 / pt_count
 	var size_step_theshhold : float = 0.5 if brush_shape != E_BRUSH_SHAPE.BRUSH_TEXTURE else 0.25
 	for i in pt_count:
-		var point : Vector2 = ToolsManager.current_mouse_position - event.relative * lerp_step * i
+		var point : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position - event.relative * lerp_step * i)
 		var draw_pos = last_stroke_pos.lerp(point,0.05) if ToolsManager.effect_scaling_factor == 0.25 else point
 		if draw_pos.distance_to(last_stroke_pos) < (brushsize * size_step_theshhold): # So we don't draw on the same place
 			return

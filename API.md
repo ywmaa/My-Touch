@@ -476,7 +476,7 @@ Gradient Tool: Switch Color.
 
 #### `guide.add`
 
-Adds a guide line over the canvas (the Selection tool snaps to guides).
+Adds a guide line over the canvas (selections, brush strokes and moved layers snap to guides).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

@@ -200,7 +200,7 @@ static func register_all(r):
 		func(a): return reference_image_remove(a))
 
 	# --- guides (over the canvas, never exported)
-	r.register("guide.add", "Adds a guide line over the canvas (the Selection tool snaps to guides).",
+	r.register("guide.add", "Adds a guide line over the canvas (selections, brush strokes and moved layers snap to guides).",
 		[MTCommand.param("vertical", "bool", "a vertical line (at x), else horizontal (at y)"), MTCommand.param("position", "float", "canvas pixels")],
 		func(a): return guide_change(func(g): g.append({"vertical": a.vertical, "position": a.position}), "Add Guide")) \
 		.with_examples(["guide.add vertical=true position=400", "guide.add vertical=false position=300"])

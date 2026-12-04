@@ -3,6 +3,11 @@ extends ToolBase
 enum coordinates {xy,x,y}
 var direction : coordinates = coordinates.xy
 var axis_position : Vector2 = Vector2.ZERO
+## Where the selected layers were when the move started, and the drag so far (unsnapped), so
+## snapping to guides never adds up and letting go of a guide is smooth.
+var _start_positions : Dictionary = {}
+var _start_bounds := Rect2()
+var _drag := Vector2.ZERO
 
 func _init():
 	tool_name = "Move Tool"
@@ -57,8 +62,7 @@ func mouse_moved(_event : InputEventMouseMotion):
 		return
 	if !ToolsManager.current_project.layers_container.selected_layers:
 		tool_active = false
-	for layer in ToolsManager.current_project.layers_container.selected_layers:
-		move(layer,ToolsManager.mouse_position_delta)
+	move_by(ToolsManager.mouse_position_delta)
 
 func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	if !tool_active:
@@ -77,8 +81,12 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 
 func enable_tool(): # Save History and Enable Tool
 	ToolsManager.current_project.history.create_action("Move Layers")
+	_start_positions.clear()
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
 		ToolsManager.current_project.history.add_undo_property(selected,"position",selected.position)
+		_start_positions[selected] = selected.position
+	_start_bounds = _selection_bounds()
+	_drag = Vector2.ZERO
 	direction = coordinates.xy
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
@@ -97,14 +105,45 @@ func confirm_tool(): # Confirm Actions
 	super.confirm_tool()
 
 
-func move(object,amount:Vector2):
+## Moves the selected layers by a drag step (axis locks and Shift's precision included), with
+## their edges or center pulled onto nearby guides.
+func move_by(amount : Vector2) -> void:
+	_drag += amount * ToolsManager.effect_scaling_factor
+	var offset := _drag
 	match direction:
-		coordinates.xy:
-			object.position += amount *ToolsManager.effect_scaling_factor
 		coordinates.x:
-			object.position.x += amount.x *ToolsManager.effect_scaling_factor
+			offset.y = 0.0
 		coordinates.y:
-			object.position.y += amount.y *ToolsManager.effect_scaling_factor
+			offset.x = 0.0
+	if _start_bounds.has_area():
+		var snap := MTGraph.snap_rect_to_guides(Rect2(_start_bounds.position + offset, _start_bounds.size))
+		if direction != coordinates.y:
+			offset.x += snap.x
+		if direction != coordinates.x:
+			offset.y += snap.y
+	for layer in ToolsManager.current_project.layers_container.selected_layers:
+		if _start_positions.has(layer):
+			layer.position = _start_positions[layer] + offset
+
+## The selected layers' area on the canvas, all together.
+func _selection_bounds() -> Rect2:
+	var bounds := Rect2()
+	var first := true
+	for layer in ToolsManager.current_project.layers_container.selected_layers:
+		var rect := _layer_bounds(layer)
+		if !rect.has_area():
+			continue
+		bounds = rect if first else bounds.merge(rect)
+		first = false
+	return bounds
+
+static func _layer_bounds(layer) -> Rect2:
+	if layer is raster_layer:
+		return layer.get_rect()
+	var node := layer.main_object as CanvasItem
+	if node == null or !node.is_inside_tree():
+		return Rect2()
+	return node.get_global_transform() * layer.get_local_bounds() # Layers' nodes sit in canvas space
 
 func lock_x():
 	if direction == coordinates.x:
