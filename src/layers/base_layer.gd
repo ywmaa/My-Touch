@@ -119,6 +119,8 @@ func _apply_depth():
 	var node := main_object as CanvasItem
 	if node:
 		node.z_index = clampi(int(round(depth)), RenderingServer.CANVAS_ITEM_Z_MIN, RenderingServer.CANVAS_ITEM_Z_MAX) if use_depth else 0
+	if cast_shadow and shadow_effect == E_SHADOW_EFFECT.THREE_D:
+		update_shadow()
 
 ## The height the 3D effects use (0 when depth is off).
 func get_height() -> float:
@@ -298,14 +300,14 @@ func update_shadow():
 	# Laid on the ground from the base line: a point h above the base goes h * length along the
 	# shadow's direction
 	var base := Vector2(0.0, top_left.y + _shadow_bounds.end.y)
-	var direction := Vector2.from_angle(deg_to_rad(shadow_direction))
-	var ground := Transform2D(Vector2(1, 0), -direction * shadow_length, Vector2.ZERO)
+	var ground := _shadow_ground_transform()
 	var sprite_transform := sprite.transform if sprite != parent else Transform2D.IDENTITY
 	_shadow_sprite.transform = Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * sprite_transform
 	var material := _shadow_sprite.material as ShaderMaterial
 	material.set_shader_parameter("shadow_color", shadow_color)
 	material.set_shader_parameter("softness", shadow_softness)
 	material.set_shader_parameter("fade", shadow_fade)
+	material.set_shader_parameter("softness_growth", 1.0 if shadow_effect == E_SHADOW_EFFECT.THREE_D else 0.0)
 	material.set_shader_parameter("base_uv_y", float(_shadow_bounds.end.y) / texture_size.y)
 	material.set_shader_parameter("top_uv_y", float(_shadow_bounds.position.y) / texture_size.y)
 
@@ -317,9 +319,15 @@ func _shadow_inspector_properties(view : Array) -> void:
 	if cast_shadow:
 		view[1]["shadow_mode,Fake (no light),From lights"] = "Shadow"
 	if cast_shadow and shadow_mode == E_SHADOW_MODE.FAKE:
+		view[1]["shadow_effect,2D (shape),3D (light)"] = "Shadow"
 		view[1]["shadow_color"] = "Shadow"
-		view[1]["shadow_direction:minvalue:0:maxvalue:360:step:1"] = "Shadow"
-		view[1]["shadow_length:minvalue:0.0:maxvalue:3.0:step:0.01"] = "Shadow"
+		if shadow_effect == E_SHADOW_EFFECT.TWO_D:
+			view[1]["shadow_direction:minvalue:0:maxvalue:360:step:1"] = "Shadow"
+			view[1]["shadow_length:minvalue:0.0:maxvalue:3.0:step:0.01"] = "Shadow"
+		else:
+			view[1]["shadow_light_azimuth:minvalue:0:maxvalue:360:step:1"] = "Shadow"
+			view[1]["shadow_light_elevation:minvalue:1:maxvalue:89:step:1"] = "Shadow"
+			view[1]["shadow_ground_tilt:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Shadow"
 		view[1]["shadow_offset"] = "Shadow"
 		view[1]["shadow_softness:minvalue:0.0:maxvalue:64.0:step:0.5"] = "Shadow"
 		view[1]["shadow_fade:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Shadow"
@@ -380,3 +388,51 @@ func _update_occluders(source : Array) -> void:
 		polygon.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE # Only the far side casts: the shape itself stays lit
 		occluder.occluder = polygon
 		_occluders.add_child(occluder)
+
+# -----------------------------------------------------------------------
+#   3D shadow effect: the shadow a real light casts on the ground, with the
+#   layer standing upright on it (at its depth height)
+# -----------------------------------------------------------------------
+
+enum E_SHADOW_EFFECT { TWO_D, THREE_D }
+## 2D: shaped directly (direction, length). 3D: from a light's direction, the ground's tilt and
+## the layer's height (depth), softer away from where it touches the ground.
+@export var shadow_effect : E_SHADOW_EFFECT = E_SHADOW_EFFECT.TWO_D:
+	set(v):
+		shadow_effect = v
+		update_shadow()
+		emit_changed()
+## Where the light comes from, degrees around the layer: 0 from the front (the viewer), 90 from
+## the right, 180 from behind, 270 from the left.
+@export var shadow_light_azimuth : float = 315.0:
+	set(v):
+		shadow_light_azimuth = v
+		update_shadow()
+## How high the light is, degrees above the ground (low light: long shadows).
+@export var shadow_light_elevation : float = 40.0:
+	set(v):
+		shadow_light_elevation = v
+		update_shadow()
+## How much of the ground the picture shows: 0 seen edge-on, 1 seen from straight above.
+@export var shadow_ground_tilt : float = 0.5:
+	set(v):
+		shadow_ground_tilt = v
+		update_shadow()
+
+## The shadow's placement, around the base line point (x, base): 2D shapes it directly, 3D projects
+## the upright layer onto the ground along the light (see the 3D settings above).
+func _shadow_ground_transform() -> Transform2D:
+	if shadow_effect == E_SHADOW_EFFECT.TWO_D:
+		var direction := Vector2.from_angle(deg_to_rad(shadow_direction))
+		return Transform2D(Vector2(1, 0), -direction * shadow_length, Vector2.ZERO)
+	# Light direction (toward the light): x right, y up, z toward the viewer
+	var azimuth := deg_to_rad(shadow_light_azimuth)
+	var elevation := deg_to_rad(clampf(shadow_light_elevation, 1.0, 89.0))
+	var light := Vector3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
+	# A point h above the ground lands h * light.xz / light.y away from below it; on the picture
+	# the ground's depth is squashed by the tilt. Lifted layers (depth) cast from h + height.
+	var across := light.x / light.y
+	var away := shadow_ground_tilt * light.z / light.y
+	var lift := get_height()
+	# Picture y grows downward: height above the base is -y
+	return Transform2D(Vector2(1, 0), Vector2(across, away), Vector2(-across * lift, lift - away * lift))

@@ -148,12 +148,14 @@ Every layer gets an **Effect type**: 2D or 3D.
     cast_shadow=true shadow_direction=300 ...`): color and opacity, direction, length, offset,
     softness, fade; laid on the ground from the shape's base line (found automatically, updated
     when the pixels change). ⬜ Vector brush, gradient and text layers (no texture yet).
-- ⬜ **Ground plane** (per layer options): a receiving surface under the layer.
-  - *2D shadow effect:* the shadow is projected flat onto the canvas (the fake shadow above).
-  - *3D shadow effect:* the layer stands as a card in a 3D scene above a ground plane, with
-    a DirectionalLight3D/OmniLight3D casting a real shadow-mapped shadow onto the plane. Uses
-    the layer's depth (phase 4) for its height. This needs a 3D SubViewport composited into
-    the canvas. Check the Compatibility renderer's shadow support for Web.
+- ✅ **Ground plane, 2D and 3D shadow effect** (per layer, Shadow > Effect):
+  - *2D:* the shadow shaped directly (direction, length), the fake shadow above.
+  - *3D:* the layer stands upright on the ground and a light (azimuth, elevation) casts its
+    shadow there; the ground's tilt sets how it's seen. A flat upright layer's ground shadow is
+    exactly an affine projection of its shape, so it's computed directly (no 3D render, works on
+    every renderer): physically placed, sharp where it touches the ground and softer away
+    (contact hardening), detached when the layer is lifted (its depth height).
+  - ⬜ A real 3D scene (shadow maps) for shadows falling onto other layers standing on the ground.
 - ✅ **Light layers** (`src/layers/light_layer.gd`, "Light Layer" in the add menu,
   `layer.add type=LIGHT`): point or directional (from the layer's rotation), color, energy,
   range, height, cast shadows (color, smoothing), ambient darkening (the topmost visible light

@@ -15,6 +15,7 @@ extends Node
 ##   --describe-md [file.md]    the API as Markdown (API.md)
 ##   --run "cmd a=1; cmd b=2"   run commands, then quit (add --keep-open to stay)
 ##   --run-file script.txt      run a script file, then quit (add --keep-open to stay)
+##   --no-drafts                projects made by the run don't become drafts
 
 signal command_executed(command_name : String, args : Dictionary, result : Dictionary)
 
@@ -253,6 +254,8 @@ func _run_command_line():
 	for i in 5:
 		await get_tree().process_frame
 	var keep_open := args.has("--keep-open")
+	if args.has("--no-drafts"): # Scripted runs (tests) shouldn't leave drafts behind
+		ProjectsManager.drafts_paused = true
 	var handled := false
 	var failed := false
 	for i in args.size():

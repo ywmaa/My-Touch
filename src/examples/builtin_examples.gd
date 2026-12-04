@@ -34,7 +34,7 @@ layer.select layer=color
 
 const FAKE_SHADOWS := """
 # title: Fake shadows
-# description: Shapes casting shadows on the ground without any light: each layer's silhouette is laid on the ground from where it touches it. Select a shape layer and open Shadow in the Layer Inspector to change direction, length, softness, fade and color.
+# description: Shapes casting shadows on the ground without any light layer: each layer's silhouette is laid on the ground from where it touches it. The pillar and the ball use the 2D effect (direction and length), the figure the 3D effect (a light's direction, sharp at the feet, softer far away). Select a shape layer and open Shadow in the Layer Inspector.
 project.new width=800 height=500 name="Example - Fake shadows"
 
 layer.add type=RASTER name=ground
@@ -49,13 +49,13 @@ selection.fill color=#6c7a89
 selection.none
 layer.set layer=pillar cast_shadow=true shadow_direction=300 shadow_length=0.7 shadow_softness=6 shadow_fade=0.6
 
-# A figure (body and head): short soft shadow to the left
+# A figure (body and head): 3D effect, a low light from the front-left
 layer.add type=RASTER name=figure
 selection.ellipse x=360 y=210 width=80 height=170
 selection.ellipse x=375 y=150 width=50 height=50 mode=add
 selection.fill color=#c8553d
 selection.none
-layer.set layer=figure cast_shadow=true shadow_direction=200 shadow_length=0.45 shadow_softness=10 shadow_fade=0.4
+layer.set layer=figure cast_shadow=true shadow_effect="3D (light)" shadow_light_azimuth=330 shadow_light_elevation=35 shadow_ground_tilt=0.5 shadow_softness=8 shadow_fade=0.3
 
 # A ball: a colored shadow straight toward the viewer
 layer.add type=RASTER name=ball
