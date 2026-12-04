@@ -325,7 +325,9 @@ Projects and history:
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
   started with a project to open, it opens that project directly.
-- ⬜ **Thumbnails for saved projects** too (drafts already have them), shown in the projects view.
+- ✅ **Thumbnails for saved projects** too: every save writes one (kept in the app data under
+  `thumbnails/`, named by the project's path, so the user's folders get no extra files), and the
+  Recent projects list in File > Projects shows them like the drafts.
 
 Painting mode (View menu):
 - ⬜ **Painting mode:** shows only the brush tool, undo / redo, the layers panel button, the

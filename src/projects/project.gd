@@ -122,6 +122,7 @@ func save_project() -> bool:
 			layer.save_data()
 	var error = MTStorage.save_resource(self, save_path)
 	if error == OK:
+		ProjectsManager.save_thumbnail(self)
 		MTStorage.sync_web_storage()
 		project_saved.emit()
 		need_save = false

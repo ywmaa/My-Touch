@@ -440,21 +440,24 @@ func promote_to_draft(project : Project) -> void:
 
 func save_draft(project : Project) -> void:
 	_draft_countdowns.erase(project)
-	if project.save_project():
-		save_thumbnail(project)
+	project.save_project() # Saves the thumbnail too
 
-## A small picture of the canvas next to the draft, for the Projects window. Only the current
-## project is on the canvas, so only it gets a new one.
+## A small picture of the canvas for the Projects window, made on every save (see
+## MTStorage.thumbnail_path). Only the current project is on the canvas, so only it gets a new one.
 func save_thumbnail(project : Project) -> void:
 	if project != current_project or mt_globals.main_window == null:
 		return
+	if MTStorage.is_temp_path(project.save_path) and !MTStorage.is_draft_path(project.save_path):
+		return # A scratch project, never listed
 	var image : Image = mt_globals.main_window.app_render.get_texture().get_image()
 	if image == null or image.is_empty():
 		return
 	var factor := 256.0 / maxf(image.get_width(), image.get_height())
 	if factor < 1.0:
 		image.resize(maxi(1, int(image.get_width() * factor)), maxi(1, int(image.get_height() * factor)), Image.INTERPOLATE_BILINEAR)
-	image.save_png(MTStorage.draft_thumbnail_path(project.save_path))
+	var path := MTStorage.thumbnail_path(project.save_path)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	image.save_png(path)
 
 ## Saves drafts with changes now (the app is pausing or closing: Android may not come back).
 func save_pending_drafts() -> void:

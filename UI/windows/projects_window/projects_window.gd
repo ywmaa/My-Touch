@@ -37,6 +37,12 @@ func _ready():
 	recent_title.text = "Recent projects"
 	box.add_child(recent_title)
 	recent_list = ItemList.new()
+	recent_list.max_columns = 0
+	recent_list.icon_mode = ItemList.ICON_MODE_TOP
+	recent_list.fixed_icon_size = Vector2i(96, 96) * (2 if touch else 1)
+	recent_list.fixed_column_width = 200 * (2 if touch else 1)
+	recent_list.max_text_lines = 2
+	recent_list.same_column_width = true
 	recent_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	recent_list.item_selected.connect(func(_i): drafts_list.deselect_all(); examples_list.deselect_all(); _update_buttons())
 	recent_list.item_activated.connect(func(_i): _open_selected())
@@ -80,12 +86,7 @@ func _add_button(parent : Control, text : String, action : Callable) -> Button:
 func refresh():
 	drafts_list.clear()
 	for path in MTStorage.list_drafts():
-		var thumbnail : Texture2D = null
-		var thumbnail_path := MTStorage.draft_thumbnail_path(path)
-		if FileAccess.file_exists(thumbnail_path):
-			var image := Image.load_from_file(thumbnail_path)
-			if image:
-				thumbnail = ImageTexture.create_from_image(image)
+		var thumbnail := MTStorage.load_thumbnail(path)
 		var modified := Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(path), true)
 		var index := drafts_list.add_item(MTStorage.display_path(path), thumbnail)
 		drafts_list.set_item_tooltip(index, "Last changed " + modified)
@@ -96,7 +97,7 @@ func refresh():
 	for path in mt_globals.main_window.recent_files:
 		if MTStorage.is_draft_path(path):
 			continue # Listed with the drafts
-		var index := recent_list.add_item(MTStorage.display_path(path))
+		var index := recent_list.add_item(MTStorage.display_path(path), MTStorage.load_thumbnail(path))
 		recent_list.set_item_metadata(index, path)
 		if !MTStorage.is_saf(path) and !FileAccess.file_exists(path):
 			recent_list.set_item_disabled(index, true)

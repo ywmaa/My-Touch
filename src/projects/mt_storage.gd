@@ -71,6 +71,22 @@ static func delete_draft(path: String) -> bool:
 static func draft_thumbnail_path(path: String) -> String:
 	return path.trim_suffix(PROJECT_EXTENSION) + ".thumbnail.png"
 
+## Where the thumbnail of the project at [param path] is kept. Drafts keep it next to them (it
+## goes with them when deleted); saved projects in the app data, named by the path, so no extra
+## file appears in the user's own folders.
+static func thumbnail_path(path: String) -> String:
+	if is_draft_path(path):
+		return draft_thumbnail_path(path)
+	return _app_data_dir("thumbnails").path_join(path.md5_text() + ".png")
+
+## The thumbnail saved for the project at [param path], or null.
+static func load_thumbnail(path: String) -> Texture2D:
+	var file := thumbnail_path(path)
+	if !FileAccess.file_exists(file):
+		return null
+	var image := Image.load_from_file(file)
+	return ImageTexture.create_from_image(image) if image and !image.is_empty() else null
+
 ## Unsaved projects live in user:// and are deleted when closed.
 ## Saved projects never use a user:// path (on the web they use the absolute browser storage path).
 static func is_temp_path(path: String) -> bool:
