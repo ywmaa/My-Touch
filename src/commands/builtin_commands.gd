@@ -31,7 +31,9 @@ static func register_all(r):
 		.with_result("the description (a dictionary, a list of tools or Markdown text)") \
 		.with_examples(["api.describe", "api.describe format=mcp"])
 	r.register("script.run", "Runs command lines like a script file: one command per line or several separated by ;, # comments. Stops at the first error. Handy to do many steps in one call.",
-		[MTCommand.param("text", "string", "the command lines")], func(a): return await script_run(r, a)) \
+		[MTCommand.param("text", "string", "the command lines"),
+		MTCommand.param("one_undo_step", "bool", "undo (and redo) everything the script changed in one step", true)],
+		func(a): return await script_run(r, a)) \
 		.with_result("{ok, results: [...], error, line}").with_examples(["script.run text=\"layer.add type=RASTER name=sky; selection.all; selection.fill color=#88ccff\""])
 	r.register("api.commands", "Lists the names of all commands.", [],
 		func(_a): return Array(r.get_command_names())).with_result("list of command names")
@@ -453,6 +455,7 @@ static func layer_add(a : Dictionary):
 		return MTCommand.fail("A layer is already called \"%s\"" % layer_name)
 	var layer = load(NEW_LAYER_TYPES[type_name]).new()
 	layer.init(layer_name, project)
+	project.layers_container.record_added_layer(layer)
 	_make_active(layer)
 	return layer_name
 
@@ -474,13 +477,7 @@ static func layer_select(a : Dictionary):
 static func layer_delete(a : Dictionary):
 	var layer := find_layer(a.layer)
 	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
-	var container := ToolsManager.current_project.layers_container
-	var undo_redo := ToolsManager.current_project.undo_redo
-	undo_redo.create_action("Delete Layer")
-	undo_redo.add_do_method(container.remove_layer.bind(layer))
-	undo_redo.add_undo_method(container.add_layer.bind(layer, layer.parent))
-	undo_redo.add_undo_reference(layer)
-	undo_redo.commit_action()
+	ToolsManager.current_project.layers_container.delete_layer_with_undo(layer)
 	return layer.name
 
 static func layer_get(a : Dictionary):
@@ -715,5 +712,5 @@ static func example_open(a : Dictionary):
 	return project_state()
 
 static func script_run(r, a : Dictionary):
-	var result : Dictionary = await r.run_script(a.text)
+	var result : Dictionary = await r.run_script(a.text, a.one_undo_step)
 	return result if result.ok else MTCommand.fail("Line %d: %s" % [result.get("line", 0), result.get("error", "")])

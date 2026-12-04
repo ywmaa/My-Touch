@@ -119,7 +119,9 @@ func on_import_image_clipboard():
 		return
 	var new_image_path : String = current_project.project_folder_abs_path + "/" + current_project.layers_container.get_unused_layer_name() + ".png"
 	DisplayServer.clipboard_get_image().save_png(new_image_path)
-	image_layer.new().init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	var layer := image_layer.new()
+	layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	current_project.layers_container.record_added_layer(layer, "Paste Image")
 
 
 
@@ -129,7 +131,9 @@ func on_import_image_file(path:String):
 	#var new_layer : base_layer = base_layer.new()
 	var new_image_path : String = current_project.project_folder_abs_path + "/" + MTStorage.image_file_name(path)
 	MTStorage.copy_file(path, new_image_path) # Copy Image to Project Folder
-	image_layer.new().init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	var layer := image_layer.new()
+	layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	current_project.layers_container.record_added_layer(layer, "Import Image")
 	#new_layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project, base_layer.layer_type.image)
 
 # Cut / copy / paste / duplicate
@@ -401,7 +405,7 @@ func _process(delta : float) -> void:
 	for project in projects:
 		if is_scratch(project):
 			if !drafts_paused and mt_globals.get_config("keep_drafts") and project.undo_redo \
-					and project.undo_redo.get_history_count() >= DRAFT_MIN_CHANGES:
+					and project.get_change_count() >= DRAFT_MIN_CHANGES:
 				promote_to_draft(project)
 		elif MTStorage.is_draft_path(project.save_path) and project.need_save:
 			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta

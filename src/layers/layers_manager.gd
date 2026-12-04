@@ -15,6 +15,34 @@ func add_layer(new_layer:base_layer, parent:base_layer=null):
 			layers.append(new_layer)
 	_on_layers_changed()
 
+## Makes adding [param layer] (already added) one undo step: undo removes it, redo puts it back
+## at the same place.
+func record_added_layer(layer : base_layer, action_name := "Add Layer") -> void:
+	var project : Project = layer.parent_project if layer.parent_project else ToolsManager.current_project
+	var siblings = find_parent_array(layer)
+	if project == null or project.undo_redo == null or siblings == null:
+		return
+	var undo_redo : UndoRedo = project.undo_redo
+	undo_redo.create_action(action_name)
+	undo_redo.add_do_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
+	undo_redo.add_undo_method(remove_layer.bind(layer))
+	undo_redo.add_do_reference(layer)
+	undo_redo.commit_action(false) # Already added
+	project.need_save = true
+
+## Deletes [param layer] as one undo step; undo puts it back where it was.
+func delete_layer_with_undo(layer : base_layer) -> void:
+	var project : Project = layer.parent_project if layer.parent_project else ToolsManager.current_project
+	var siblings = find_parent_array(layer)
+	if project == null or siblings == null:
+		return
+	var undo_redo : UndoRedo = project.undo_redo
+	undo_redo.create_action("Delete Layer")
+	undo_redo.add_do_method(remove_layer.bind(layer))
+	undo_redo.add_undo_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
+	undo_redo.add_undo_reference(layer)
+	undo_redo.commit_action()
+
 func remove_layer(layer : base_layer) -> void:
 	var layers_array = find_parent_array(layer)
 	if layers_array:

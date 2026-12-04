@@ -883,6 +883,7 @@ Runs command lines like a script file: one command per line or several separated
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `text` | string | required | the command lines |
+| `one_undo_step` | bool | true | undo (and redo) everything the script changed in one step |
 
 Returns: {ok, results: [...], error, line}
 

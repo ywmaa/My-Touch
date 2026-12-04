@@ -272,6 +272,16 @@ func _use_context_menu_handler(handler: Callable):
 		context_menu.id_pressed.connect(handler)
 
 func add_context_menu_item_pressed(id: int):
+	var container : layers_manager = ProjectsManager.current_project.layers_container if ProjectsManager.current_project else null
+	var before : Array = container.layers.duplicate() if container else []
+	_add_layer_from_menu(id)
+	# New layers made right here are one undo step each (imports finish later, on their own)
+	if container and id in [3, 5, 6, 7, 8, 9]:
+		for layer in container.layers:
+			if !before.has(layer):
+				container.record_added_layer(layer)
+
+func _add_layer_from_menu(id: int):
 	match id:
 		0: #import image
 			if !ProjectsManager.current_project:

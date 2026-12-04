@@ -111,7 +111,16 @@ func _finish(command_name : String, args : Dictionary, result : Dictionary) -> D
 
 ## Runs command lines: one command per line or several separated by ";", "#" starts a comment.
 ## Stops at the first error. Returns {ok, results: [...], error, line}.
-func run_script(text : String) -> Dictionary:
+## one_undo_step: everything the script changes in a project undoes (and redoes) in one go,
+## even when it stopped at an error.
+func run_script(text : String, one_undo_step := true) -> Dictionary:
+	var group := UndoGroup.new() if one_undo_step else null
+	var result := await _run_lines(text, group)
+	if group:
+		group.finish("Script")
+	return result
+
+func _run_lines(text : String, group : UndoGroup) -> Dictionary:
 	var results : Array = []
 	var line_number := 0
 	for line in text.split("\n"):
@@ -125,11 +134,59 @@ func run_script(text : String) -> Dictionary:
 			var parsed := parse_line(part)
 			if parsed.has("error"):
 				return {"ok": false, "line": line_number, "error": parsed.error, "results": results}
+			if group:
+				group.watch_current()
 			var result := await execute(parsed.name, parsed.args)
+			if group:
+				group.watch_current() # It may have made or opened another project
 			results.append({"command": parsed.name, "line": line_number, "result": result})
 			if !result.ok:
 				return {"ok": false, "line": line_number, "error": result.error, "results": results}
 	return {"ok": true, "results": results}
+
+## Makes many changes one undo step. Godot's nested actions only run their changes when the
+## outermost one commits, which breaks commands that build on the previous one (layer.add, then
+## layer.set on it). So instead each project records into a temporary history of its own while the
+## commands run normally, and at the end that whole history becomes one action of the real
+## history: undoing it rewinds the temporary history, redoing replays it.
+class UndoGroup extends RefCounted:
+	var _real : Dictionary = {} # Project -> its real UndoRedo, while the temporary one records
+
+	## Swaps in a temporary history for the current project (once per project).
+	func watch_current():
+		var project : Project = ProjectsManager.current_project
+		if project == null or _real.has(project) or project.undo_redo == null:
+			return
+		_real[project] = project.undo_redo
+		project.undo_redo = UndoRedo.new()
+
+	## Puts the real histories back, each with the recorded changes as one action.
+	func finish(action_name : String):
+		for project in _real.keys():
+			if !is_instance_valid(project):
+				continue # Closed meanwhile: its history went with it
+			var recorded : UndoRedo = project.undo_redo
+			var real : UndoRedo = _real[project]
+			project.undo_redo = real
+			var steps := recorded.get_current_action() + 1 # Steps undone at the end don't count
+			if steps <= 0:
+				recorded.free()
+				continue
+			real.create_action("%s (%d steps)" % [action_name, steps] if steps > 1 else action_name)
+			real.add_do_method(UndoGroup._replay.bind(recorded, steps - 1))
+			real.add_undo_method(UndoGroup._rewind.bind(recorded))
+			real.add_do_reference(recorded) # Freed with the action when a new change replaces it
+			real.commit_action(false) # Already done
+			project.grouped_changes += steps - 1
+		_real.clear()
+
+	static func _replay(recorded : UndoRedo, last_action : int):
+		while recorded.get_current_action() < last_action and recorded.has_redo():
+			recorded.redo()
+
+	static func _rewind(recorded : UndoRedo):
+		while recorded.has_undo():
+			recorded.undo()
 
 ## "bucket.fill x=10 y=20 color=#ff0000" or "bucket fill x=10 ..." -> {name, args}.
 func parse_line(line : String) -> Dictionary:

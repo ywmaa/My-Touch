@@ -230,8 +230,17 @@ Foundation:
   graph and the custom shader layer will add commands to the same registry (e.g. create a node,
   set a shader uniform, compile a shader layer), so agents and scripts can use them as soon as
   they exist.
-- ⬜ **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
+- 🚧 **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
   can be one undo step.
+  - ✅ Scripts (`script.run`, `--run`, `--run-file`, chained calls) are one undo step per project
+    ("Script (N steps)"), also when they stop at an error; `one_undo_step=false` keeps every
+    step. Each project records into a temporary history while the script runs, then the whole
+    of it becomes one action (Godot's nested actions only apply at the outer commit, which
+    breaks commands building on the previous one). The steps still count as work for drafts.
+  - ✅ Adding a layer (Add menu and `layer.add`) is an undo step; undoing a delete puts the layer
+    back where it was.
+  - ✅ Importing or pasting an image is an undo step (`layer.convert_to_raster` already was).
+  - ⬜ Check the rest: project-level settings (canvas size, guides are done), resources.
 - ⬜ Front ends:
   - ✅ **CLI:** `my-touch -- --run "<command>; <command>"` and `--run-file script.txt` (run, then
     quit unless `--keep-open`; exit code 1 on errors). Simple-line scripts work, loops ⬜

@@ -13,6 +13,13 @@ class_name Project
 		emit_signal("canvas_size_changed", canvas_size, value)
 		canvas_size = value
 var undo_redo : UndoRedo
+## Changes folded into single undo steps (scripts): they still count as work, e.g. for drafts.
+var grouped_changes : int = 0
+
+## How many changes the history holds, counting each step of a grouped script.
+func get_change_count() -> int:
+	return (undo_redo.get_history_count() if undo_redo else 0) + grouped_changes
+
 var folder_extension: String = " Project Data"
 var project_folder_abs_path : String:
 	set(_v):
