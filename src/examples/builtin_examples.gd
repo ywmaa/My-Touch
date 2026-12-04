@@ -1,0 +1,138 @@
+class_name BuiltinExamples
+
+## Example projects the user can open (File > Examples, File > Projects, example.open). Each one
+## is a command script (see the Commands autoload) that builds the project, so examples keep
+## working as the app changes, and show how to use the commands. "# title:" and "# description:"
+## lines name them. To add one: write the script here and list it in EXAMPLES.
+
+const NORMAL_MAP_SPHERE := """
+# title: Normal map: circle to sphere
+# description: Two flat gray circles under the same light. The right one uses a normal map painted with the normal map brush (Dome mode) on a hidden layer, so the light shades it like a sphere. Select "color" and look at Lighting > Normal map in the Layer Inspector.
+project.new width=800 height=500 name="Example - Normal map sphere"
+
+# The normal map: one big Dome dab over the right circle (hidden, it's only data)
+layer.add type=RASTER name="normal map (hidden)"
+brush.set brush_type="Normal map" normal_mode=Dome normal_tilt=60 brushsize=300 hardness=1 opacity=1 flow=1 spacing=1 brush_shape=Circle correct_geometry=Off
+brush.stroke points="560,250 561,250"
+layer.set layer="normal map (hidden)" hidden=true
+
+# Two identical flat circles
+layer.add type=RASTER name=color
+selection.ellipse x=90 y=100 width=300 height=300
+selection.ellipse x=410 y=100 width=300 height=300 mode=add
+selection.fill color=#b0aca4
+selection.none
+
+# A warm light on the left, low over the canvas, and a dark ambient
+layer.add type=LIGHT name=lamp
+layer.set layer=lamp position=40,120 light_range=1100 energy=1.1 light_height=60 cast_shadows=false ambient_color=#2a2a32
+
+# Only the right circle gets the normal map (it's painted only there)
+layer.set layer=color normal_map=1
+layer.select layer=color
+"""
+
+const FAKE_SHADOWS := """
+# title: Fake shadows
+# description: Shapes casting shadows on the ground without any light: each layer's silhouette is laid on the ground from where it touches it. Select a shape layer and open Shadow in the Layer Inspector to change direction, length, softness, fade and color.
+project.new width=800 height=500 name="Example - Fake shadows"
+
+layer.add type=RASTER name=ground
+selection.all
+selection.fill color=#e9e1cf
+selection.none
+
+# A pillar: long shadow behind, to the right
+layer.add type=RASTER name=pillar
+selection.rect x=130 y=120 width=60 height=260
+selection.fill color=#6c7a89
+selection.none
+layer.set layer=pillar cast_shadow=true shadow_direction=300 shadow_length=0.7 shadow_softness=6 shadow_fade=0.6
+
+# A figure (body and head): short soft shadow to the left
+layer.add type=RASTER name=figure
+selection.ellipse x=360 y=210 width=80 height=170
+selection.ellipse x=375 y=150 width=50 height=50 mode=add
+selection.fill color=#c8553d
+selection.none
+layer.set layer=figure cast_shadow=true shadow_direction=200 shadow_length=0.45 shadow_softness=10 shadow_fade=0.4
+
+# A ball: a colored shadow straight toward the viewer
+layer.add type=RASTER name=ball
+selection.ellipse x=580 y=300 width=90 height=80
+selection.fill color=#3d8bc8
+selection.none
+layer.set layer=ball cast_shadow=true shadow_direction=90 shadow_length=0.25 shadow_softness=8 shadow_fade=0.2 shadow_color=#1d3557aa
+layer.select layer=figure
+"""
+
+const LIGHTS_AND_SHADOWS := """
+# title: Lights and shadows
+# description: A light layer lights the canvas and the shapes block it ("From lights" shadows). Move the "lamp" layer with the move tool to see the shadows follow, or change its color, range and ambient in the Layer Inspector.
+project.new width=800 height=500 name="Example - Lights and shadows"
+
+layer.add type=RASTER name=floor
+selection.all
+selection.fill color=#d9d4c7
+selection.none
+
+layer.add type=RASTER name=column
+selection.rect x=330 y=170 width=50 height=160
+selection.fill color=#8d6e63
+selection.none
+layer.set layer=column cast_shadow=true shadow_mode="From lights"
+
+layer.add type=RASTER name=vase
+selection.ellipse x=500 y=250 width=70 height=90
+selection.rect x=520 y=225 width=30 height=30 mode=add
+selection.fill color=#5c8a6e
+selection.none
+layer.set layer=vase cast_shadow=true shadow_mode="From lights"
+
+layer.add type=LIGHT name=lamp
+layer.set layer=lamp position=200,240 light_range=650 energy=1.3 light_color=#ffd9a0 shadow_smoothing=3 ambient_color=#3a3f52
+layer.select layer=lamp
+"""
+
+const EXAMPLES := [NORMAL_MAP_SPHERE, FAKE_SHADOWS, LIGHTS_AND_SHADOWS]
+
+static func title_of(script : String) -> String:
+	return _header(script, "title")
+
+static func description_of(script : String) -> String:
+	return _header(script, "description")
+
+static func _header(script : String, key : String) -> String:
+	for line in script.split("\n"):
+		if line.strip_edges().begins_with("# %s:" % key):
+			return line.strip_edges().trim_prefix("# %s:" % key).strip_edges()
+	return ""
+
+static func list() -> Array:
+	var examples : Array = []
+	for i in EXAMPLES.size():
+		examples.append({"index": i, "title": title_of(EXAMPLES[i]), "description": description_of(EXAMPLES[i])})
+	return examples
+
+## Builds an example project. The user's tool settings are put back afterwards (the script
+## changes them to paint), and the history starts empty: the example isn't the user's work yet.
+static func open(index : int) -> Dictionary:
+	if index < 0 or index >= EXAMPLES.size():
+		return {"ok": false, "error": "No example %d (see example.list)" % index}
+	var tool_settings := {}
+	for tool in ToolsManager.TOOLS:
+		if BuiltinCommands.tool_id(tool) in BuiltinCommands.BUTTON_TOOLS:
+			continue # Toolbar buttons, not tools
+		var values := BuiltinCommands.values_of(tool)
+		if !values.is_empty():
+			tool_settings[tool] = values
+	ProjectsManager.drafts_paused = true # Building it isn't the user's work: no draft
+	var result : Dictionary = await Commands.run_script(EXAMPLES[index])
+	ProjectsManager.drafts_paused = false
+	for tool in tool_settings:
+		BuiltinCommands.tool_set(tool, tool_settings[tool])
+	var project := ProjectsManager.current_project
+	if project and result.ok:
+		project.undo_redo.clear_history()
+		project.need_save = false
+	return result

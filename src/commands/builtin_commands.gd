@@ -62,6 +62,13 @@ static func register_all(r):
 		func(a): return await canvas_snapshot({"path": a.path, "layer": "", "max_size": 0})) \
 		.writing_files().with_result("the written path").with_examples(["project.export_png path=/tmp/out.png"])
 
+	# --- built-in examples
+	r.register("example.list", "The built-in example projects (each shows a feature): index, title, description.", [],
+		func(_a): return BuiltinExamples.list())
+	r.register("example.open", "Builds a built-in example project and opens it (see example.list).",
+		[MTCommand.param("index", "int", "the example's index")], func(a): return await example_open(a)) \
+		.with_examples(["example.open index=0"])
+
 	# --- canvas
 	r.register("canvas.snapshot", "A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
 		[MTCommand.param("path", "path", "save the PNG here instead of returning it", ""),
@@ -691,3 +698,9 @@ static func guide_change(change : Callable, action_name : String):
 	project.undo_redo.commit_action()
 	project.need_save = true
 	return guides
+
+static func example_open(a : Dictionary):
+	var result : Dictionary = await BuiltinExamples.open(a.index)
+	if !result.ok:
+		return MTCommand.fail(result.get("error", "The example failed"))
+	return project_state()

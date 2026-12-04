@@ -12,6 +12,8 @@ func _ready():
 
 
 var _built_keys : Array = [] # The properties the UI was built for
+## True while the fields are being set from the object (see update), edits are ignored then.
+var _refreshing : bool = false
 
 ## The properties to show: [groups, {key: group}]. Subclasses can change it (e.g. only the
 ## properties shared by several selected layers).
@@ -125,9 +127,11 @@ func update():
 	if _property_keys() != _built_keys: # Different settings now: rebuild instead of updating
 		create_ui()
 		return
+	_refreshing = true # The fields fire "changed" when set: not the user editing
 	for k in properties_box._keys:
 		properties_box._keys[k] = current_object.get(k)
 	properties_box.update()
+	_refreshing = false
 
 func value_changed(property:String, value):
 	current_object.disconnect("changed",update)

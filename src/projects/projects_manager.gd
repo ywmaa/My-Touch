@@ -394,11 +394,13 @@ const DRAFT_SAVE_DELAY := 2.0
 signal draft_created(project : Project)
 
 var _draft_countdowns : Dictionary = {} # Project -> seconds left before saving it
+## While true, unsaved projects don't become drafts (e.g. while an example is being built).
+var drafts_paused : bool = false
 
 func _process(delta : float) -> void:
 	for project in projects:
 		if is_scratch(project):
-			if mt_globals.get_config("keep_drafts") and project.undo_redo \
+			if !drafts_paused and mt_globals.get_config("keep_drafts") and project.undo_redo \
 					and project.undo_redo.get_history_count() >= DRAFT_MIN_CHANGES:
 				promote_to_draft(project)
 		elif MTStorage.is_draft_path(project.save_path) and project.need_save:

@@ -184,6 +184,11 @@ Every layer gets an **Effect type**: 2D or 3D.
   a loupe (`UI/windows/screen_color_picker/`), `color.pick_screen x= y=`, and the message where
   it's not allowed. Not tried on a system that allows it yet (this machine is Wayland).
   ⬜ Wayland: the desktop portal's color picker (org.freedesktop.portal.Screenshot.PickColor).
+- ✅ **Built-in examples** (`src/examples/builtin_examples.gd`): example projects built by command
+  scripts (so they keep working and show how the commands are used): normal map circle to
+  sphere, fake shadows, lights and shadows. File > Examples, the Projects window, `example.list`,
+  `example.open`. The user's tool settings are kept, the history starts empty. Add more as
+  features land.
 - ✅ **Drafts:** an unsaved project with 5+ changes moves to `user://drafts/` with a unique name
   ("Draft 2026-12-04 14.32 k7q2"), saves itself 2 s after changes and when the app pauses or
   closes (Android), is never overwritten or deleted on close, shows in recents and in

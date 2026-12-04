@@ -5,6 +5,7 @@ extends PopupPanel
 
 var drafts_list : ItemList
 var recent_list : ItemList
+var examples_list : ItemList
 var open_button : Button
 var save_as_button : Button
 var delete_button : Button
@@ -28,7 +29,7 @@ func _ready():
 	drafts_list.same_column_width = true
 	drafts_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	drafts_list.size_flags_stretch_ratio = 2.0
-	drafts_list.item_selected.connect(func(_i): recent_list.deselect_all(); _update_buttons())
+	drafts_list.item_selected.connect(func(_i): recent_list.deselect_all(); examples_list.deselect_all(); _update_buttons())
 	drafts_list.item_activated.connect(func(_i): _open_selected())
 	box.add_child(drafts_list)
 
@@ -37,9 +38,22 @@ func _ready():
 	box.add_child(recent_title)
 	recent_list = ItemList.new()
 	recent_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	recent_list.item_selected.connect(func(_i): drafts_list.deselect_all(); _update_buttons())
+	recent_list.item_selected.connect(func(_i): drafts_list.deselect_all(); examples_list.deselect_all(); _update_buttons())
 	recent_list.item_activated.connect(func(_i): _open_selected())
 	box.add_child(recent_list)
+
+	var examples_title := Label.new()
+	examples_title.text = "Examples (built in, see how features work)"
+	box.add_child(examples_title)
+	examples_list = ItemList.new()
+	examples_list.auto_height = true
+	for example in BuiltinExamples.list():
+		var index := examples_list.add_item(example.title)
+		examples_list.set_item_tooltip(index, example.description)
+		examples_list.set_item_metadata(index, example.index)
+	examples_list.item_activated.connect(_open_example)
+	examples_list.item_selected.connect(func(_i): drafts_list.deselect_all(); recent_list.deselect_all(); _update_buttons())
+	box.add_child(examples_list)
 
 	info_label = Label.new()
 	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -102,11 +116,15 @@ func _is_open(path : String) -> bool:
 
 func _update_buttons():
 	var path := _selected_path()
-	open_button.disabled = path == ""
+	var example_selected : bool = examples_list != null and !examples_list.get_selected_items().is_empty()
+	open_button.disabled = path == "" and !example_selected
 	save_as_button.disabled = !MTStorage.is_draft_path(path)
 	delete_button.disabled = !MTStorage.is_draft_path(path)
 
 func _open_selected():
+	if examples_list and !examples_list.get_selected_items().is_empty():
+		_open_example(examples_list.get_selected_items()[0])
+		return
 	var path := _selected_path()
 	if path == "":
 		return
@@ -138,3 +156,7 @@ func _delete_selected():
 		MTStorage.delete_draft(path)
 		mt_globals.main_window.remove_recent(path)
 		refresh()
+
+func _open_example(item : int):
+	hide()
+	await BuiltinExamples.open(examples_list.get_item_metadata(item))

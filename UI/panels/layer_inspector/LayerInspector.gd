@@ -117,6 +117,10 @@ func _mark_mixed_values():
 		name_label.tooltip_text = "The selected layers have different values (showing the active layer's)" if mixed else ""
 
 func value_changed(property : String, value):
+	# The inspector refreshing its fields (the layer changed elsewhere, e.g. while rotating) sets
+	# them to the layer's own values: not an edit, no undo step
+	if _refreshing or (!(value is Callable) and _same_value(current_object.get(property), value)):
+		return
 	var selected := _selected()
 	var targets : Array = [current_object]
 	if selected.size() > 1 and (apply_to_all or Input.is_key_pressed(KEY_ALT)):
@@ -226,3 +230,12 @@ func _pick_parent(item : TreeItem, moving : Array, popup : PopupPanel):
 			container.move_layer_into(layer, target) # Undoable
 	popup.hide()
 	current_object_changed.emit() # Shows the new parent
+
+static func _same_value(a, b) -> bool:
+	if typeof(a) != typeof(b):
+		return (a is float or a is int) and (b is float or b is int) and is_equal_approx(float(a), float(b))
+	if a is float:
+		return is_equal_approx(a, b)
+	if a is Vector2 or a is Color:
+		return a.is_equal_approx(b)
+	return a == b

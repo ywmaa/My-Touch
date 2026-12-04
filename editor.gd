@@ -35,6 +35,7 @@ const MENU = [
 	{ menu="File/Load", command="load_project", shortcut="Control+O" },
 	{ menu="File/Load recent", submenu="load_recent", standalone_only=true },
 	{ menu="File/Projects...", command="show_projects_window" },
+	{ menu="File/Examples", submenu="examples" },
 	{ menu="File/-" },
 	{ menu="File/Save", command="save_project", shortcut="Control+S" },
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
@@ -1028,3 +1029,17 @@ func clear_guides() -> void:
 	project.undo_redo.add_undo_property(project, "guides", project.guides.duplicate(true))
 	project.undo_redo.commit_action()
 	project.need_save = true
+
+## File > Examples: built-in example projects (see BuiltinExamples).
+func create_menu_examples(menu) -> void:
+	menu.clear()
+	for example in BuiltinExamples.list():
+		menu.add_item(example.title, example.index)
+		menu.set_item_tooltip(menu.get_item_index(example.index), example.description)
+	if !menu.is_connected("id_pressed", open_example):
+		menu.connect("id_pressed", open_example)
+
+func open_example(index : int) -> void:
+	var result : Dictionary = await BuiltinExamples.open(index)
+	if !result.ok:
+		push_warning("The example couldn't be built: %s" % result.get("error", ""))

@@ -293,6 +293,24 @@ Undoes the last action.
 
 Returns: the undone action's name
 
+### example
+
+#### `example.list`
+
+The built-in example projects (each shows a feature): index, title, description.
+
+#### `example.open`
+
+Builds a built-in example project and opens it (see example.list).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | the example's index |
+
+```
+example.open index=0
+```
+
 ### gradient
 
 #### `gradient.get`
