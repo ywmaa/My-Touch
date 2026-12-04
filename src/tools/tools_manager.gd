@@ -22,6 +22,8 @@ var TOOLS : Array[ToolBase] = [
 	preload("res://src/tools/scale_tool.gd").new(),
 	preload("res://src/tools/crop_tool.gd").new(),
 	preload("res://src/tools/brush_tool.gd").new(),
+	preload("res://src/tools/paint_draw_tool.gd").new(), # Painting mode only
+	preload("res://src/tools/paint_erase_tool.gd").new(), # Painting mode only
 	preload("res://src/tools/gradient_tool.gd").new(),
 	#preload("res://src/tools/brush_clone_tool.gd").new(),
 	preload("res://src/tools/bucket_tool.gd").new(),
@@ -34,6 +36,47 @@ var TOOLS : Array[ToolBase] = [
 	preload("res://src/tools/properties_menu_tool.gd").new(),
 	preload("res://src/tools/drawer_menu_tool.gd").new(),
 ]
+
+signal painting_mode_changed(on : bool)
+## The toolbar in painting mode (View > Painting mode), by tool_name.
+const PAINTING_MODE_TOOLS := ["Draw", "Erase", "undo", "redo", "layers_panel", "toggle_drawer"]
+## Tools only painting mode shows.
+const PAINTING_MODE_ONLY_TOOLS := ["Draw", "Erase"]
+## Painting mode: a calm view for painting, with only the tools above. Set it through the editor
+## (MainWindow.set_painting_mode), which also hides the panels.
+var painting_mode : bool = false:
+	set(on):
+		if on == painting_mode:
+			return
+		painting_mode = on
+		var tool_name : String = current_tool.tool_name if current_tool else ""
+		if on and !(tool_name in PAINTING_MODE_TOOLS):
+			select_tool("Draw")
+		elif !on and tool_name in PAINTING_MODE_ONLY_TOOLS:
+			select_tool("Brush Tool")
+		painting_mode_changed.emit(on)
+## Controls drawn over the canvas view (the painting mode sliders): pressing on them doesn't use
+## the tools.
+var canvas_overlays : Array[Control] = []
+
+## Whether the toolbar shows the tool now.
+func is_tool_shown(tool : ToolBase) -> bool:
+	if painting_mode:
+		return tool.tool_name in PAINTING_MODE_TOOLS
+	return !(tool.tool_name in PAINTING_MODE_ONLY_TOOLS)
+
+func select_tool(p_tool_name : String) -> void:
+	var tool := get_tool(p_tool_name)
+	if tool:
+		assign_tool(p_tool_name, TOOLS.find(tool))
+
+func is_over_canvas_overlay() -> bool:
+	for overlay in canvas_overlays:
+		if is_instance_valid(overlay) and overlay.is_visible_in_tree() \
+				and overlay.get_global_rect().has_point(overlay.get_global_mouse_position()):
+			return true
+	return false
+
 var current_tool : ToolBase
 var shortcut_tool : ToolBase
 ## Set while the canvas view uses the mouse itself (dragging a guide): tools ignore it.
@@ -116,8 +159,10 @@ func _process(_delta):
 	if input_blocked:
 		mt_globals.main_window.left_cursor.visible = false
 		return
+	# Over the sliders the canvas isn't used, unless a stroke is going on (it ends wherever)
+	var over_overlay := is_over_canvas_overlay() and !(current_tool and current_tool.tool_active)
 	for c in active_canvas.values():
-		if c == true:
+		if c == true and !over_overlay:
 			left_mouse_cursor_visible = mt_globals.show_left_tool_icon
 			# A click that confirms active tools (e.g. moving with the G shortcut) must not
 			# also start the current tool, so only the active tools get it.

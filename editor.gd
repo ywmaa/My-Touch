@@ -76,6 +76,7 @@ const MENU = [
 	{ menu="View/Snap to guides", command="toggle_snap_to_guides" },
 	{ menu="View/Clear guides", command="clear_guides" },
 	{ menu="View/-" },
+	{ menu="View/Painting mode", command="toggle_painting_mode" },
 	{ menu="View/Mobile Friendly Layout", command="graph_only_mode", shortcut="" },
 	{ menu="View/Tablet Friendly Layout", command="touch_mode_switch", shortcut="Control+Space" },
 	{ menu="View/Default Layout", command="default_mode_switch", shortcut="" },
@@ -97,7 +98,7 @@ const MENU = [
 func _input(event: InputEvent) -> void:
 	left_cursor.position = get_global_mouse_position() + Vector2(-32, 32)
 	for tool in ToolsManager.TOOLS:
-		if tool.tool_button_shortcut == event.as_text():
+		if tool.tool_button_shortcut == event.as_text() and ToolsManager.is_tool_shown(tool):
 			ToolsManager.assign_tool(tool.tool_name,ToolsManager.TOOLS.find(tool))
 	if event is InputEventMouseButton and event.pressed:
 		close_drawer_if_outside(event.position)
@@ -123,7 +124,7 @@ var current_screen_sensor : DisplayServer.ScreenOrientation
 func _process(_delta):
 	#if current_screen_sensor != DisplayServer.screen_get_orientation():
 		#current_screen_sensor = DisplayServer.screen_get_orientation()
-	if layout._layout.resource_name.contains("touch"):
+	if layout._layout.resource_name.contains("touch") and !ToolsManager.painting_mode:
 		touch_mode_switch()
 	collapsible.custom_minimum_size.x = DisplayServer.window_get_size().x * (1.0-ui_scale)
 	var y_minimum_size = DisplayServer.window_get_size().y/ 3.0 * (1.0/ui_scale)
@@ -232,6 +233,8 @@ func _ready():
 			graph_only_mode()
 		else:
 			default_mode_switch()
+	if mt_globals.get_config("painting_mode"): # Left in painting mode last time
+		set_painting_mode(true)
 	await get_tree().process_frame
 	start_screen()
 
@@ -700,8 +703,10 @@ func quit() -> void:
 	mt_globals.config.set_value("window", "position", DisplayServer.window_get_position())
 	mt_globals.config.set_value("window", "size", DisplayServer.window_get_size())
 	#Save Layout
-	if layout.layout.resource_name != "default_layout" and layout.layout.resource_name != "touch_layout":
-		ResourceSaver.save(layout.layout, SAVED_LAYOUT_PATH)
+	# In painting mode the panels are hidden: the layout from before is the user's
+	var layout_to_save : DockableLayout = _layout_before_painting if ToolsManager.painting_mode and _layout_before_painting else layout.layout
+	if layout_to_save.resource_name != "default_layout" and layout_to_save.resource_name != "touch_layout":
+		ResourceSaver.save(layout_to_save, SAVED_LAYOUT_PATH)
 	ProjectsManager.save_pending_drafts()
 	get_tree().quit()
 	quitting = false
@@ -843,7 +848,48 @@ func view_center() -> void:
 func view_reset_zoom() -> void:
 	signal_view_reset_zoom.emit()
 
+## The layout as it was before painting mode hid the panels, put back when it ends.
+var _layout_before_painting : DockableLayout
+
+## View > Painting mode.
+func toggle_painting_mode() -> void:
+	set_painting_mode(!ToolsManager.painting_mode)
+
+## Painting mode: only the canvas (no other panels, project tabs or rulers), a toolbar with Draw,
+## Erase, undo / redo, the layers and drawer buttons and the colors, and the size and strength
+## sliders. Remembered for the next start.
+func set_painting_mode(on : bool) -> void:
+	if on == ToolsManager.painting_mode:
+		return
+	if on:
+		_layout_before_painting = layout.layout.clone()
+		var graph_kept := false
+		for tab in layout.get_tabs():
+			# The first canvas stays, the other panels hide (dock windows too)
+			var is_graph : bool = tab is window_manager and tab.window_button.get_selected_id() == 2 # "Graph"
+			layout.set_control_hidden(tab, graph_kept or !is_graph)
+			if is_graph and !graph_kept:
+				graph_kept = true
+				tab.window_button.visible = false # Its panel picker
+		layout.tabs_visible = false
+	else:
+		for tab in layout.get_tabs():
+			if tab is window_manager:
+				tab.window_button.visible = true
+		layout.tabs_visible = true
+		if _layout_before_painting:
+			layout.set_layout(_layout_before_painting)
+			_layout_before_painting = null
+	$VBoxContainer/ProjectTabs.visible = !on
+	ToolsManager.painting_mode = on
+	mt_globals.set_config("painting_mode", on)
+	# The view changes size once the layout has sorted itself (a frame or two): fit after that
+	await get_tree().process_frame
+	await get_tree().process_frame
+	view_center()
+
 func graph_only_mode() -> void:
+	set_painting_mode(false) # Picking a layout brings the panels back
 	var saved_layout : DockableLayout = load("res://graph_only_layout.tres")
 	if saved_layout:
 		var clone = saved_layout.clone()
@@ -854,6 +900,7 @@ func graph_only_mode() -> void:
 	view_center()
 
 func touch_mode_switch() -> void:
+	set_painting_mode(false)
 	var saved_layout : DockableLayout = load("res://touch_editor_layout.tres")
 	var saved_layout_vertical : DockableLayout = load("res://vertical_touch_editor_layout.tres")
 	if saved_layout and saved_layout_vertical:
@@ -870,6 +917,7 @@ func touch_mode_switch() -> void:
 	else:
 		print("Error: Can't Load Layout")
 func default_mode_switch() -> void:
+	set_painting_mode(false)
 	var saved_layout : DockableLayout = load("res://normal_editor_layout.tres")
 	if saved_layout:
 		var clone = saved_layout.clone()
@@ -879,6 +927,7 @@ func default_mode_switch() -> void:
 		print("Error: Can't Load Layout")
 	view_center()
 func user_mode_switch() -> void:
+	set_painting_mode(false)
 	var saved_layout : DockableLayout = ResourceLoader.load(SAVED_LAYOUT_PATH)
 	if saved_layout:
 		layout.set_layout(saved_layout.clone())

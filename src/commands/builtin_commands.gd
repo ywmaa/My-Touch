@@ -80,7 +80,11 @@ static func register_all(r):
 		MTCommand.param("height", "int", "canvas height in pixels (0: keep)", 0, {"min": 0, "max": 16384})],
 		func(a): return canvas_resize(a)).with_result("the new size [width, height]") \
 		.with_examples(["canvas.resize width=1024 height=1024", "canvas.resize height=600"])
-	r.register("canvas.snapshot", "A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
+	r.register("view.painting_mode", "Turns painting mode on or off: only the canvas, a short toolbar (Draw, Erase, undo / redo, layers, drawer, colors) and brush size / strength sliders. Same as View > Painting mode; remembered for the next start.",
+		[MTCommand.param("on", "bool", "true: painting mode, false: back to the panels", true)],
+		func(a): mt_globals.main_window.set_painting_mode(a.on); return ToolsManager.painting_mode) \
+		.with_result("whether painting mode is on").with_examples(["view.painting_mode", "view.painting_mode on=false"])
+	r.register("canvas.snapshot","A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
 		[MTCommand.param("path", "path", "save the PNG here instead of returning it", ""),
 		MTCommand.param("layer", "layer", "only this paint (RASTER) layer", ""),
 		MTCommand.param("max_size", "int", "scale down so the longest side is at most this (0: full size)", 0, {"min": 0})],

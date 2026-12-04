@@ -89,10 +89,12 @@ func update_tool_buttons() -> void:
 		var background: NinePatchRect = child.get_node("Background")
 		background.visible = ToolsManager.current_tool.tool_name == child.name
 
-func _process(delta: float) -> void:
-	for child in tree.get_children():
-		if child is BaseButton:
-			child.disabled = ToolsManager.TOOLS[tree.get_children().find(child)].is_tool_disabled()
+func _process(_delta: float) -> void:
+	var buttons := tree.get_children()
+	for i in buttons.size():
+		if buttons[i] is BaseButton:
+			buttons[i].disabled = ToolsManager.TOOLS[i].is_tool_disabled()
+			buttons[i].visible = ToolsManager.is_tool_shown(ToolsManager.TOOLS[i]) # Painting mode shows a few
 
 func _on_mouse_entered():
 	has_focus = true

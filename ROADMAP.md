@@ -330,12 +330,14 @@ Projects and history:
   Recent projects list in File > Projects shows them like the drafts.
 
 Painting mode (View menu):
-- ⬜ **Painting mode:** shows only the brush tool, undo / redo, the layers panel button, the
-  drawer toggle and the color circles.
-- ⬜ In painting mode, **draw and erase are two tools** of their own: the same brush tool code
+- ✅ **Painting mode** (View > Painting mode, `view.painting_mode`): only the canvas (the other
+  panels, project tabs and rulers hide; the layout comes back as it was), and a toolbar with
+  Draw, Erase, undo / redo, the layers panel button, the drawer toggle and the color circles.
+  Remembered for the next start. Picking a layout from the View menu ends it.
+- ✅ In painting mode, **draw and erase are two tools** of their own: the same brush tool code
   underneath, each holding its own preset (draw on Draw, erase on Erase by default).
-- ⬜ In painting mode, **two vertical sliders on the left:** brush size and strength / opacity
-  (like F and Shift+F).
+- ✅ In painting mode, **two vertical sliders on the left:** brush size (along a curve, so small
+  sizes get room) and strength / opacity (like F and Shift+F), following the current tool.
 - ✅ **The layers panel gets a + button:** adds a layer above the selected one, of the same type
   (layers that need a source, like images, get a paint layer). One undo step.
 - ✅ **The color circles open the color picker directly** (a picker next to the circles; the tool

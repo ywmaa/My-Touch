@@ -16,8 +16,15 @@ enum E_BRUSH_SHAPE {
 
 var brush_type : E_BRUSH_TYPE = E_BRUSH_TYPE.BRUSH_DRAW:
 	set(v):
-		brush_type = v
+		brush_type = v if fixed_brush_type < 0 else fixed_brush_type
 		update_tool_ui.call_deferred()
+## Set by tools made from this one that only draw or only erase (painting mode's Draw and Erase):
+## brush_type stays this, whatever a preset says, and isn't offered in the settings.
+var fixed_brush_type : int = -1
+
+## Whether the B key (hold to brush) uses this tool. Draw takes it over in painting mode.
+func answers_brush_key() -> bool:
+	return !ToolsManager.painting_mode
 
 var brush_shape : E_BRUSH_SHAPE = E_BRUSH_SHAPE.BRUSH_CIRCLE:
 	set(v):
@@ -89,7 +96,8 @@ func get_inspector_properties():
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		PropertiesGroups.append("Texture")
 	var PropertiesToShow : Dictionary = {}
-	PropertiesToShow["brush_type,Draw,Erase,Clone,Normal map"] = "Settings"
+	if fixed_brush_type < 0:
+		PropertiesToShow["brush_type,Draw,Erase,Clone,Normal map"] = "Settings"
 	PropertiesToShow["brush_shape,Circle,Texture,Line"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE:
 		PropertiesGroups.insert(1, "Clone")
@@ -150,7 +158,7 @@ func shortcut_pressed():
 	and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		start_adjust(E_ADJUST_MODE.STRENGTH if Input.is_key_pressed(KEY_SHIFT) else E_ADJUST_MODE.SIZE)
 		return
-	if Input.is_action_just_pressed("brush") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
+	if Input.is_action_just_pressed("brush") and answers_brush_key() and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		ToolsManager.shortcut_tool = self
 		if !tool_active:
 			enable_tool()

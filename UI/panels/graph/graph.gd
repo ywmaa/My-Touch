@@ -32,7 +32,11 @@ func _ready() -> void:
 	OS.low_processor_usage_mode = true
 	resize_tool.connect("value_changed",resize_canvas)
 	_add_rulers()
-	
+	_painting_sliders = PaintingSliders.new()
+	add_child(_painting_sliders)
+
+var _painting_sliders : PaintingSliders
+
 func resize_canvas(delta, expand_direction):
 	ProjectsManager.current_project.canvas_size += delta.round()
 	if expand_direction < Vector2i.ZERO:
@@ -159,10 +163,17 @@ func _add_rulers():
 		overlay.add_child(ruler)
 		_rulers.append(ruler)
 
+## The rulers are hidden in painting mode, whatever View > Show rulers says.
+func _rulers_shown() -> bool:
+	return mt_globals.get_config("show_rulers") and !ToolsManager.painting_mode
+
 func _layout_rulers():
+	if _painting_sliders: # Left side, centered in the view
+		_painting_sliders.size = _painting_sliders.get_combined_minimum_size()
+		_painting_sliders.position = Vector2(10.0, maxf(0.0, (size.y - _painting_sliders.size.y) * 0.5))
 	if _rulers.is_empty():
 		return
-	var shown : bool = mt_globals.get_config("show_rulers")
+	var shown : bool = _rulers_shown()
 	var top : float = $TopBar.size.y if $TopBar.visible else 0.0
 	var thickness := CanvasRuler.THICKNESS
 	var horizontal : Control = _rulers[0]
@@ -177,7 +188,7 @@ func _layout_rulers():
 ## Room the top bar and the rulers take on the left and the top of the view (for fitting).
 func get_view_insets() -> Vector2:
 	var top : float = $TopBar.size.y if $TopBar.visible else 0.0
-	if mt_globals.get_config("show_rulers"):
+	if _rulers_shown():
 		return Vector2(CanvasRuler.THICKNESS, top + CanvasRuler.THICKNESS)
 	return Vector2(0.0, top)
 
@@ -262,7 +273,7 @@ func handle_guides_input(event : InputEvent) -> bool:
 	return false
 
 func _over_rulers(at : Vector2) -> bool:
-	return mt_globals.get_config("show_rulers") and (_rulers[0].get_rect().has_point(at) or _rulers[1].get_rect().has_point(at))
+	return _rulers_shown() and (_rulers[0].get_rect().has_point(at) or _rulers[1].get_rect().has_point(at))
 
 ## Dropped on a ruler (or outside the view): deleted. Else added or moved. One undo step.
 func _finish_guide_drag(at : Vector2):

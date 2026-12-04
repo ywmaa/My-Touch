@@ -73,6 +73,8 @@ BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER
 - **Scale Tool** (`scale`): Scales the selected layers by dragging (S; X/Y lock an axis)
 - **Crop Tool** (`crop`): Resizes the canvas by dragging its edges (V)
 - **Brush Tool** (`brush`): Paints or erases on the active paint layer: round, texture or pencil tip, size, hardness, opacity, flow, spacing, pen pressure (F: size, Shift+F: strength)
+- **Draw** (`draw`): Painting mode: draws with its own brush settings and preset (F: size, Shift+F: strength)
+- **Erase** (`erase`): Painting mode: erases with its own brush settings and preset (F: size, Shift+F: strength)
 - **Gradient Tool** (`gradient`): Drag to create a gradient layer, drag its ends to edit it
 - **Bucket Tool** (`bucket`): Click to fill an area with the color (hold Shift to fill every matching pixel)
 - **Color Picker Tool** (`color_picker`): Click the canvas to pick a color for the last painting tool (Alt+click picks while painting)
@@ -327,6 +329,38 @@ _accepts other parameters_
 | `sample` | enum: Canvas / Active layer |  | Canvas: the color you see; Active layer: only the active paint layer's color |
 | `slot` | enum: Primary color / Secondary color |  | which of the tool's two colors gets the picked one |
 
+### draw
+
+#### `draw.get`
+
+The Draw settings and their values.
+
+Returns: {setting: value}
+
+#### `draw.set`
+
+Changes Draw settings (the ones in the tool settings panel).
+
+_accepts other parameters_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `brush_shape` | enum: Circle / Texture / Line |  | Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil) |
+| `brushsize` | float (1.0 to 1024.0) |  | tip diameter in canvas pixels |
+| `hardness` | float (0.0 to 1.0) |  | edge of the round tip: 0 soft, 1 sharp |
+| `opacity` | float (0.0 to 1.0) |  | the most a stroke covers (overlapping dabs don't go past it) |
+| `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
+| `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
+| `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
+| `drawing_color1` | color |  | paint color |
+| `drawing_color2` | color |  | second color (pressure tint, swap) |
+| `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
+
+#### `draw.switch_color`
+
+Draw: Switch Color.
+
 ### edit
 
 #### `edit.redo`
@@ -340,6 +374,38 @@ Returns: the redone action's name
 Undoes the last action.
 
 Returns: the undone action's name
+
+### erase
+
+#### `erase.get`
+
+The Erase settings and their values.
+
+Returns: {setting: value}
+
+#### `erase.set`
+
+Changes Erase settings (the ones in the tool settings panel).
+
+_accepts other parameters_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `brush_shape` | enum: Circle / Texture / Line |  | Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil) |
+| `brushsize` | float (1.0 to 1024.0) |  | tip diameter in canvas pixels |
+| `hardness` | float (0.0 to 1.0) |  | edge of the round tip: 0 soft, 1 sharp |
+| `opacity` | float (0.0 to 1.0) |  | the most a stroke covers (overlapping dabs don't go past it) |
+| `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
+| `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
+| `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
+| `drawing_color1` | color |  | paint color |
+| `drawing_color2` | color |  | second color (pressure tint, swap) |
+| `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
+
+#### `erase.switch_color`
+
+Erase: Switch Color.
 
 ### example
 
@@ -757,6 +823,12 @@ Menu View > Lock guides.
 
 _opens a dialog_
 
+#### `menu.toggle_painting_mode`
+
+Menu View > Painting mode.
+
+_opens a dialog_
+
 #### `menu.toggle_rulers`
 
 Menu View > Show rulers.
@@ -1086,4 +1158,21 @@ Makes a tool the current one in the app.
 
 ```
 tool.select tool=brush
+```
+
+### view
+
+#### `view.painting_mode`
+
+Turns painting mode on or off: only the canvas, a short toolbar (Draw, Erase, undo / redo, layers, drawer, colors) and brush size / strength sliders. Same as View > Painting mode; remembered for the next start.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `on` | bool | true | true: painting mode, false: back to the panels |
+
+Returns: whether painting mode is on
+
+```
+view.painting_mode
+view.painting_mode on=false
 ```

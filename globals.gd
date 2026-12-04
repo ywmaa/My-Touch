@@ -55,6 +55,7 @@ const DEFAULT_CONFIG = {
 	keep_drafts = true,
 	save_every_change = false,
 	show_rulers = true,
+	painting_mode = false,
 	live_server = false,
 	live_server_port = 7464,
 	live_server_ask_before_writing = true,
