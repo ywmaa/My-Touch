@@ -317,6 +317,18 @@ Builds a built-in example project and opens it (see example.list).
 example.open index=0
 ```
 
+### font
+
+#### `font.list`
+
+The fonts installed on this computer, by name (for a TEXT layer's font).
+
+Returns: list of font names
+
+```
+font.list; layer.set layer=title font="Noto Kufi Arabic" font_weight=700
+```
+
 ### gradient
 
 #### `gradient.get`
@@ -464,6 +476,14 @@ layer.set layer=sky opacity=0.5
 layer.set layer=sky hidden=true
 layer.set layer=sky name=clouds
 ```
+
+### live_server
+
+#### `live_server.status`
+
+The live server (AI agents over MCP): on or off, its address, whether it's in use, connected agents, request count.
+
+Returns: {state: off/online/in_use/working/error, url, listening, requests, seconds_since_last_request, agents, ...}
 
 ### menu
 
@@ -853,6 +873,22 @@ Changes the canvas background reference: opacity, scale, position, visible.
 | `x` | float | -1.0 | canvas x of its center (-1: keep) |
 | `y` | float | -1.0 | canvas y of its center (-1: keep) |
 | `visible` | string |  | true or false (empty: keep) |
+
+### script
+
+#### `script.run`
+
+Runs command lines like a script file: one command per line or several separated by ;, # comments. Stops at the first error. Handy to do many steps in one call.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `text` | string | required | the command lines |
+
+Returns: {ok, results: [...], error, line}
+
+```
+script.run text="layer.add type=RASTER name=sky; selection.all; selection.fill color=#88ccff"
+```
 
 ### select
 

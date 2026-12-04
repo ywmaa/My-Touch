@@ -209,6 +209,10 @@ func _ready():
 	load_recents()
 	# Create menus
 	mt_globals.menu_manager.create_menus(MENU, self, $VBoxContainer/TopBar/Menu)
+	# Whether AI agents can use the app, and are using it now (click for details)
+	var live_indicator := LiveServerIndicator.new()
+	$VBoxContainer/TopBar.add_child(live_indicator)
+	$VBoxContainer/TopBar.move_child(live_indicator, $VBoxContainer/TopBar/VSeparator.get_index())
 
 	new_project()
 

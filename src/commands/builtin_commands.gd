@@ -30,6 +30,9 @@ static func register_all(r):
 		func(a): return [r.describe(), r.describe_mcp(), r.describe_markdown()][a.format]) \
 		.with_result("the description (a dictionary, a list of tools or Markdown text)") \
 		.with_examples(["api.describe", "api.describe format=mcp"])
+	r.register("script.run", "Runs command lines like a script file: one command per line or several separated by ;, # comments. Stops at the first error. Handy to do many steps in one call.",
+		[MTCommand.param("text", "string", "the command lines")], func(a): return await script_run(r, a)) \
+		.with_result("{ok, results: [...], error, line}").with_examples(["script.run text=\"layer.add type=RASTER name=sky; selection.all; selection.fill color=#88ccff\""])
 	r.register("api.commands", "Lists the names of all commands.", [],
 		func(_a): return Array(r.get_command_names())).with_result("list of command names")
 
@@ -85,6 +88,12 @@ static func register_all(r):
 	# --- layers
 	r.register("layer.list", "The layers tree of the current project.", [],
 		func(_a): return project_state().layers if ToolsManager.current_project else MTCommand.fail("No project open"))
+	r.register("live_server.status", "The live server (AI agents over MCP): on or off, its address, whether it's in use, connected agents, request count.", [],
+		func(_a): return r.mcp_server.get_status()) \
+		.with_result("{state: off/online/in_use/working/error, url, listening, requests, seconds_since_last_request, agents, ...}")
+	r.register("font.list", "The fonts installed on this computer, by name (for a TEXT layer's font).", [],
+		func(_a): return Array(OS.get_system_fonts())).with_result("list of font names") \
+		.with_examples(["font.list; layer.set layer=title font=\"Noto Kufi Arabic\" font_weight=700"])
 	r.register("layer.add", "Adds a layer on top and makes it the active one.",
 		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
 		MTCommand.param("name", "string", "layer name (empty: a free one)", "")],
@@ -704,3 +713,7 @@ static func example_open(a : Dictionary):
 	if !result.ok:
 		return MTCommand.fail(result.get("error", "The example failed"))
 	return project_state()
+
+static func script_run(r, a : Dictionary):
+	var result : Dictionary = await r.run_script(a.text)
+	return result if result.ok else MTCommand.fail("Line %d: %s" % [result.get("line", 0), result.get("error", "")])

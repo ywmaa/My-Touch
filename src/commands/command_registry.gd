@@ -17,6 +17,7 @@ extends Node
 ##   --run-file script.txt      run a script file, then quit (add --keep-open to stay)
 ##   --no-drafts                projects made by the run don't become drafts
 ##   --mcp                      MCP server on stdin/stdout for AI agents (start with --no-header)
+##   --live-server [port]       the MCP HTTP server for this session (Preferences unchanged)
 
 signal command_executed(command_name : String, args : Dictionary, result : Dictionary)
 

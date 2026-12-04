@@ -246,6 +246,11 @@ Foundation:
     watch the canvas change.
   - **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
     a layer), for agents to see what they did.
+  - ✅ **Live server status:** a light in the top bar (off / online / in use / working / can't
+    start; click for details) and a "Live Server" panel: address, copy the MCP client config,
+    settings, connections and recent calls (`live_server.status` for scripts). The core app
+    stays agent-neutral: no agent or vendor names in its UI; agent-specific features belong
+    in addons.
 
 Decisions:
 - **Transport: both.** MCP over stdio (the agent starts the app) *and* a local port for
@@ -280,6 +285,12 @@ Decisions:
     on the command line, and a generated `API.md` for people and for agents that read files.
 
 Backlog:
+- ⬜ **Much later, with the addon system: a built-in "Claude direct chat" addon.** A chat panel
+  inside the app that uses Claude Code directly with the user's own API key (entered in the
+  addon's settings, stored locally), so people can ask for changes without setting up an
+  external agent. It drives the app through the same command registry and permissions as the
+  live server, and sees the canvas through `canvas.snapshot`. It ships as an addon (not in the
+  core) so the core stays agent-neutral and other agents can get their own addons.
 - ⬜ Headless runs without a GPU (CI/servers): brushes and fills render on the GPU, so this needs
   a software fallback or a limited command set. Not planned now.
 

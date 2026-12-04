@@ -26,9 +26,33 @@ var _http_clients : Array = [] # [{peer, buffer}]
 ## Approved for this session (Preferences: "remember the approval for the session").
 var _writes_approved_for_session : bool = false
 
+## Set by "-- --live-server [port]": the HTTP server runs for this session, Preferences unchanged.
+var _forced_port : int = -1
+
+## Why the port couldn't be used ("" when listening or off).
+var listen_error : String = ""
+## The agents that said hello (initialize), newest last: [{name, version, via, msec}].
+var agents : Array = []
+## Recent tool calls, newest last: [{time, tool, ok, ms, via, error}].
+var activity : Array = []
+const MAX_ACTIVITY := 50
+var request_count : int = 0
+## Time.get_ticks_msec() of the last request, 0 before any.
+var last_request_msec : int = 0
+## The tool running now ("" when idle).
+var busy_tool : String = ""
+## A request this recent counts as "in use".
+const IN_USE_SECONDS := 20.0
+## Something changed (a call started or ended, the listener, an agent): status views refresh.
+signal status_changed
+
 func _ready():
-	if OS.get_cmdline_user_args().has("--mcp"):
+	var args := OS.get_cmdline_user_args()
+	if args.has("--mcp"):
 		start_stdio()
+	var flag := args.find("--live-server")
+	if flag != -1:
+		_forced_port = args[flag + 1].to_int() if flag + 1 < args.size() and args[flag + 1].is_valid_int() else int(mt_globals.get_config("live_server_port"))
 
 func _process(_delta):
 	_process_stdio()
@@ -82,7 +106,7 @@ func _process_stdio():
 		get_tree().quit() # The agent went away and everything was answered
 
 func _answer_stdio(line : String):
-	var response := await handle_message(line)
+	var response := await handle_message(line, "stdio")
 	if response.is_empty():
 		return
 	Engine.print_to_stdout = true
@@ -94,19 +118,24 @@ func _answer_stdio(line : String):
 # -----------------------------------------------------------------------
 
 func _update_http_listener():
-	var wanted : bool = mt_globals.get_config("live_server")
-	var port : int = int(mt_globals.get_config("live_server_port"))
+	var wanted : bool = mt_globals.get_config("live_server") or _forced_port != -1
+	var port : int = _forced_port if _forced_port != -1 else int(mt_globals.get_config("live_server_port"))
 	if wanted and (_tcp == null or port != _tcp_port):
 		_stop_http()
 		_tcp = TCPServer.new()
 		if _tcp.listen(port, "127.0.0.1") == OK:
 			_tcp_port = port
+			listen_error = ""
 		else:
 			push_warning("The live server couldn't use port %d" % port)
+			listen_error = "Port %d is used by another program" % port
 			_tcp = null
 			_tcp_port = port # Don't retry every frame; changing the port tries again
-	elif !wanted and _tcp != null:
+		status_changed.emit()
+	elif !wanted and (_tcp != null or listen_error != ""):
 		_stop_http()
+		listen_error = ""
+		status_changed.emit()
 
 func _stop_http():
 	if _tcp:
@@ -119,6 +148,35 @@ func _stop_http():
 
 func is_listening() -> bool:
 	return _tcp != null and _tcp.is_listening()
+
+## Lets the next agent write files only after asking again.
+func forget_write_approval():
+	_writes_approved_for_session = false
+	status_changed.emit()
+
+## Everything a status view (or live_server.status) shows.
+func get_status() -> Dictionary:
+	var since := (Time.get_ticks_msec() - last_request_msec) / 1000.0 if last_request_msec > 0 else -1.0
+	var http_on : bool = mt_globals.get_config("live_server") or _forced_port != -1
+	var port : int = _forced_port if _forced_port != -1 else int(mt_globals.get_config("live_server_port"))
+	var state := "off"
+	if busy_tool != "":
+		state = "working"
+	elif since >= 0.0 and since < IN_USE_SECONDS:
+		state = "in_use"
+	elif is_listening() or _stdin_thread != null:
+		state = "online"
+	elif listen_error != "":
+		state = "error"
+	return {
+		"state": state, # off, online, in_use, working, error
+		"http": http_on, "listening": is_listening(), "port": port,
+		"url": "http://127.0.0.1:%d/mcp" % port,
+		"started_by_flag": _forced_port != -1, "stdio": _stdin_thread != null,
+		"error": listen_error, "busy_tool": busy_tool,
+		"requests": request_count, "seconds_since_last_request": since,
+		"agents": agents, "writes_approved_for_session": _writes_approved_for_session,
+	}
 
 func _process_http():
 	if _tcp == null:
@@ -175,7 +233,7 @@ func _http_reply(peer : StreamPeerTCP, status : int, body : String, extra_header
 # -----------------------------------------------------------------------
 
 ## One JSON-RPC message in, the answer out ({} for notifications).
-func handle_message(text : String) -> Dictionary:
+func handle_message(text : String, via := "http") -> Dictionary:
 	var message = JSON.parse_string(text)
 	if !(message is Dictionary):
 		return _error(null, -32700, "Parse error")
@@ -186,8 +244,13 @@ func handle_message(text : String) -> Dictionary:
 	var params : Dictionary = message.get("params", {}) if message.get("params") is Dictionary else {}
 	if id == null: # Notifications (e.g. notifications/initialized) need no answer
 		return {}
+	request_count += 1
+	last_request_msec = Time.get_ticks_msec()
+	status_changed.emit()
 	match method:
 		"initialize":
+			var client : Dictionary = params.get("clientInfo", {}) if params.get("clientInfo") is Dictionary else {}
+			_note_agent(str(client.get("name", "an agent")), str(client.get("version", "")), via)
 			return _result(id, {
 				"protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
 				"capabilities": {"tools": {"listChanged": false}},
@@ -199,9 +262,32 @@ func handle_message(text : String) -> Dictionary:
 		"tools/list":
 			return _result(id, {"tools": Commands.describe_mcp()})
 		"tools/call":
-			return _result(id, await _call_tool(params.get("name", ""), params.get("arguments", {}) if params.get("arguments") is Dictionary else {}))
+			var tool_name : String = params.get("name", "")
+			var started := Time.get_ticks_msec()
+			busy_tool = tool_name
+			status_changed.emit()
+			var result := await _call_tool(tool_name, params.get("arguments", {}) if params.get("arguments") is Dictionary else {})
+			busy_tool = ""
+			last_request_msec = Time.get_ticks_msec() # "In use" counts from the end of long calls
+			var failed : bool = result.get("isError", false)
+			activity.append({"time": Time.get_time_string_from_system(), "tool": tool_name, "ok": !failed,
+				"ms": Time.get_ticks_msec() - started, "via": via,
+				"error": result.content[0].get("text", "") if failed else ""})
+			if activity.size() > MAX_ACTIVITY:
+				activity.remove_at(0)
+			status_changed.emit()
+			return _result(id, result)
 		_:
 			return _error(id, -32601, "Method not found: " + method)
+
+## An agent said hello: listed once per name and connection type, newest last.
+func _note_agent(agent_name : String, version : String, via : String):
+	for agent in agents.duplicate():
+		if agent.name == agent_name and agent.via == via:
+			agents.erase(agent)
+	agents.append({"name": agent_name, "version": version, "via": via, "time": Time.get_time_string_from_system()})
+	if agents.size() > 5:
+		agents.remove_at(0)
 
 func _call_tool(tool_name : String, arguments : Dictionary) -> Dictionary:
 	var command := Commands.get_command(tool_name)

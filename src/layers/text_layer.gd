@@ -1,6 +1,9 @@
 extends base_layer
 class_name text_layer
 
+## Text on the canvas (BBCode: [font_size=..], [color=..], [b]...). Its font can be any font
+## installed on the computer (by name) or a font file.
+
 var text_label : RichTextLabel = RichTextLabel.new()
 
 @export var text : String:
@@ -10,14 +13,35 @@ var text_label : RichTextLabel = RichTextLabel.new()
 	get:
 		return text_label.text
 
+## An installed font's name (e.g. "Noto Kufi Arabic") or a font file's path. Empty: the app's font.
+@export var font : String = "":
+	set(v):
+		font = v
+		_apply_font()
+		emit_changed()
+## Thin (100) to black (900). Variable fonts take any weight, others the closest style.
+@export var font_weight : int = 400:
+	set(v):
+		font_weight = clampi(v, 100, 900)
+		_apply_font()
+		emit_changed()
 
 func get_inspector_properties() -> Array:
 	var PropertiesView : Array = super.get_inspector_properties()
 	PropertiesView[0].append("Text Properties")
 	var PropertiesToShow : Dictionary = {}
 	PropertiesToShow["text"] = "Text Properties"
+	PropertiesToShow["font"] = "Text Properties"
+	PropertiesToShow["font_weight:minvalue:100:maxvalue:900:step:100"] = "Text Properties"
 	PropertiesView[1].merge(PropertiesToShow)
 	return PropertiesView
+
+func get_property_descriptions() -> Dictionary:
+	return {
+		"text": "the text, with BBCode: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]",
+		"font": "an installed font's name (see font.list) or a font file path; empty: the app's font. Letters the font lacks come from other installed fonts",
+		"font_weight": "100 thin, 400 regular, 700 bold, 900 black ([b] adds 300)",
+	}
 
 func init(_name: String, project:Project, parent_layer:base_layer=null):
 	name = _name
@@ -32,7 +56,6 @@ func _init():
 	text_label.fit_content = true
 	text_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	text_label.bbcode_enabled = true
-	
 
 func get_canvas_node() -> Node:
 	if text_label == null:
@@ -42,11 +65,50 @@ func get_canvas_node() -> Node:
 func refresh():
 	pass
 
+## Sets the label's fonts from font and font_weight ([b] text one step bolder).
+func _apply_font():
+	for slot in ["normal_font", "bold_font", "italics_font", "bold_italics_font"]:
+		text_label.remove_theme_font_override(slot)
+	if font.strip_edges() == "":
+		return
+	var normal := _load_font(font_weight, false)
+	if normal == null:
+		return
+	var bold := _load_font(mini(font_weight + 300, 900), false)
+	text_label.add_theme_font_override("normal_font", normal)
+	text_label.add_theme_font_override("bold_font", bold)
+	text_label.add_theme_font_override("italics_font", _load_font(font_weight, true))
+	text_label.add_theme_font_override("bold_italics_font", _load_font(mini(font_weight + 300, 900), true))
+
+## The font at a weight: a file as is, an installed font through the system's font list. Variable
+## fonts are set to the exact weight; others use the closest style the system finds (or embolden).
+func _load_font(weight : int, italic : bool) -> Font:
+	var path := font
+	if !FileAccess.file_exists(path):
+		path = OS.get_system_font_path(font, weight, 100, italic)
+		if path == "":
+			return null
+	var file := FontFile.new()
+	if file.load_dynamic_font(path) != OK:
+		return null
+	var variation := FontVariation.new()
+	variation.base_font = file
+	var wght := TextServerManager.get_primary_interface().name_to_tag("wght")
+	if file.get_supported_variation_list().has(wght):
+		variation.variation_opentype = {wght: weight}
+	elif weight - file.font_weight >= 200: # A regular face asked to be bold
+		variation.variation_embolden = 0.6
+	if italic and !(file.font_style & TextServer.FONT_ITALIC):
+		variation.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO)
+	return variation
+
 func get_copy(_name: String = "copy"):
 	var layer = text_layer.new()
 	layer.init(_name, parent_project, parent)
 	for k in get_inspector_properties()[1].keys(): # Copy Properties
-		layer.set(k, get(k))
+		var property : String = k.split(":")[0].split(",")[0]
+		if !(get(property) is Callable):
+			layer.set(property, get(property))
 	return layer
 
 func get_local_bounds() -> Rect2:
