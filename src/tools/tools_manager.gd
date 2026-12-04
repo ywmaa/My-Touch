@@ -36,6 +36,8 @@ var TOOLS : Array[ToolBase] = [
 ]
 var current_tool : ToolBase
 var shortcut_tool : ToolBase
+## Set while the canvas view uses the mouse itself (dragging a guide): tools ignore it.
+var input_blocked : bool = false
 ## The last current tool with colors (brush, bucket, gradient): the color picker sets its color.
 var last_color_tool : ToolBase
 var current_project : Project
@@ -111,6 +113,9 @@ func _process(_delta):
 	if current_tool and current_tool.has_method("update_every_frame"):
 		current_tool.update_every_frame()
 	var left_mouse_cursor_visible : bool = false
+	if input_blocked:
+		mt_globals.main_window.left_cursor.visible = false
+		return
 	for c in active_canvas.values():
 		if c == true:
 			left_mouse_cursor_visible = mt_globals.show_left_tool_icon

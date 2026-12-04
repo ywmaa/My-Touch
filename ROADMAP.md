@@ -121,11 +121,14 @@ Design:
   following zoom and pan (1/2/5 steps, minor ticks), mouse position marked. View > Show rulers
   (Ctrl+Shift+R, remembered). Fitting the view leaves room for them. The old
   `UI/panels/graph/Rulers/` scripts are Godot 3 code from another app and unused.
-- ⬜ **Guides dragged out of the rulers:** drag from the top ruler for a horizontal guide, from
+- ✅ **Guides dragged out of the rulers:** drag from the top ruler for a horizontal guide, from
   the left one for a vertical guide; drag a guide to move it, back onto its ruler to delete it.
   Guides show over the canvas (never exported), snap brush strokes, selections, fills and
   transforms when near (a "Snap to guides" toggle), can be locked, hidden (View menu) and
   cleared, and are saved with the project. Commands: `guide.add`, `guide.remove`, `guide.list`.
+  Done: drag out, move, drop on a ruler to delete, undoable, View menu (show, lock, snap, clear),
+  saved with the project, `guide.*` commands, the Selection tool snaps. ⬜ Snapping for brush
+  strokes, fills and transforms.
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.

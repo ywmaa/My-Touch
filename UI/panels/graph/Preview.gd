@@ -157,7 +157,10 @@ func is_layer_visible(layer: base_layer) -> bool:
 	return true
 
 func _input(event):
-	if !get_parent().get_parent().get_parent().visible or get_parent().get_parent().get_parent().has_focus == false:
+	var graph = get_parent().get_parent().get_parent()
+	if graph.handle_guides_input(event): # Rulers and guides take their own clicks and drags
+		return
+	if !graph.visible or graph.has_focus == false:
 		return
 	pass_event_to_tool(event)
 

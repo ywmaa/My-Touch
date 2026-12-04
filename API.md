@@ -320,6 +320,38 @@ _accepts other parameters_
 
 Gradient Tool: Switch Color.
 
+### guide
+
+#### `guide.add`
+
+Adds a guide line over the canvas (the Selection tool snaps to guides).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `vertical` | bool | required | a vertical line (at x), else horizontal (at y) |
+| `position` | float | required | canvas pixels |
+
+```
+guide.add vertical=true position=400
+guide.add vertical=false position=300
+```
+
+#### `guide.clear`
+
+Removes every guide.
+
+#### `guide.list`
+
+The guides: [{vertical, position}].
+
+#### `guide.remove`
+
+Removes a guide by its index (see guide.list).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | the guide's index |
+
 ### layer
 
 #### `layer.add`
@@ -425,6 +457,12 @@ _opens a dialog_
 #### `menu.canvas_custom_brush`
 
 Menu File > Create Custom Brush from Canvas.
+
+_opens a dialog_
+
+#### `menu.clear_guides`
+
+Menu View > Clear guides.
 
 _opens a dialog_
 
@@ -620,9 +658,27 @@ Menu File > Projects....
 
 _opens a dialog_
 
+#### `menu.toggle_guides`
+
+Menu View > Show guides.
+
+_opens a dialog_
+
+#### `menu.toggle_lock_guides`
+
+Menu View > Lock guides.
+
+_opens a dialog_
+
 #### `menu.toggle_rulers`
 
 Menu View > Show rulers.
+
+_opens a dialog_
+
+#### `menu.toggle_snap_to_guides`
+
+Menu View > Snap to guides.
 
 _opens a dialog_
 

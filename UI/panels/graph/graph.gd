@@ -84,6 +84,7 @@ func pass_event_to_tool(event) -> bool:
 	
 func _process(_delta):
 	_layout_rulers()
+	_update_guides_view()
 	if !ProjectsManager.current_project:
 		visible = false
 		return
@@ -179,3 +180,154 @@ func get_view_insets() -> Vector2:
 	if mt_globals.get_config("show_rulers"):
 		return Vector2(CanvasRuler.THICKNESS, top + CanvasRuler.THICKNESS)
 	return Vector2(0.0, top)
+
+# -----------------------------------------------------------------------
+#   Guides: dragged out of the rulers, drawn over the view (not exported)
+# -----------------------------------------------------------------------
+
+const GUIDE_GRAB_DISTANCE := 5.0 # Screen pixels
+const GUIDE_COLOR := Color(0.2, 0.8, 1.0, 0.85)
+
+var _guides_view : Control
+var _dragged_guide : Dictionary = {} # {index, vertical, position, from_ruler, before}
+var _unblock_next_frame : bool = false
+
+func _ensure_guides_view():
+	if _guides_view or _rulers.is_empty():
+		return
+	_guides_view = Control.new()
+	_guides_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guides_view.draw.connect(_draw_guides)
+	var overlay : Control = _rulers[0].get_parent()
+	overlay.add_child(_guides_view)
+	overlay.move_child(_guides_view, 0) # Under the rulers
+
+## Canvas pixels per screen pixel and the screen position of canvas (0, 0), in this view.
+func _canvas_to_view() -> Transform2D:
+	return transparent_checker.get_node("Preview").get_global_transform_with_canvas()
+
+func _view_position(event_position : Vector2) -> Vector2:
+	return get_global_transform().affine_inverse() * event_position
+
+func _guides() -> Array:
+	return ProjectsManager.current_project.guides if ProjectsManager.current_project else []
+
+## The guide near a view position, -1 if none.
+func _guide_at(view_position : Vector2) -> int:
+	var to_view := _canvas_to_view()
+	var guides := _guides()
+	for i in guides.size():
+		var guide : Dictionary = guides[i]
+		var on_screen : Vector2 = to_view * (Vector2(guide.position, 0) if guide.vertical else Vector2(0, guide.position))
+		var distance : float = absf(view_position.x - on_screen.x) if guide.vertical else absf(view_position.y - on_screen.y)
+		if distance <= GUIDE_GRAB_DISTANCE:
+			return i
+	return -1
+
+## Takes ruler presses and guide drags before the tools see them. True when it used the event.
+func handle_guides_input(event : InputEvent) -> bool:
+	if !visible or !ProjectsManager.current_project or _rulers.is_empty() or !(event is InputEventMouse):
+		return false
+	_ensure_guides_view()
+	var at := _view_position(event.position)
+	if !_dragged_guide.is_empty():
+		if event is InputEventMouseMotion:
+			var canvas_at : Vector2 = _canvas_to_view().affine_inverse() * at
+			_dragged_guide.position = round(canvas_at.x if _dragged_guide.vertical else canvas_at.y)
+			_guides_view.queue_redraw()
+		elif event is InputEventMouseButton and !event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_finish_guide_drag(at)
+		return true
+	if !(event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return _over_rulers(at) # The rulers aren't canvas: no painting under them
+	if !Rect2(Vector2.ZERO, size).has_point(at):
+		return false
+	var on_ruler := _over_rulers(at)
+	if on_ruler and mt_globals.get_config("show_guides") and !mt_globals.get_config("lock_guides"):
+		var vertical : bool = _rulers[1].get_rect().has_point(at) # The left ruler makes vertical guides
+		_dragged_guide = {"index": -1, "vertical": vertical, "position": 0.0, "before": _guides().duplicate(true)}
+		ToolsManager.input_blocked = true
+		return true
+	if on_ruler: # Guides locked or hidden: the click still isn't for the tools
+		ToolsManager.input_blocked = true
+		_unblock_next_frame = true
+		return true
+	if mt_globals.get_config("show_guides") and !mt_globals.get_config("lock_guides"):
+		var index := _guide_at(at)
+		if index != -1:
+			var guide : Dictionary = _guides()[index]
+			_dragged_guide = {"index": index, "vertical": guide.vertical, "position": guide.position, "before": _guides().duplicate(true)}
+			ToolsManager.input_blocked = true
+			return true
+	return false
+
+func _over_rulers(at : Vector2) -> bool:
+	return mt_globals.get_config("show_rulers") and (_rulers[0].get_rect().has_point(at) or _rulers[1].get_rect().has_point(at))
+
+## Dropped on a ruler (or outside the view): deleted. Else added or moved. One undo step.
+func _finish_guide_drag(at : Vector2):
+	var project := ProjectsManager.current_project
+	var guides : Array = _dragged_guide.before.duplicate(true)
+	var index : int = _dragged_guide.index
+	var remove := _over_rulers(at) or !Rect2(Vector2.ZERO, size).has_point(at)
+	if remove:
+		if index != -1:
+			guides.remove_at(index)
+	elif index == -1:
+		guides.append({"vertical": _dragged_guide.vertical, "position": _dragged_guide.position})
+	else:
+		guides[index] = {"vertical": _dragged_guide.vertical, "position": _dragged_guide.position}
+	if guides != _dragged_guide.before:
+		project.undo_redo.create_action("Remove Guide" if remove else ("Add Guide" if index == -1 else "Move Guide"))
+		project.undo_redo.add_do_property(project, "guides", guides)
+		project.undo_redo.add_undo_property(project, "guides", _dragged_guide.before)
+		project.undo_redo.commit_action()
+		project.need_save = true
+	_dragged_guide = {}
+	_unblock_next_frame = true # The tools see the release this frame: unblock after it
+	_guides_view.queue_redraw()
+
+func _draw_guides():
+	if !ProjectsManager.current_project or !mt_globals.get_config("show_guides"):
+		return
+	var to_view := _canvas_to_view()
+	var overlay_offset : Vector2 = _guides_view.get_parent().position + _guides_view.position
+	var guides : Array = _guides().duplicate()
+	if !_dragged_guide.is_empty():
+		if _dragged_guide.index != -1:
+			guides.remove_at(_dragged_guide.index)
+		guides.append(_dragged_guide)
+	for guide in guides:
+		var on_screen : Vector2 = to_view * (Vector2(guide.position, 0) if guide.vertical else Vector2(0, guide.position)) - overlay_offset
+		on_screen = on_screen.floor() + Vector2(0.5, 0.5) # On a pixel center: a crisp line
+		if guide.vertical:
+			_guides_view.draw_line(Vector2(on_screen.x, 0), Vector2(on_screen.x, size.y), GUIDE_COLOR, 1.0)
+		else:
+			_guides_view.draw_line(Vector2(0, on_screen.y), Vector2(size.x, on_screen.y), GUIDE_COLOR, 1.0)
+
+func _update_guides_view():
+	if _guides_view == null:
+		return
+	_guides_view.size = size
+	_guides_view.queue_redraw()
+	if _unblock_next_frame:
+		_unblock_next_frame = false
+		ToolsManager.set_deferred("input_blocked", false)
+
+## Pulls a canvas position onto the nearest guides within a few screen pixels ("Snap to guides").
+static func snap_to_guides(canvas_position : Vector2) -> Vector2:
+	var project := ProjectsManager.current_project
+	if !project or project.guides.is_empty() or !mt_globals.get_config("snap_to_guides") or !mt_globals.get_config("show_guides"):
+		return canvas_position
+	var distance := 8.0 / maxf(_current_zoom(), 0.0001) # 8 screen pixels, in canvas pixels
+	var snapped := canvas_position
+	for guide in project.guides:
+		if guide.vertical and absf(canvas_position.x - guide.position) <= distance:
+			snapped.x = guide.position
+		elif !guide.vertical and absf(canvas_position.y - guide.position) <= distance:
+			snapped.y = guide.position
+	return snapped
+
+static func _current_zoom() -> float:
+	var camera_node = ToolsManager.camera
+	return camera_node.zoom.x if camera_node else 1.0

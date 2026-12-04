@@ -6,6 +6,8 @@ class_name Project
 @export var resources_container : resources_manager
 ## The Shading Reference shown behind the painting, if any (see ShadingBackground). Settings only.
 @export var reference_background : Dictionary = {}
+## Guides over the canvas: [{"vertical": bool, "position": canvas pixels}]. Never exported.
+@export var guides : Array = []
 @export var canvas_size : Vector2:
 	set(value):
 		emit_signal("canvas_size_changed", canvas_size, value)

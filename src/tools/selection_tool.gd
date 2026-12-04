@@ -67,7 +67,7 @@ func shortcut_pressed():
 		return
 	if !ToolsManager.current_project:
 		return
-	var at : Vector2 = ToolsManager.current_mouse_position
+	var at : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position) # "Snap to guides"
 	if Input.is_action_just_pressed("cancel") and tool_active:
 		cancel_tool()
 		return

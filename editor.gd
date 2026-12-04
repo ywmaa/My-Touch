@@ -70,6 +70,10 @@ const MENU = [
 	{ menu="View/Center view", command="view_center", shortcut="C" },
 	{ menu="View/Reset zoom", command="view_reset_zoom", shortcut="Control+0" },
 	{ menu="View/Show rulers", command="toggle_rulers", shortcut="Control+Shift+R" },
+	{ menu="View/Show guides", command="toggle_guides" },
+	{ menu="View/Lock guides", command="toggle_lock_guides" },
+	{ menu="View/Snap to guides", command="toggle_snap_to_guides" },
+	{ menu="View/Clear guides", command="clear_guides" },
 	{ menu="View/-" },
 	{ menu="View/Mobile Friendly Layout", command="graph_only_mode", shortcut="" },
 	{ menu="View/Tablet Friendly Layout", command="touch_mode_switch", shortcut="Control+Space" },
@@ -999,3 +1003,23 @@ func get_drop_position() -> Vector2:
 ## View > Show rulers: the rulers along the canvas (remembered).
 func toggle_rulers() -> void:
 	mt_globals.set_config("show_rulers", !mt_globals.get_config("show_rulers"))
+
+## View > guides (remembered): drag guides out of the rulers.
+func toggle_guides() -> void:
+	mt_globals.set_config("show_guides", !mt_globals.get_config("show_guides"))
+
+func toggle_lock_guides() -> void:
+	mt_globals.set_config("lock_guides", !mt_globals.get_config("lock_guides"))
+
+func toggle_snap_to_guides() -> void:
+	mt_globals.set_config("snap_to_guides", !mt_globals.get_config("snap_to_guides"))
+
+func clear_guides() -> void:
+	var project := ProjectsManager.current_project
+	if project == null or project.guides.is_empty():
+		return
+	project.undo_redo.create_action("Clear Guides")
+	project.undo_redo.add_do_property(project, "guides", [])
+	project.undo_redo.add_undo_property(project, "guides", project.guides.duplicate(true))
+	project.undo_redo.commit_action()
+	project.need_save = true

@@ -137,6 +137,17 @@ static func register_all(r):
 	r.register("reference.info", "The canvas background reference (empty when there is none).", [],
 		func(_a): return ToolsManager.current_project.reference_background if ToolsManager.current_project else MTCommand.fail("No project open"))
 
+	# --- guides (over the canvas, never exported)
+	r.register("guide.add", "Adds a guide line over the canvas (the Selection tool snaps to guides).",
+		[MTCommand.param("vertical", "bool", "a vertical line (at x), else horizontal (at y)"), MTCommand.param("position", "float", "canvas pixels")],
+		func(a): return guide_change(func(g): g.append({"vertical": a.vertical, "position": a.position}), "Add Guide")) \
+		.with_examples(["guide.add vertical=true position=400", "guide.add vertical=false position=300"])
+	r.register("guide.remove", "Removes a guide by its index (see guide.list).", [MTCommand.param("index", "int", "the guide's index")],
+		func(a): return guide_change(func(g): if a.index >= 0 and a.index < g.size(): g.remove_at(a.index), "Remove Guide"))
+	r.register("guide.clear", "Removes every guide.", [], func(_a): return guide_change(func(g): g.clear(), "Clear Guides"))
+	r.register("guide.list", "The guides: [{vertical, position}].", [],
+		func(_a): return ToolsManager.current_project.guides if ToolsManager.current_project else MTCommand.fail("No project open"))
+
 	# --- tools
 	r.register("tool.select", "Makes a tool the current one in the app.",
 		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
@@ -659,3 +670,15 @@ static func color_pick_screen(a : Dictionary):
 	tool.set("drawing_color2" if a.secondary else "drawing_color1", color)
 	tool.changed.emit()
 	return color
+
+static func guide_change(change : Callable, action_name : String):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var guides : Array = project.guides.duplicate(true)
+	change.call(guides)
+	project.undo_redo.create_action(action_name)
+	project.undo_redo.add_do_property(project, "guides", guides)
+	project.undo_redo.add_undo_property(project, "guides", project.guides.duplicate(true))
+	project.undo_redo.commit_action()
+	project.need_save = true
+	return guides
