@@ -40,7 +40,7 @@ focus_mode = 2
 mouse_filter = 0
 
 [node name="Add" type="TextureButton" parent="Buttons"]
-visible = false
+tooltip_text = "New layer above the selected one (same type)"
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_default_cursor_shape = 3

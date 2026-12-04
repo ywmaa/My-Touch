@@ -164,6 +164,11 @@ func get_inspector_properties() -> Array:
 	#parent_project.layers_container.add_layer(self)
 
 
+## A picture of the layer for the layers list (live textures update by themselves), or null to
+## show its type icon.
+func get_thumbnail() -> Texture2D:
+	return null
+
 func get_canvas_node() -> Node:
 	printerr("Not implemented: get_canvas_node! (" + get_script().resource_path.get_file() + ")")
 	return null

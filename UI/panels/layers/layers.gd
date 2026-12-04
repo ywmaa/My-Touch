@@ -32,8 +32,26 @@ func _on_Tree_selection_changed(new_selected) -> void:
 	for item in new_selected:
 		ProjectsManager.current_project.layers_container.select_layer(item.get_meta("layer"))
 
+## A new layer above the selected one (drawn above it, same parent), of the same type. Layers
+## that need a source (images, projects) get a paint layer instead. With nothing selected it goes
+## on top.
 func _on_Add_pressed():
-	pass
+	var project : Project = ProjectsManager.current_project
+	if project == null:
+		return
+	var container : layers_manager = project.layers_container
+	var selected : base_layer = container.get_active_layer()
+	var layer_script : Script = raster_layer
+	if selected and selected.get_script() in [raster_layer, paint_layer, gradient_layer, light_layer, text_layer]:
+		layer_script = selected.get_script()
+	var layer : base_layer = layer_script.new()
+	layer.init(container.get_unused_layer_name(), project)
+	if selected:
+		var siblings : Array = container.find_parent_array(selected)
+		container._place_layer(layer, selected.parent, siblings.find(selected) + 1)
+	container.record_added_layer(layer)
+	ProjectsManager.select_none()
+	container.select_layer(layer)
 
 func _on_add_layer_menu(id):
 	layers.add_layer(id)
@@ -48,15 +66,17 @@ func _on_Remove_pressed():
 	ProjectsManager.remove_selection()
 
 
+# Up in the list is drawn higher: later in the array. The active layer (the tree's own selection
+# can be a frame old, it's rebuilt every frame).
 func _on_Up_pressed():
-	var current = tree.get_selected()
+	var current : base_layer = layers.get_active_layer() if layers else null
 	if current != null:
-		layers.move_layer_up(current.get_meta("layer"))
+		layers.move_layer_down(current)
 
 func _on_Down_pressed():
-	var current = tree.get_selected()
+	var current : base_layer = layers.get_active_layer() if layers else null
 	if current != null:
-		layers.move_layer_down(current.get_meta("layer"))
+		layers.move_layer_up(current)
 
 func _on_Config_pressed():
 	pass

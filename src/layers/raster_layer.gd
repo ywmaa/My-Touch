@@ -629,3 +629,7 @@ func get_inspector_properties() -> Array:
 
 func get_property_descriptions() -> Dictionary:
 	return {"normal_map": "another paint layer (painted with the normal map brush) whose colors are this layer's surface directions: light layers shade it"}
+
+## The pixels themselves (a live texture: the layers list follows painting).
+func get_thumbnail() -> Texture2D:
+	return pixels.get_texture() if pixels else null

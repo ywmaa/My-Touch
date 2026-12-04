@@ -148,7 +148,7 @@ func _draw_drop_indicator(at_position : Vector2, dragged : Array) -> void:
 	var item : TreeItem = get_item_at_position(at_position)
 	var width := 3.0
 	if item == null:
-		# Empty space: after the last top level layer
+		# Empty space: below the last row (becomes the bottom layer)
 		var last : TreeItem = get_root().get_child(get_root().get_child_count() - 1) if get_root() and get_root().get_child_count() > 0 else null
 		if last:
 			var last_rect := _item_rect(_last_visible_descendant(last))
@@ -208,11 +208,43 @@ func update_from_layers(layers_array : Array, selected_layers:Array[base_layer])
 		clear()
 		do_update_from_layers(layers_array, selected_layers, create_item())
 
+## Row height and thumbnail width: roomy rows like other photo apps (bigger for fingers).
+var _row_height : int = 56 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 44
+var _thumbnail_width : int = 64 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 52
+
+var _type_icon_boxes : Dictionary = {} # LAYER_TYPE -> ImageTexture
+
+## A layer type's icon centered in a thumbnail-sized box, so names line up with thumbnail rows.
+func _type_icon_box(type : int) -> Texture2D:
+	if !_type_icon_boxes.has(type):
+		var box := Image.create(_thumbnail_width, _row_height - 8, false, Image.FORMAT_RGBA8)
+		box.fill(Color(1, 1, 1, 0.07))
+		var icon : Image = ICONS[type].get_image()
+		if icon:
+			icon.convert(Image.FORMAT_RGBA8)
+			icon.resize(icon.get_width() * 2, icon.get_height() * 2, Image.INTERPOLATE_NEAREST)
+			var at := Vector2i((Vector2(box.get_size()) - Vector2(icon.get_size())) * 0.5)
+			box.blend_rect(icon, Rect2i(Vector2i.ZERO, icon.get_size()), at)
+		_type_icon_boxes[type] = ImageTexture.create_from_image(box)
+	return _type_icon_boxes[type]
+
+## Rows top to bottom are layers drawn top to bottom (like other photo apps): the last layer of
+## an array draws on top, so arrays are listed backwards.
 func do_update_from_layers(layers_array : Array, selected_layers:Array[base_layer], parent_item : TreeItem=null) -> void:
-	for l in layers_array:
+	for i in range(layers_array.size() - 1, -1, -1):
+		var l : base_layer = layers_array[i]
 		var new_item : TreeItem = create_item(parent_item)
 		new_item.set_text(0, l.name)
-		new_item.set_icon(0, ICONS[l.type])
+		new_item.custom_minimum_height = _row_height
+		var thumbnail : Texture2D = l.get_thumbnail()
+		if thumbnail:
+			# As wide as fits the row height for the canvas shape (tall canvases: narrower)
+			var aspect := float(thumbnail.get_width()) / maxf(thumbnail.get_height(), 1.0)
+			new_item.set_icon(0, thumbnail)
+			new_item.set_icon_max_width(0, int(minf(_thumbnail_width, (_row_height - 8) * aspect)))
+		else:
+			new_item.set_icon(0, _type_icon_box(l.type))
+			new_item.set_icon_max_width(0, _thumbnail_width)
 		new_item.add_button(1, BUTTON_HIDDEN if l.hidden else BUTTON_SHOWN)
 		new_item.set_meta("layer", l)
 		new_item.set_tooltip_text(0, str(new_item.get_instance_id()))
@@ -306,21 +338,24 @@ func move_layers_to(dragged : Array, target : Dictionary) -> void:
 func _get_drop_target(at_position : Vector2) -> Dictionary:
 	var item : TreeItem = get_item_at_position(at_position)
 	if item == null:
-		return { "parent": null, "index": -1 } # Empty space: end of the top level
+		return { "parent": null, "index": 0 } # Empty space below the rows: the bottom layer
 	var item_layer : base_layer = item.get_meta("layer")
 	match _drop_section(at_position):
-		0: # On the item: make it the parent
+		0: # On the item: make it the parent (on top of its children)
 			if item_layer is project_layer:
 				return {} # Project layers show another project's layers
 			return { "parent": item_layer, "index": -1 }
-		-1, 1: # Before/after the item, with the same parent
+		-1, 1: # Above / below the row, with the same parent. Rows list arrays backwards: above
+			# the row is drawn above it (after it in the array), below the row is before it
 			var siblings : Array = layers.find_parent_array(item_layer)
 			var index : int = siblings.find(item_layer)
-			if _drop_section(at_position) == 1:
+			if _drop_section(at_position) == -1:
 				index += 1
 			return { "parent": item_layer.parent, "index": index }
 	return {}
 
+## Layers in array order (bottom to top), children after their parent: moved together they
+## keep their stacking order.
 func _layers_in_tree_order(layers_array : Array = layers.layers) -> Array[base_layer]:
 	var result : Array[base_layer] = []
 	for l in layers_array:

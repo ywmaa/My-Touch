@@ -39,3 +39,6 @@ func get_copy(_name: String = "copy"):
 ## The image casts the fake shadow (see base_layer.update_shadow).
 func get_shadow_source() -> Array:
 	return [image.texture, image, image] if image and image.texture else []
+
+func get_thumbnail() -> Texture2D:
+	return texture if texture and texture.get_width() > 0 else null

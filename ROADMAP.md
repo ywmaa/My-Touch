@@ -334,7 +334,8 @@ Painting mode (View menu):
   underneath, each holding its own preset (draw on Draw, erase on Erase by default).
 - ⬜ In painting mode, **two vertical sliders on the left:** brush size and strength / opacity
   (like F and Shift+F).
-- ⬜ **The layers panel gets a + button:** adds a layer above the selected one, of the same type.
+- ✅ **The layers panel gets a + button:** adds a layer above the selected one, of the same type
+  (layers that need a source, like images, get a paint layer). One undo step.
 - ✅ **The color circles open the color picker directly** (a picker next to the circles; the tool
   color follows it live, the tool settings refresh when it closes).
 
@@ -351,8 +352,10 @@ Layouts and panels:
   list (can't be deleted); replaces today's fixed layout items and "user layout".
 - ⬜ **Drag and drop panels anywhere,** including sides that have no panel yet (e.g. no left
   dock), with a preview of where the panel will land before dropping.
-- ⬜ **Bigger layer rows** in the layers tree: roomy rectangles with the thumbnail, like other
-  photo apps, instead of thin cards.
+- ✅ **Bigger layer rows** in the layers tree: roomy rows with a live thumbnail (paint and image
+  layers; others show their type icon in a box of the same size), like other photo apps.
+  The list now shows the top layer first (it showed the bottom one first); Up / Down and
+  drag & drop follow. Only the display changed, saved projects are the same.
 
 Canvas:
 - ⬜ **Mouse wheel scrolling feels 1:1** with the content (today it doesn't feel natural).
