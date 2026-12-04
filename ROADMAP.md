@@ -321,10 +321,13 @@ Projects and history:
   (layer properties by layer id, layers placed / removed with their data, paint regions as
   before / after images, selection masks, canvas size). Stored next to the project (big pixel
   regions as files in the project data folder), with a size limit in Preferences.
-- ⬜ **Start with the projects view:** when the app finds drafts or known project paths, it opens
+- ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
-  started with a project to open, it opens that project directly.
+  started with a project to open, it opens that project directly. It's the File > Projects browser
+  (drafts, recent projects with thumbnails, examples) over the whole window, with New canvas and
+  Open file; it goes away as soon as any project is open. Runs for scripts and agents
+  (`--run-file`, `--live-server`, `--mcp`) still start with a canvas.
 - ✅ **Thumbnails for saved projects** too: every save writes one (kept in the app data under
   `thumbnails/`, named by the project's path, so the user's folders get no extra files), and the
   Recent projects list in File > Projects shows them like the drafts.

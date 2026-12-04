@@ -215,9 +215,15 @@ func _ready():
 	$VBoxContainer/TopBar.add_child(live_indicator)
 	$VBoxContainer/TopBar.move_child(live_indicator, $VBoxContainer/TopBar/VSeparator.get_index())
 
-	new_project()
-
 	do_load_projects(OS.get_cmdline_args())
+	# Started without a project to open: the projects to pick from if there are any, else a new
+	# canvas. Runs for scripts and agents get the canvas, as they always did.
+	if ProjectsManager.projects.is_empty():
+		var automated := ["--run-file", "--live-server", "--describe-md", "--mcp"].any(func(flag): return OS.get_cmdline_user_args().has(flag))
+		if !automated and ProjectsStartView.has_projects():
+			add_child(ProjectsStartView.new())
+		else:
+			new_project()
 	
 	get_viewport().connect("files_dropped", on_files_dropped)
 	
