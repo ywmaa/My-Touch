@@ -94,7 +94,9 @@ Design:
   ends, Auto snaps it to a straight line, an arc or a circle when close to one (least-squares
   circle fit), else smooths it (Ramer-Douglas-Peucker + Catmull-Rom); Straighten and Smooth
   force one. Tolerance setting, pressure kept along the new path (`src/tools/stroke_geometry.gd`).
-  ⬜ Live preview of the snapped shape while holding still, like "quick shape" in other apps
+  Hold to snap (on by default): holding the pen still for half a second while drawing snaps the
+  stroke right away; moving on then turns and resizes the snapped shape around its start (a
+  circle around its center) until the pen is lifted, like "quick shape" in other apps.
 - ✅ **Clone brush:** brush type "Clone" on paint layers. Ctrl+click (or `brush.clone_source`)
   sets the source, strokes copy from a snapshot of the canvas (or the active layer) taken when
   the stroke starts, aligned or not. The old `brush_clone_tool.gd` (never registered) can go.

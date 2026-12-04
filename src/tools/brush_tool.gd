@@ -120,6 +120,7 @@ func get_inspector_properties():
 	PropertiesToShow["correct_geometry,Off,Auto,Straighten,Smooth"] = "Settings"
 	if correct_geometry != StrokeGeometry.MODE.OFF:
 		PropertiesToShow["geometry_tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
+		PropertiesToShow["hold_to_snap"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
 		PropertiesToShow["drawing_color1"] = "Color"
 		PropertiesToShow["drawing_color2"] = "Color"
@@ -147,6 +148,7 @@ func switch_color():
 	changed.emit()
 
 func shortcut_pressed():
+	_check_hold()
 	if adjust_mode != E_ADJUST_MODE.NONE:
 		update_adjust()
 		if Input.is_action_just_pressed("mouse_left") or Input.is_action_just_pressed("brush_adjust"):
@@ -243,7 +245,7 @@ func cancel_tool(): # Redo Actions
 		edited_object.cancel_stroke()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
-	if tool_active:
+	if tool_active and !_snapped: # (A shape snapped by holding still is already corrected)
 		_correct_geometry()
 	if tool_active and edited_object is raster_layer:
 		if _needs_first_dab: # A click without moving: one dot
@@ -328,6 +330,9 @@ func start_drawing(_start_pos):
 	last_stroke_pos = _start_pos
 	_path = PackedVector2Array([_start_pos])
 	_path_pressures = PackedFloat32Array([1.0])
+	_snapped = false
+	_hold_anchor = _start_pos
+	_hold_since = Time.get_ticks_msec()
 	if edited_object is raster_layer:
 		_start_raster_stroke(_start_pos)
 		return
@@ -378,6 +383,12 @@ func _clip_to_selection(stroke : Stroke) -> void:
 func mouse_moved(event : InputEventMouseMotion):
 	if !tool_active:
 		return
+	if _snapped: # Held still: moving turns and resizes the snapped shape instead of drawing on
+		_reshape_snapped(ToolsManager.current_mouse_position)
+		return
+	if _hold_anchor.distance_to(ToolsManager.current_mouse_position) > HOLD_STILL_SCREEN_PIXELS * canvas_pixels_per_screen_pixel:
+		_hold_anchor = ToolsManager.current_mouse_position
+		_hold_since = Time.get_ticks_msec()
 	if edited_object:
 		_record_path(ToolsManager.current_mouse_position, event.pressure if event.pressure > 0.0 else 1.0)
 	if !edited_object:
@@ -546,6 +557,7 @@ func get_property_descriptions() -> Dictionary:
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
 		"geometry_tolerance": "how far from a perfect line or circle the drawing may be and still snap to it",
+		"hold_to_snap": "with correct geometry on: hold the pen still for half a second while drawing to snap the stroke right away, then move to turn and resize the shape before letting go",
 		"normal_mode": "normal map brush: Direction tilts the surface across the stroke (ridges), Fixed angle tilts it one way, Dome paints round bumps, Flat resets to a flat surface",
 		"normal_angle": "normal map brush, fixed angle: which way the surface faces, degrees (0 right, 90 down)",
 		"normal_tilt": "normal map brush: how far the surface leans, degrees (negative: the other way)",
@@ -563,7 +575,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:
@@ -697,8 +709,58 @@ func _correct_geometry():
 	var corrected := StrokeGeometry.correct(_path, _path_pressures, correct_geometry, geometry_tolerance)
 	if corrected.shape == "none":
 		return
-	var points : PackedVector2Array = corrected.points
-	var pressures : PackedFloat32Array = corrected.pressures
+	_replace_stroke(corrected.points, corrected.pressures)
+
+## With correct geometry on, holding the pen still this long while drawing snaps the stroke right
+## away; moving on then turns and resizes the snapped shape (like "quick shape" in other apps).
+var hold_to_snap : bool = true
+const HOLD_SECONDS := 0.5
+## Moving less than this (screen pixels) still counts as holding still (a hand shakes).
+const HOLD_STILL_SCREEN_PIXELS := 4.0
+var _snapped := false
+var _hold_anchor := Vector2.INF
+var _hold_since := 0
+var _snapped_points := PackedVector2Array()
+var _snapped_pressures := PackedFloat32Array()
+## The snapped shape turns and scales around this (its start, or a circle's center) so that the
+## point held (_snap_handle) follows the pen.
+var _snap_pivot := Vector2.ZERO
+var _snap_handle := Vector2.ZERO
+
+## Called every frame: snaps the stroke once the pen has been held still long enough.
+func _check_hold():
+	if !tool_active or _snapped or !hold_to_snap or correct_geometry == StrokeGeometry.MODE.OFF or edited_object == null:
+		return
+	if Time.get_ticks_msec() - _hold_since < HOLD_SECONDS * 1000.0 or _path.size() < 3:
+		return
+	if StrokeGeometry.path_length(_path) < 12.0 * canvas_pixels_per_screen_pixel: # A dot, not a shape
+		return
+	var corrected := StrokeGeometry.correct(_path, _path_pressures, correct_geometry, geometry_tolerance)
+	if corrected.shape == "none":
+		return
+	_snapped = true
+	_snapped_points = corrected.points
+	_snapped_pressures = corrected.pressures
+	_snap_handle = _path[-1] # Where the pen is held
+	_snap_pivot = _snapped_points[0]
+	if corrected.shape == "arc" and _snapped_points[0].distance_to(_snapped_points[-1]) < 2.0: # A full circle
+		var circle := StrokeGeometry.fit_circle(_snapped_points)
+		if circle.has("center"):
+			_snap_pivot = circle.center
+	_replace_stroke(_snapped_points, _snapped_pressures)
+
+## The snapped shape turned and scaled around its pivot so the held point is at the pen.
+func _reshape_snapped(at : Vector2):
+	var from := _snap_handle - _snap_pivot
+	var to := at - _snap_pivot
+	if from.length() < 0.5 or to.length() < 0.5:
+		return
+	var scale_by := to.length() / from.length()
+	var placement := Transform2D(from.angle_to(to), Vector2(scale_by, scale_by), 0.0, _snap_pivot) * Transform2D(0.0, -_snap_pivot)
+	_replace_stroke(placement * _snapped_points, _snapped_pressures)
+
+## Repaints the stroke so far along other points (raster: its dabs again; vector: its line).
+func _replace_stroke(points : PackedVector2Array, pressures : PackedFloat32Array):
 	if edited_object is raster_layer:
 		edited_object.restart_stroke()
 		last_stroke_pos = points[0]
