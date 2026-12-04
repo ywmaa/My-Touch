@@ -99,7 +99,7 @@ const SCRIPT_SPIRAL := """
 # description: Built by a script with a loop and math instead of one command per dot: each dot turns by the golden angle and moves out a little, its size and color changing along the way. Read it with File > Examples (or example.list) to learn the script language: set, for, {expressions}.
 project.new width=800 height=800 name="Example - Script spiral"
 layer.add type=GRADIENT name=background
-layer.set layer=background shape=Radial start_color=#1d3557 end_color=#0b1320 start_point=400,400 end_point=400,1000
+layer.set layer=background shape=Radial color_ramp="0:#1d3557 1:#0b1320" start_point=400,400 end_point=400,1000
 layer.add type=RASTER name=dots
 
 set count = 160

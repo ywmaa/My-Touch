@@ -16,20 +16,25 @@ var shape : E_SHAPE = E_SHAPE.LINEAR:
 	set(v):
 		shape = v
 		_on_settings_changed()
-var drawing_color1 := Color.BLACK:
+## The colors along the gradient, any number of stops (like Blender's Color Ramp).
+var color_ramp : Gradient = GradientText.two_colors(Color.BLACK, Color.WHITE):
 	set(v):
-		drawing_color1 = v
+		color_ramp = v if v else GradientText.two_colors(Color.BLACK, Color.WHITE)
 		_on_settings_changed()
-var drawing_color2 := Color.WHITE:
+## The first and last stops: the toolbar's two colors.
+var drawing_color1 : Color:
+	get:
+		return color_ramp.get_color(0)
 	set(v):
-		drawing_color2 = v
-		_on_settings_changed()
+		_set_stop_color(0, v)
+var drawing_color2 : Color:
+	get:
+		return color_ramp.get_color(color_ramp.get_point_count() - 1)
+	set(v):
+		_set_stop_color(color_ramp.get_point_count() - 1, v)
 var switch_color_function : Callable = switch_color
-## End with the start color fully transparent instead of the second color.
-var fade_to_transparent := false:
-	set(v):
-		fade_to_transparent = v
-		_on_settings_changed()
+## Makes the last stop the first color, fully transparent (a fade out).
+var fade_end_function : Callable = fade_end
 var opacity : float = 1.0:
 	set(v):
 		opacity = v
@@ -67,17 +72,27 @@ func get_inspector_properties():
 	PropertiesToShow["shape,Linear,Radial,Reflected"] = "Settings"
 	PropertiesToShow["opacity:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	if mode == E_MODE.DRAW:
-		PropertiesToShow["drawing_color1"] = "Color"
-		if !fade_to_transparent:
-			PropertiesToShow["drawing_color2"] = "Color"
-			PropertiesToShow["switch_color_function"] = "Color"
-		PropertiesToShow["fade_to_transparent"] = "Color"
+		PropertiesToShow["color_ramp"] = "Color"
+		PropertiesToShow["switch_color_function"] = "Color"
+		PropertiesToShow["fade_end_function"] = "Color"
 	return [PropertiesGroups, PropertiesToShow]
 
+func _set_stop_color(index : int, color : Color) -> void:
+	var ramp : Gradient = color_ramp.duplicate()
+	ramp.set_color(index, color)
+	color_ramp = ramp
+
+## Flips the ramp (with two stops: swaps the colors).
 func switch_color():
-	var color1 : Color = drawing_color1
-	drawing_color1 = drawing_color2
-	drawing_color2 = color1
+	var ramp : Gradient = color_ramp.duplicate()
+	ramp.reverse()
+	color_ramp = ramp
+	changed.emit()
+
+func fade_end():
+	var faded := drawing_color1
+	faded.a = 0.0
+	drawing_color2 = faded
 	changed.emit()
 
 func _on_settings_changed():
@@ -91,37 +106,30 @@ func _on_settings_changed():
 		_synced_state = _layer_state(layer) # Our own change, don't sync it back
 		ProjectsManager.send_changed_signal()
 
-func get_start_color() -> Color:
+## The ramp a layer gets: the tool's, with the opacity applied (erase: fully at the start, fading
+## to no erasing at the end).
+func get_layer_ramp() -> Gradient:
 	if mode == E_MODE.ERASE:
-		return Color(0, 0, 0, opacity) # Erase fully at the start...
-	var color := drawing_color1
-	color.a *= opacity
-	return color
-
-func get_end_color() -> Color:
-	if mode == E_MODE.ERASE:
-		return Color(0, 0, 0, 0) # ...fading to no erasing at the end
-	var color := drawing_color1 if fade_to_transparent else drawing_color2
-	color.a = 0.0 if fade_to_transparent else color.a * opacity
-	return color
+		return GradientText.two_colors(Color(0, 0, 0, opacity), Color(0, 0, 0, 0))
+	return GradientText.with_alpha_scaled(color_ramp, opacity)
 
 func _apply_settings_to(layer: gradient_layer):
 	layer.mode = gradient_layer.MODE.ERASE if mode == E_MODE.ERASE else gradient_layer.MODE.DRAW
 	layer.shape = shape as gradient_layer.SHAPE
-	layer.start_color = get_start_color()
-	layer.end_color = get_end_color()
+	layer.color_ramp = get_layer_ramp()
 
 ## Show the layer's gradient in the tool settings (e.g. after it was edited in the inspector).
 func _sync_settings_from(layer: gradient_layer):
 	_syncing = true
 	mode = E_MODE.ERASE if layer.mode == gradient_layer.MODE.ERASE else E_MODE.DRAW
 	shape = layer.shape as E_SHAPE
-	opacity = layer.start_color.a
+	# Opacity is the most opaque stop's alpha; the ramp keeps the stops' alpha relative to it
+	var most_opaque := 0.0
+	for color in layer.color_ramp.colors:
+		most_opaque = maxf(most_opaque, color.a)
+	opacity = most_opaque if most_opaque > 0.0 else 1.0
 	if mode == E_MODE.DRAW:
-		drawing_color1 = Color(layer.start_color, 1.0)
-		fade_to_transparent = layer.end_color.a == 0.0 and Color(layer.end_color, 1.0) == drawing_color1
-		if !fade_to_transparent:
-			drawing_color2 = Color(layer.end_color, 1.0)
+		color_ramp = GradientText.with_alpha_scaled(layer.color_ramp, 1.0 / opacity)
 	_syncing = false
 	changed.emit()
 
@@ -129,7 +137,7 @@ func _sync_settings_from(layer: gradient_layer):
 var _synced_state : Array = []
 
 func _layer_state(layer: gradient_layer) -> Array:
-	return [layer.start_color, layer.end_color, layer.shape, layer.mode]
+	return [GradientText.to_text(layer.color_ramp), layer.shape, layer.mode]
 
 ## The active layer when it's a visible gradient layer: the one handles and settings edit.
 func get_editable_layer() -> gradient_layer:

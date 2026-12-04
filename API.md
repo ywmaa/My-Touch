@@ -58,6 +58,7 @@ echo info.canvas_size
 - `points`: "x,y x,y ..." (or [[x, y], ...] in JSON), canvas pixels
 - `floats`: "a b c ..." (or [a, b, ...] in JSON)
 - `enum`: one of the listed options (name or index)
+- `gradient`: color ramp stops as offset:color, optionally after linear, constant or smooth: "smooth 0:#000000 0.5:#ff0000 1:#ffffff"
 - `layer`: a layer name
 - `path`: a file path
 
@@ -439,6 +440,10 @@ font.list; layer.set layer=title font="Noto Kufi Arabic" font_weight=700
 
 ### gradient
 
+#### `gradient.fade_end`
+
+Gradient Tool: Fade End.
+
 #### `gradient.get`
 
 The Gradient Tool settings and their values.
@@ -456,9 +461,7 @@ _accepts other parameters_
 | `mode` | enum: Draw / Erase |  | Mode |
 | `shape` | enum: Linear / Radial / Reflected |  | Shape |
 | `opacity` | float (0.0 to 1.0) |  | Opacity |
-| `drawing_color1` | color |  | Drawing Color 1 |
-| `drawing_color2` | color |  | Drawing Color 2 |
-| `fade_to_transparent` | bool |  | Fade To Transparent |
+| `color_ramp` | gradient |  | Color Ramp |
 
 #### `gradient.switch_color`
 

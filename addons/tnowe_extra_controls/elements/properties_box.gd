@@ -35,6 +35,7 @@ func update():
 		#print(_keys[key])
 		var editor = _editors[index]
 		if _keys[key] is Callable: index += 1; continue
+		if editor is ColorRampEdit: editor.gradient = _keys[key]; index += 1; continue
 		if editor is ColorPickerButton: editor.color = _keys[key]; index += 1; continue
 		if editor is ResourceEdit: index += 1;editor.current_resource = _keys[key]; editor._refresh(); continue
 		if editor is ImageEdit: index += 1;editor.init(_keys[key]); continue
@@ -62,6 +63,20 @@ func add_color(key : StringName, value : Color = Color.RED):
 	var editor : ColorPickerButton = ColorDragButton.new() # Colors can be dragged between pickers and onto the canvas
 	editor.color = value
 	_add_property_editor(key, value, editor, editor.color_changed, _on_color_changed)
+
+## Adds a color ramp editor (ColorRampEdit), under its name: it needs the whole width.
+func add_gradient(key : StringName, value : Gradient):
+	var editor := ColorRampEdit.new()
+	editor.gradient = value
+	_keys[key] = value
+	_editors.append(editor)
+	var box := VBoxContainer.new()
+	var label := Label.new()
+	label.text = String(key).replace("_", " ").capitalize()
+	box.add_child(label)
+	box.add_child(editor)
+	_get_box().add_child(box)
+	editor.gradient_changed.connect(func(gradient): value_changed.emit(key, gradient))
 
 func add_resource(key : StringName, value : base_resource):
 	var editor : ResourceEdit = preload("res://UI/widgets/resource_edit/resource_edit.tscn").instantiate()

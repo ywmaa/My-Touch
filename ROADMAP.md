@@ -395,8 +395,17 @@ Canvas:
   the canvas), middle or Shift drag pans, double-click fits. Click or drag on the image to pick a
   color for the current tool (read from the image itself, so it works in floating windows too);
   picked colors line up under it, click one to use it again or drag it onto the canvas or a
-  picker. Commands `reference_image.add / list / remove`. Removed the Material Maker gradient
-  slot (no gradient in the app takes more than two colors) and the broken Godot 3 color slots.
+  picker. Commands `reference_image.add / list / remove`. Replaced the broken Godot 3 color slots.
+  With "Gradient" on, dragging across the image samples a color ramp along the drag (up to 10
+  stops), shown in a strip: click it to use it with the Gradient tool (and the active gradient
+  layer), or drag it onto any color ramp.
+- ✅ **Color ramps for gradients, like Blender's:** gradient layers and the Gradient tool take any
+  number of color stops (`color_ramp`), Linear, Constant or Smooth between them. The ramp editor
+  (inspector and tool settings): drag the markers, click the bar to add a stop, right-click (or
+  −) to remove one, + adds one in the widest gap, ⇄ flips; the selected stop's color and
+  position below; colors and ramps can be dropped on it. The toolbar's two colors are the first
+  and last stops. Commands take ramps as text: `color_ramp="smooth 0:#000000 0.5:#ff0000
+  1:#ffffff"` (`layer.set`, `gradient.set`). Projects with two-color gradients still load.
 
 ---
 

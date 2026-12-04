@@ -324,7 +324,8 @@ static func spec_from_inspector(key : String, object : Object) -> Dictionary:
 		TYPE_STRING: spec.type = "path" if property.contains("path") else "string"
 		TYPE_COLOR: spec.type = "color"
 		TYPE_VECTOR2: spec.type = "vector2"
-		_: return {} # Functions are actions, resources aren't settable from text yet
+		TYPE_OBJECT when value is Gradient: spec.type = "gradient"
+		_: return {} # Functions are actions, other resources aren't settable from text yet
 	for i in range(1, parts.size() - 1):
 		match parts[i]:
 			"minvalue": spec.min = float(parts[i + 1])
@@ -353,7 +354,7 @@ static func values_of(object : Object) -> Dictionary:
 	for key in view[1].keys():
 		var property : String = key.split(":")[0].split(",")[0]
 		var value = object.get(property)
-		if value is Callable or value is Object:
+		if value is Callable or (value is Object and !(value is Gradient)):
 			continue
 		var spec := spec_from_inspector(key, object)
 		values[property] = spec.current if spec.get("type") == "enum" else MTCommand._json_value(value)

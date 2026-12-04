@@ -13,6 +13,8 @@ class_name Project
 @export var reference_images : Array = []
 ## Colors picked from the reference images, newest first.
 @export var reference_colors : Array = []
+## The color ramp last sampled from a reference image (Reference Panel's gradient strip).
+@export var reference_gradient : Gradient
 @export var canvas_size : Vector2:
 	set(value):
 		emit_signal("canvas_size_changed", canvas_size, value)

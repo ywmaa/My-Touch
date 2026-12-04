@@ -111,6 +111,9 @@ func create_ui():
 				if property_value is Color:
 					properties_box.add_color(property, property_value)
 					continue
+				if property_value is Gradient:
+					properties_box.add_gradient(property, property_value)
+					continue
 				if property_value is base_resource:
 					properties_box.add_resource(property, property_value)
 					continue

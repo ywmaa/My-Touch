@@ -5,7 +5,9 @@ extends PanelContainer
 ## pointer is over it). Wheel zooms at the pointer, middle or Shift drag pans, double-click fits;
 ## pinch and two-finger pan on touchpads. Click or drag on the image to pick a color for the current
 ## tool; picked colors line up under the image (click one to use it again, drag it onto the
-## canvas or a color picker).
+## canvas or a color picker). With "Gradient" on, dragging across the image samples a color ramp
+## along the drag instead: it shows in the strip at the bottom (click it to use it with the
+## Gradient tool and the active gradient layer, drag it onto any color ramp).
 
 const VIEW_BACKGROUND := Color(0.1, 0.1, 0.1)
 
@@ -15,6 +17,8 @@ var _prev : Button
 var _next : Button
 var _remove : Button
 var _swatches : HBoxContainer
+var _gradient_toggle : Button
+var _gradient_strip : _GradientStrip
 var _hint : Label
 var _index := 0
 var _project : Project
@@ -58,6 +62,15 @@ func _ready():
 	_swatches = HBoxContainer.new()
 	_swatches.custom_minimum_size.y = 28
 	box.add_child(_swatches)
+	# Gradient picking: the toggle, and the ramp sampled last next to it
+	var gradient_row := HBoxContainer.new()
+	box.add_child(gradient_row)
+	_gradient_toggle = _bar_button(gradient_row, "Gradient", "On: drag across the image to sample a color ramp along the drag. Off: click or drag to pick one color.")
+	_gradient_toggle.toggle_mode = true
+	_gradient_strip = _GradientStrip.new()
+	_gradient_strip.panel = self
+	_gradient_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gradient_row.add_child(_gradient_strip)
 
 func _bar_button(bar : Container, text : String, tooltip : String) -> Button:
 	var button := Button.new()
@@ -142,6 +155,43 @@ func pick(color : Color, done : bool) -> void:
 	if done and _project:
 		ReferenceImages.add_color(_project, color)
 
+func gradient_mode() -> bool:
+	return _gradient_toggle.button_pressed
+
+func project_gradient() -> Gradient:
+	return _project.reference_gradient if _project else null
+
+## A ramp sampled along a drag: [[distance along the drag, color], ...]. Keeps up to 10 stops,
+## evenly spread along the drag.
+func sampled_gradient(samples : Array) -> void:
+	if _project == null or samples.size() < 2:
+		return
+	var total : float = samples[-1][0]
+	if total <= 0.0:
+		return
+	var offsets := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var count := mini(samples.size(), 10)
+	var next := 0
+	for i in count:
+		var wanted := total * i / float(count - 1)
+		while next < samples.size() - 1 and samples[next][0] < wanted:
+			next += 1
+		offsets.append(samples[next][0] / total)
+		colors.append(samples[next][1])
+	_project.reference_gradient = GradientText.make(offsets, colors)
+	_project.need_save = true
+	_gradient_strip.queue_redraw()
+
+## Clicking the strip: the Gradient tool takes the ramp (and passes it to the active gradient
+## layer, like its other settings).
+func use_gradient() -> void:
+	var gradient := project_gradient()
+	var tool = ToolsManager.get_tool("Gradient Tool")
+	if gradient and tool:
+		tool.color_ramp = gradient.duplicate()
+		tool.changed.emit()
+
 func _color_tool() -> ToolBase:
 	var tool := ToolsManager.current_tool
 	if tool != null and "drawing_color1" in tool:
@@ -173,6 +223,8 @@ class _ImageView extends Control:
 	var panel
 	var _panning := false
 	var _picking := false
+	var _samples : Array = [] # Gradient mode: [distance along the drag, color]
+	var _last_at := Vector2.ZERO
 
 	func _draw():
 		draw_rect(Rect2(Vector2.ZERO, size), VIEW_BACKGROUND)
@@ -212,10 +264,14 @@ class _ImageView extends Control:
 						_panning = true
 					elif event.pressed:
 						_picking = true
+						_samples.clear()
+						_last_at = event.position
 						_pick_at(event.position, false)
 					else:
 						if _picking:
 							_pick_at(event.position, true)
+							if panel.gradient_mode():
+								panel.sampled_gradient(_samples)
 						_picking = false
 						_panning = false
 					accept_event()
@@ -255,7 +311,51 @@ class _ImageView extends Control:
 			return
 		var pixel := Vector2i((at - rect.position) / rect.size * Vector2(image.get_size()))
 		pixel = pixel.clamp(Vector2i.ZERO, image.get_size() - Vector2i.ONE)
-		panel.pick(image.get_pixelv(pixel), done)
+		var color := image.get_pixelv(pixel)
+		if panel.gradient_mode():
+			var distance : float = (_samples[-1][0] + at.distance_to(_last_at)) if !_samples.is_empty() else 0.0
+			_last_at = at
+			if done and !_samples.is_empty() and is_equal_approx(distance, _samples[-1][0]):
+				return
+			_samples.append([distance, color])
+			return
+		panel.pick(color, done)
+
+## The ramp last sampled from an image: click to use it with the Gradient tool, drag it onto a
+## color ramp.
+class _GradientStrip extends Control:
+	var panel
+
+	func _ready():
+		custom_minimum_size = Vector2(0, 22)
+		tooltip_text = "The color ramp sampled from the image (turn on Gradient and drag across it). Click to use it with the Gradient tool and the active gradient layer, or drag it onto a color ramp."
+
+	func _process(_delta):
+		queue_redraw()
+
+	func _draw():
+		var gradient : Gradient = panel.project_gradient()
+		var rect := Rect2(Vector2(2, 2), size - Vector2(4, 4))
+		if gradient == null: # Nothing sampled yet: an empty slot
+			draw_rect(rect, Color(1, 1, 1, 0.25), false, 1.0)
+			return
+		var steps := int(rect.size.x)
+		for i in steps:
+			draw_rect(Rect2(rect.position + Vector2(i, 0), Vector2(1.0, rect.size.y)), gradient.sample((i + 0.5) / steps))
+
+	func _gui_input(event : InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and !event.pressed:
+			panel.use_gradient()
+
+	func _get_drag_data(_at_position : Vector2):
+		var gradient : Gradient = panel.project_gradient()
+		if gradient == null:
+			return null
+		var preview := ColorRect.new()
+		preview.size = Vector2(80, 16)
+		preview.color = gradient.sample(0.5)
+		set_drag_preview(preview)
+		return {"type": ColorRampEdit.DRAG_TYPE, "gradient": gradient.duplicate()}
 
 ## A picked color: click to use it, drag it onto the canvas or a color picker.
 class _Swatch extends Control:

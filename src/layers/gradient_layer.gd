@@ -23,14 +23,32 @@ var polygon : Polygon2D = Polygon2D.new()
 	set(v):
 		end_point = v
 		_update_gradient()
-@export var start_color : Color = Color.BLACK:
+## The colors along the gradient, any number of stops, like Blender's Color Ramp (Linear,
+## Constant or Smooth between them). Replaced as a whole when edited (undo keeps the old one).
+@export var color_ramp : Gradient = GradientText.two_colors(Color.BLACK, Color.WHITE):
 	set(v):
-		start_color = v
+		color_ramp = v if v else GradientText.two_colors(Color.BLACK, Color.WHITE)
+		_ramp_texture.gradient = color_ramp
 		_update_gradient()
-@export var end_color : Color = Color.WHITE:
+## The first and last stops' colors (projects from before color ramps saved only these two).
+var start_color : Color:
+	get:
+		return color_ramp.get_color(0)
 	set(v):
-		end_color = v
-		_update_gradient()
+		_set_end_color(0, v)
+var end_color : Color:
+	get:
+		return color_ramp.get_color(color_ramp.get_point_count() - 1)
+	set(v):
+		_set_end_color(color_ramp.get_point_count() - 1, v)
+
+var _ramp_texture := GradientTexture1D.new()
+
+func _set_end_color(index : int, color : Color) -> void:
+	var ramp : Gradient = color_ramp.duplicate()
+	ramp.set_color(index, color)
+	color_ramp = ramp
+
 @export var shape : SHAPE = SHAPE.LINEAR:
 	set(v):
 		shape = v
@@ -49,6 +67,8 @@ func _init():
 		Vector2(EXTENT, EXTENT), Vector2(-EXTENT, EXTENT),
 	])
 	polygon.material = ShaderMaterial.new()
+	_ramp_texture.width = 1024 # Sharp enough for Constant steps
+	_ramp_texture.gradient = color_ramp
 	_update_gradient()
 
 func init(_name: String, project: Project, parent_layer: base_layer = null):
@@ -68,8 +88,7 @@ func _update_gradient():
 	material.shader = ERASE_SHADER if mode == MODE.ERASE else FILL_SHADER
 	material.set_shader_parameter("start_point", start_point)
 	material.set_shader_parameter("end_point", end_point)
-	material.set_shader_parameter("start_color", start_color)
-	material.set_shader_parameter("end_color", end_color)
+	material.set_shader_parameter("ramp", _ramp_texture)
 	material.set_shader_parameter("shape", shape)
 	emit_changed()
 
@@ -80,8 +99,7 @@ func get_inspector_properties() -> Array:
 	var PropertiesToShow : Dictionary = {}
 	PropertiesToShow["shape,Linear,Radial,Reflected"] = "Gradient"
 	PropertiesToShow["mode,Draw,Erase"] = "Gradient"
-	PropertiesToShow["start_color"] = "Gradient"
-	PropertiesToShow["end_color"] = "Gradient"
+	PropertiesToShow["color_ramp"] = "Gradient"
 	PropertiesToShow["start_point"] = "Gradient"
 	PropertiesToShow["end_point"] = "Gradient"
 	PropertiesView[1].merge(PropertiesToShow)
@@ -108,7 +126,8 @@ func get_copy(_name: String = "copy"):
 	layer.init(_name, parent_project, parent)
 	for k in get_inspector_properties()[1].keys(): # Copy Properties
 		var property : String = k.get_slice(",", 0).get_slice(":", 0)
-		layer.set(property, get(property))
+		var value = get(property)
+		layer.set(property, value.duplicate() if value is Gradient else value)
 	return layer
 
 ## The gradient's start/end in canvas pixels, following the layer's position/rotation/scale.

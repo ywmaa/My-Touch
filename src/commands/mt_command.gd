@@ -20,6 +20,7 @@ const TYPES := {
 	"points": "\"x,y x,y ...\" (or [[x, y], ...] in JSON), canvas pixels",
 	"floats": "\"a b c ...\" (or [a, b, ...] in JSON)",
 	"enum": "one of the listed options (name or index)",
+	"gradient": "color ramp stops as offset:color, optionally after linear, constant or smooth: \"smooth 0:#000000 0.5:#ff0000 1:#ffffff\"",
 	"layer": "a layer name",
 	"path": "a file path",
 }
@@ -118,6 +119,12 @@ static func coerce(value, spec : Dictionary) -> Array:
 			if value is Array and value.size() >= 3:
 				return [Color(value[0], value[1], value[2], value[3] if value.size() > 3 else 1.0), ""]
 			return [null, "%s must be a color" % spec.name]
+		"gradient":
+			if value is Gradient: return [value, ""]
+			if value is String:
+				var parsed := GradientText.from_text(value)
+				return [parsed[0], "%s: %s" % [spec.name, parsed[1]] if parsed[1] != "" else ""]
+			return [null, "%s must be a color ramp like \"0:#000000 1:#ffffff\"" % spec.name]
 		"vector2":
 			var numbers := _numbers(value)
 			if numbers.size() != 2:
@@ -253,6 +260,7 @@ static func _json_value(value):
 	if value is Vector2: return [value.x, value.y]
 	if value is Vector2i: return [value.x, value.y]
 	if value is PackedStringArray: return Array(value)
+	if value is Gradient: return GradientText.to_text(value)
 	return value
 
 ## Returned by a command's run to report a failure: return MTCommand.fail("why").

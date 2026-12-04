@@ -109,7 +109,7 @@ func _mark_mixed_values():
 		var mixed := false
 		if selected.size() > 1 and !(current_object.get(key) is Callable):
 			for layer in selected:
-				if layer.get(key) != current_object.get(key):
+				if !_same_value(layer.get(key), current_object.get(key)):
 					mixed = true
 					break
 		var plain := name_label.text.trim_prefix("≈ ")
@@ -238,4 +238,6 @@ static func _same_value(a, b) -> bool:
 		return is_equal_approx(a, b)
 	if a is Vector2 or a is Color:
 		return a.is_equal_approx(b)
+	if a is Gradient and b is Gradient: # Ramps are replaced on each edit: compare the stops
+		return a.offsets == b.offsets and a.colors == b.colors and a.interpolation_mode == b.interpolation_mode
 	return a == b
