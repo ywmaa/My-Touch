@@ -333,7 +333,7 @@ Projects and history:
   Recent projects list in File > Projects shows them like the drafts.
 
 Painting mode (View menu):
-- ✅ **Painting mode** (View > Painting mode, `view.painting_mode`): only the canvas (the other
+- ✅ **Painting mode** (View > Painting mode or Tab, `view.painting_mode`): only the canvas (the other
   panels, project tabs and rulers hide; the layout comes back as it was), and a toolbar with
   Draw, Erase, undo / redo, the layers panel button, the drawer toggle and the color circles.
   Remembered for the next start. Picking a layout from the View menu ends it.

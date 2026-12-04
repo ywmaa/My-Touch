@@ -76,7 +76,7 @@ const MENU = [
 	{ menu="View/Snap to guides", command="toggle_snap_to_guides", checked="guides_snap" },
 	{ menu="View/Clear guides", command="clear_guides" },
 	{ menu="View/-" },
-	{ menu="View/Painting mode", command="toggle_painting_mode", checked="painting_mode_on" },
+	{ menu="View/Painting mode", command="toggle_painting_mode", checked="painting_mode_on", shortcut="Tab" },
 	{ menu="View/Layouts", submenu="layouts" },
 	{ menu="View/-" },
 	{ menu="View/New floating window", command="new_window", needs_subwindows=true }, # Not on web/Android/iOS: no separate windows
@@ -94,6 +94,15 @@ const MENU = [
 
 func _input(event: InputEvent) -> void:
 	left_cursor.position = get_global_mouse_position() + Vector2(-32, 32)
+	# Tab: painting mode on / off. Taken here, before Godot uses Tab to move the focus (the menu
+	# shortcut would never see it); in a text field Tab stays the field's.
+	if event is InputEventKey and event.keycode == KEY_TAB and event.pressed and !event.echo \
+			and !event.ctrl_pressed and !event.alt_pressed and !event.shift_pressed and !event.meta_pressed:
+		var focused := get_viewport().gui_get_focus_owner()
+		if !(focused is LineEdit or focused is TextEdit):
+			get_viewport().set_input_as_handled()
+			set_painting_mode(!ToolsManager.painting_mode)
+			return
 	for tool in ToolsManager.TOOLS:
 		if tool.tool_button_shortcut == event.as_text() and ToolsManager.is_tool_shown(tool):
 			ToolsManager.assign_tool(tool.tool_name,ToolsManager.TOOLS.find(tool))
