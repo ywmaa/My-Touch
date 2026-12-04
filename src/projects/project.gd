@@ -16,6 +16,25 @@ var undo_redo : UndoRedo
 ## Changes folded into single undo steps (scripts): they still count as work, e.g. for drafts.
 var grouped_changes : int = 0
 
+## Changes the canvas size as an undo step. Quick changes in a row (dragging a size field) merge
+## into one. Paint layers lose the pixels outside a smaller canvas, so undo puts them all back.
+func set_canvas_size_with_undo(new_size : Vector2) -> void:
+	new_size = new_size.round().max(Vector2.ONE)
+	if new_size == canvas_size:
+		return
+	var saved := {}
+	for layer in _all_layers(layers_container.layers):
+		if layer is raster_layer:
+			saved[layer] = layer.get_image()
+	undo_redo.create_action("Canvas Size", UndoRedo.MERGE_ENDS)
+	undo_redo.add_do_property(self, "canvas_size", new_size)
+	undo_redo.add_undo_property(self, "canvas_size", canvas_size)
+	for layer in saved:
+		# Deferred: after the size is back, whatever order the undo calls run in
+		undo_redo.add_undo_method(func(): layer.restore_all_pixels.call_deferred(saved[layer]))
+	undo_redo.commit_action()
+	need_save = true
+
 ## How many changes the history holds, counting each step of a grouped script.
 func get_change_count() -> int:
 	return (undo_redo.get_history_count() if undo_redo else 0) + grouped_changes

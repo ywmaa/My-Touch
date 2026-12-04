@@ -214,6 +214,22 @@ Bucket Tool: Switch Color.
 
 ### canvas
 
+#### `canvas.resize`
+
+Changes the canvas size. Layers keep their size and place (from the top left corner); paint layers lose what falls outside a smaller canvas until undone. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `width` | int (0 to 16384) | 0 | canvas width in pixels (0: keep) |
+| `height` | int (0 to 16384) | 0 | canvas height in pixels (0: keep) |
+
+Returns: the new size [width, height]
+
+```
+canvas.resize width=1024 height=1024
+canvas.resize height=600
+```
+
 #### `canvas.snapshot`
 
 A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.

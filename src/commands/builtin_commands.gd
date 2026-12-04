@@ -75,6 +75,11 @@ static func register_all(r):
 		.with_examples(["example.open index=0"])
 
 	# --- canvas
+	r.register("canvas.resize", "Changes the canvas size. Layers keep their size and place (from the top left corner); paint layers lose what falls outside a smaller canvas until undone. One undo step.",
+		[MTCommand.param("width", "int", "canvas width in pixels (0: keep)", 0, {"min": 0, "max": 16384}),
+		MTCommand.param("height", "int", "canvas height in pixels (0: keep)", 0, {"min": 0, "max": 16384})],
+		func(a): return canvas_resize(a)).with_result("the new size [width, height]") \
+		.with_examples(["canvas.resize width=1024 height=1024", "canvas.resize height=600"])
 	r.register("canvas.snapshot", "A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
 		[MTCommand.param("path", "path", "save the PNG here instead of returning it", ""),
 		MTCommand.param("layer", "layer", "only this paint (RASTER) layer", ""),
@@ -714,3 +719,11 @@ static func example_open(a : Dictionary):
 static func script_run(r, a : Dictionary):
 	var result : Dictionary = await r.run_script(a.text, a.one_undo_step)
 	return result if result.ok else MTCommand.fail("Line %d: %s" % [result.get("line", 0), result.get("error", "")])
+
+## width or height 0: keep it.
+static func canvas_resize(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var size := Vector2(a.width if a.width > 0 else project.canvas_size.x, a.height if a.height > 0 else project.canvas_size.y)
+	project.set_canvas_size_with_undo(size)
+	return [project.canvas_size.x, project.canvas_size.y]

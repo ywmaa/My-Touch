@@ -230,7 +230,7 @@ Foundation:
   graph and the custom shader layer will add commands to the same registry (e.g. create a node,
   set a shader uniform, compile a shader layer), so agents and scripts can use them as soon as
   they exist.
-- 🚧 **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
+- ✅ **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
   can be one undo step.
   - ✅ Scripts (`script.run`, `--run`, `--run-file`, chained calls) are one undo step per project
     ("Script (N steps)"), also when they stop at an error; `one_undo_step=false` keeps every
@@ -240,7 +240,10 @@ Foundation:
   - ✅ Adding a layer (Add menu and `layer.add`) is an undo step; undoing a delete puts the layer
     back where it was.
   - ✅ Importing or pasting an image is an undo step (`layer.convert_to_raster` already was).
-  - ⬜ Check the rest: project-level settings (canvas size, guides are done), resources.
+  - ✅ Canvas size (Project Settings panel and the new `canvas.resize`): an undo step, quick changes
+    in a row merge, and undo puts back the paint pixels a smaller canvas cut off. Guides already
+    had undo. Not undone on purpose: anti-aliasing (a view setting, not saved), brush texture
+    resources (assets, not picture content), tool settings.
 - ⬜ Front ends:
   - ✅ **CLI:** `my-touch -- --run "<command>; <command>"` and `--run-file script.txt` (run, then
     quit unless `--keep-open`; exit code 1 on errors). Simple-line scripts work, loops ⬜

@@ -441,6 +441,15 @@ class _DabBatch extends Node2D:
 			draw_texture_rect(texture, dab[0], false, dab[1])
 
 ## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
+## Puts back every pixel saved before a canvas size change, once that change is undone (a
+## smaller canvas cut some off).
+func restore_all_pixels(image : Image):
+	if image == null or image.is_empty():
+		return
+	if pixels.size != get_canvas_size():
+		_resize_pixels(get_canvas_size())
+	write_region(image, Vector2i.ZERO)
+
 func _resize_pixels(canvas_size : Vector2i):
 	var image := get_image()
 	pixels.size = canvas_size
