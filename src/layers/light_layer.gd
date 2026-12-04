@@ -27,7 +27,7 @@ const LIGHT_TEXTURE_SIZE := 256
 	set(v):
 		light_range = v
 		_apply()
-## How high the light is above the canvas (for normal maps).
+## How high a point light is above the canvas, in canvas pixels (for normal maps).
 @export var light_height : float = 64.0:
 	set(v):
 		light_height = v
@@ -44,6 +44,12 @@ const LIGHT_TEXTURE_SIZE := 256
 @export var shadow_smoothing : float = 2.0:
 	set(v):
 		shadow_smoothing = v
+		_apply()
+## How high a directional light (the sun) stands, in degrees: 0 along the canvas, 90 straight
+## above (for normal maps).
+@export var light_elevation : float = 45.0:
+	set(v):
+		light_elevation = v
 		_apply()
 ## What the lights don't reach looks like this (white: no darkening).
 @export var ambient_color : Color = Color(0.35, 0.37, 0.45):
@@ -118,7 +124,15 @@ func _apply():
 		return
 	light.color = light_color
 	light.energy = energy
-	light.height = light_height
+	if light is DirectionalLight2D:
+		# Godot's directional height is a mix between along the canvas (0) and straight down (1),
+		# normalized: this mix gives the light that elevation
+		var t := tan(deg_to_rad(clampf(light_elevation, 0.0, 89.9)))
+		light.height = t / (1.0 + t)
+		light.shadow_item_cull_mask = base_layer.OCCLUDERS_FOR_DIRECTIONAL_LIGHTS
+	else:
+		light.height = light_height
+		light.shadow_item_cull_mask = base_layer.OCCLUDERS_FOR_POINT_LIGHTS
 	light.shadow_enabled = cast_shadows
 	light.shadow_color = light_shadow_color
 	light.shadow_filter_smooth = shadow_smoothing
@@ -143,7 +157,10 @@ func get_inspector_properties() -> Array:
 	view[1]["energy:minvalue:0.0:maxvalue:16.0:step:0.05"] = "Light"
 	if light_type == E_TYPE.POINT:
 		view[1]["light_range:minvalue:1:maxvalue:8000:step:1"] = "Light"
-	view[1]["light_height:minvalue:0:maxvalue:2000:step:1"] = "Light"
+	if light_type == E_TYPE.POINT:
+		view[1]["light_height:minvalue:0:maxvalue:2000:step:1"] = "Light"
+	else:
+		view[1]["light_elevation:minvalue:0:maxvalue:90:step:1"] = "Light"
 	view[1]["cast_shadows"] = "Light"
 	if cast_shadows:
 		view[1]["light_shadow_color"] = "Light"
@@ -155,7 +172,8 @@ func get_property_descriptions() -> Dictionary:
 	return {
 		"light_type": "Point: shines around its position; Directional: like the sun, everywhere, from the layer's rotation",
 		"light_range": "radius of a point light, canvas pixels",
-		"light_height": "height above the canvas (for normal maps)",
+		"light_height": "a point light's height above the canvas, canvas pixels (for normal maps)",
+		"light_elevation": "a directional light's height in degrees: 0 along the canvas, 90 straight above (for normal maps)",
 		"cast_shadows": "layers set to cast shadows \"From lights\" block this light",
 		"ambient_color": "what the lights don't reach looks like this (white: no darkening); the topmost visible light layer's is used",
 	}

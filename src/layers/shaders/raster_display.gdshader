@@ -26,6 +26,10 @@ void fragment() {
 		vec4 stroke = texture(stroke_buffer, UV) * stroke_opacity * selected(UV);
 		layer = stroke_erase ? layer * (1.0 - stroke.a) : stroke + layer * (1.0 - stroke.a);
 	}
+	// Always set: a shader that writes NORMAL_MAP anywhere gets lit from it, and its default
+	// (0, 0, 1) decodes to a tilted surface (lit off-center, with a hard dark edge). Flat is
+	// (0.5, 0.5, 1).
+	NORMAL_MAP = vec3(0.5, 0.5, 1.0);
 	if (use_normal_map) {
 		vec4 normal_pixel = texture(normal_texture, UV); // Premultiplied
 		vec3 encoded = normal_pixel.a > 0.0 ? normal_pixel.rgb / normal_pixel.a : vec3(0.5, 0.5, 1.0);

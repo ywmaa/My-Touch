@@ -159,6 +159,12 @@ Every layer gets an **Effect type**: 2D or 3D.
   `layer.add type=LIGHT`): point or directional (from the layer's rotation), color, energy,
   range, height, cast shadows (color, smoothing), ambient darkening (the topmost visible light
   layer's). ⬜ Light blend modes, light textures (cookies).
+  Fixed (2026-12-04): "From lights" shadows vanished after any layer change (the canvas
+  stripped every node inside the layers when re-adding them, occluders included; now it only
+  takes off the layer nodes); paint layers were lit as if tilted (their shader's unset normal
+  map decoded to a slanted surface: off-center light with a hard dark edge); directional lights
+  put the shapes in their own shadow (they need the other side culled: each shape has an occluder
+  set for each light kind) and ignored height (now "Elevation" in degrees, for normal maps).
 - ✅ **Occluders:** generated from each casting layer's alpha (`BitMap.opaque_to_polygons` →
   LightOccluder2D), rebuilt when the layer changes.
 - ✅ **Normal maps:** a paint layer picks another paint layer as its normal map (Layer Inspector

@@ -23,16 +23,24 @@ func _draw() -> void:
 		
 	draw_set_transform(position, rotation, scale)
 
+## The layer nodes placed by the last render, to take off again before the next one.
+var _placed : Array[Node] = []
+
 func rerender():
 	remove_children(self)
 	if current_project == null:
 		return
 	render(self, current_project.layers_container.layers)
 
+## Takes off the layer nodes (and whatever else sits directly on the canvas), but not what's inside
+## a layer's node: its light occluders, shadow sprite, display... stay with it.
 func remove_children(node: Node):
+	for placed in _placed:
+		if is_instance_valid(placed) and placed.get_parent():
+			placed.get_parent().remove_child(placed)
+	_placed.clear()
 	for child in node.get_children():
 		node.remove_child(child)
-		remove_children(child)
 
 func _process(_delta):
 #	if Input.is_action_just_pressed("mouse_left"):
@@ -59,6 +67,7 @@ func render(p:Node, layers_array:Array[base_layer], _parent_layer:base_layer=nul
 		if instance.get_parent():
 			instance.get_parent().remove_child(instance)
 		p.add_child(instance)
+		_placed.append(instance)
 		layer.refresh()
 		render(instance, layer.children, layer) # Add Children
 		instance.owner = self

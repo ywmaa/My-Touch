@@ -357,6 +357,10 @@ enum E_SHADOW_MODE { FAKE, FROM_LIGHTS }
 
 var _occluders : Node2D
 var _occluders_dirty : bool = true
+## Light occluder sets (occluder_light_mask / a light's shadow_item_cull_mask): point and
+## directional lights need the shape's opposite sides culled to keep the shape itself lit.
+const OCCLUDERS_FOR_POINT_LIGHTS := 2
+const OCCLUDERS_FOR_DIRECTIONAL_LIGHTS := 4
 
 ## Builds (or removes) the light occluders from the texture's opaque pixels.
 func _update_occluders(source : Array) -> void:
@@ -391,12 +395,17 @@ func _update_occluders(source : Array) -> void:
 	var bitmap := BitMap.new()
 	bitmap.create_from_image_alpha(image, 0.5)
 	for outline in bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 1.5):
-		var occluder := LightOccluder2D.new()
-		var polygon := OccluderPolygon2D.new()
-		polygon.polygon = outline
-		polygon.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE # Only the far side casts: the shape itself stays lit
-		occluder.occluder = polygon
-		_occluders.add_child(occluder)
+		# Only the far side casts, so the shape itself stays lit. Which side is "far" comes out
+		# opposite for point and directional lights: one set for each
+		for culling in [[OccluderPolygon2D.CULL_CLOCKWISE, OCCLUDERS_FOR_POINT_LIGHTS],
+				[OccluderPolygon2D.CULL_COUNTER_CLOCKWISE, OCCLUDERS_FOR_DIRECTIONAL_LIGHTS]]:
+			var occluder := LightOccluder2D.new()
+			var polygon := OccluderPolygon2D.new()
+			polygon.polygon = outline
+			polygon.cull_mode = culling[0]
+			occluder.occluder = polygon
+			occluder.occluder_light_mask = culling[1]
+			_occluders.add_child(occluder)
 
 # -----------------------------------------------------------------------
 #   3D shadow effect: the shadow a real light casts on the ground, with the
