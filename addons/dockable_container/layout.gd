@@ -32,7 +32,9 @@ var _root: DockableLayoutNode = DockableLayoutPanel.new()
 
 
 func _init() -> void:
-	resource_name = "Layout"
+	# A loaded file sets its name before the script runs: keep that name
+	if resource_name == "":
+		resource_name = "Layout"
 
 
 func set_root(value: DockableLayoutNode, should_emit_changed := true) -> void:

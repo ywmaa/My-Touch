@@ -4,7 +4,7 @@ class_name MTLayouts
 ## Default, Tablet, Mobile, Photoshop-like and Clip Studio Paint-like are built in and can't be
 ## deleted or replaced; saved layouts are
 ## files in the app data (layouts/<name>.tres). The layout in use when the app closes still comes
-## back at the next start, whichever it is.
+## back at the next start, whichever it is, and each project keeps its own (ProjectLayouts).
 
 const BUILTIN := ["Default", "Tablet", "Mobile", "Photoshop-like", "Clip Studio Paint-like"]
 ## Built-in layouts that are plain layout files (the others adapt to the window in editor.gd).

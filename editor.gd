@@ -172,6 +172,7 @@ func _process(_delta):
 # Called when the node enters the scene tree for the first time.
 func _ready():
 	_setup_view_render()
+	ProjectsManager.project_switched.connect(_on_project_switched)
 	
 	## Mobile Notch
 	if OS.get_name() == "Android" || OS.get_name() ==  "iOS": 
@@ -274,6 +275,8 @@ func _ready():
 			graph_only_mode()
 		else:
 			default_mode_switch()
+	# A project opened before the layout above came in gets its own back
+	_apply_project_layout(ProjectsManager.current_project)
 	if mt_globals.get_config("painting_mode"): # Left in painting mode last time
 		set_painting_mode(true)
 	await get_tree().process_frame
@@ -746,6 +749,7 @@ func quit() -> void:
 	# Whatever layout is in use comes back next time (built-in ones too, else an older saved
 	# layout would win, and changes made to Default would be lost)
 	ResourceSaver.save(get_layout_to_save(), SAVED_LAYOUT_PATH)
+	ProjectLayouts.remember(ProjectsManager.current_project, get_layout_to_save())
 	ProjectsManager.save_pending_drafts()
 	get_tree().quit()
 	quitting = false
@@ -982,6 +986,30 @@ func default_mode_switch() -> void:
 	else:
 		print("Error: Can't Load Layout")
 	view_center()
+## Each project keeps the layout it was last used with: the one being left is remembered, the
+## one switched to brings its own back (a project that never had one keeps the current layout).
+func _on_project_switched(previous : Project, current : Project) -> void:
+	if previous:
+		ProjectLayouts.remember(previous, get_layout_to_save())
+	if current:
+		if !current.project_saved.is_connected(_on_project_saved):
+			current.project_saved.connect(_on_project_saved.bind(current))
+		_apply_project_layout(current)
+
+func _on_project_saved(project : Project) -> void:
+	# Saving may have given it a new path: remember the layout under that one too
+	if project == ProjectsManager.current_project:
+		ProjectLayouts.remember(project, get_layout_to_save())
+
+func _apply_project_layout(project : Project) -> void:
+	var stored := ProjectLayouts.recall(project)
+	if stored == null:
+		return
+	if ToolsManager.painting_mode:
+		_layout_before_painting = stored # Shown when painting mode ends
+	else:
+		layout.set_layout(stored)
+
 ## The layout the user arranged: in painting mode the panels are hidden, so the one from before.
 func get_layout_to_save() -> DockableLayout:
 	return _layout_before_painting if ToolsManager.painting_mode and _layout_before_painting else layout.layout

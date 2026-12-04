@@ -1,11 +1,17 @@
 extends Node
 
+## After the current project changes (the editor keeps each project's layout with it).
+signal project_switched(previous : Project, current : Project)
+
 var projects : Array[Project]
 var current_project : Project:
 	set(value):
 		if current_project and mt_globals.get_config("save_inactive_project") and current_project != _closing_project:
 			current_project.save_project()
+		var previous := current_project
 		current_project = value
+		if previous != value:
+			project_switched.emit(previous, value)
 		if !current_project:
 			return
 		if !current_project.undo_redo:
@@ -112,6 +118,7 @@ func close_project(index:int):
 	else:
 		current_project = null
 		projects.clear()
+	ProjectLayouts.forget(_closing_project)
 	_closing_project = null
 
 func on_import_image_clipboard():

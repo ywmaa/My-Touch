@@ -406,6 +406,12 @@ Canvas:
   position below; colors and ramps can be dropped on it. The toolbar's two colors are the first
   and last stops. Commands take ramps as text: `color_ramp="smooth 0:#000000 0.5:#ff0000
   1:#ffffff"` (`layer.set`, `gradient.set`). Projects with two-color gradients still load.
+- ✅ **Each project remembers its layout:** switching project tabs, closing, saving or quitting
+  keeps the project's panel layout in the app data (`project_layouts/`, by the project's path),
+  without the project having to be saved; opening it again brings that layout back. A project
+  that never had one keeps the layout in use. New projects nobody saved are remembered only while
+  open (their `unnamed` paths get reused). Also fixed: layouts loaded from files kept the name
+  "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
 
 ---
 
