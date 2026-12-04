@@ -8,6 +8,11 @@ class_name MCPServer
 ##   stdin/stdout (the app's own prints are silenced so stdout stays clean)
 ## - a local HTTP port (Preferences: "Live server", port), MCP "Streamable HTTP": POST /mcp with
 ##   a JSON-RPC message, the answer as JSON. Only on this computer (127.0.0.1).
+## - Web: the page hosting the app (an iframe's parent, or the page that opened it) sends the
+##   same JSON-RPC messages with postMessage and gets the answers back the same way. Pages of the
+##   app's own site always can; other sites only with "Live server" on, and the user allows each
+##   site once per session. The app posts {jsonrpc: "2.0", method: "mytouch/ready"} to its
+##   parent / opener when it's ready for messages.
 ##
 ## Commands that save or overwrite files ask the user first, as set in Preferences.
 
@@ -50,6 +55,8 @@ func _ready():
 	var args := OS.get_cmdline_user_args()
 	if args.has("--mcp"):
 		start_stdio()
+	if OS.has_feature("web"):
+		_start_web()
 	var flag := args.find("--live-server")
 	if flag != -1:
 		_forced_port = args[flag + 1].to_int() if flag + 1 < args.size() and args[flag + 1].is_valid_int() else int(mt_globals.get_config("live_server_port"))
@@ -58,6 +65,7 @@ func _process(_delta):
 	_process_stdio()
 	_update_http_listener()
 	_process_http()
+	_process_web()
 
 # -----------------------------------------------------------------------
 #                                 stdio
@@ -118,6 +126,8 @@ func _answer_stdio(line : String):
 # -----------------------------------------------------------------------
 
 func _update_http_listener():
+	if OS.has_feature("web"): # Browsers can't listen on ports: the page talks with postMessage
+		return
 	var wanted : bool = mt_globals.get_config("live_server") or _forced_port != -1
 	var port : int = _forced_port if _forced_port != -1 else int(mt_globals.get_config("live_server_port"))
 	if wanted and (_tcp == null or port != _tcp_port):
@@ -164,7 +174,7 @@ func get_status() -> Dictionary:
 		state = "working"
 	elif since >= 0.0 and since < IN_USE_SECONDS:
 		state = "in_use"
-	elif is_listening() or _stdin_thread != null:
+	elif is_listening() or _stdin_thread != null or _web_callback != null:
 		state = "online"
 	elif listen_error != "":
 		state = "error"
@@ -173,6 +183,7 @@ func get_status() -> Dictionary:
 		"http": http_on, "listening": is_listening(), "port": port,
 		"url": "http://127.0.0.1:%d/mcp" % port,
 		"started_by_flag": _forced_port != -1, "stdio": _stdin_thread != null,
+		"web": _web_callback != null, "web_sites_allowed": _web_sites.keys().filter(func(site): return _web_sites[site]),
 		"error": listen_error, "busy_tool": busy_tool,
 		"requests": request_count, "seconds_since_last_request": since,
 		"agents": agents, "writes_approved_for_session": _writes_approved_for_session,
@@ -227,6 +238,105 @@ func _http_reply(peer : StreamPeerTCP, status : int, body : String, extra_header
 	var bytes := body.to_utf8_buffer()
 	var head := "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n%sConnection: keep-alive\r\n\r\n" % [status, reason, bytes.size(), extra_headers]
 	peer.put_data(head.to_utf8_buffer() + bytes)
+
+# -----------------------------------------------------------------------
+#                          Web (postMessage)
+# -----------------------------------------------------------------------
+
+## Listens to the page's messages, keeps only JSON-RPC requests (as text, so the app never
+## handles page objects) and remembers who sent each, for the answer. Fixed code, no page data.
+const _WEB_JS := """
+(function () {
+	if (window.mtWeb) return;
+	var sources = {};
+	var next = 1;
+	window.mtWeb = {
+		onMessage: null,
+		reply: function (id, text, origin) {
+			var source = sources[id];
+			delete sources[id];
+			if (!source) return;
+			try { source.postMessage(JSON.parse(text), origin === 'null' ? '*' : origin); } catch (e) {}
+		},
+		announce: function (text) {
+			var targets = [];
+			if (window.parent && window.parent !== window) targets.push(window.parent);
+			if (window.opener) targets.push(window.opener);
+			targets.forEach(function (target) {
+				try { target.postMessage(JSON.parse(text), '*'); } catch (e) {}
+			});
+		},
+	};
+	window.addEventListener('message', function (event) {
+		var data = event.data;
+		if (typeof data === 'string') {
+			try { data = JSON.parse(data); } catch (e) { return; }
+		}
+		// Only requests: answers and other pages' messages aren't for the app
+		if (!data || typeof data !== 'object' || data.jsonrpc !== '2.0' || typeof data.method !== 'string') return;
+		if (!event.source || !window.mtWeb.onMessage) return;
+		var id = next++;
+		sources[id] = event.source;
+		window.mtWeb.onMessage(JSON.stringify(data), event.origin, id, event.origin === window.location.origin);
+	});
+})();
+"""
+
+var _web_callback : JavaScriptObject
+## Messages waiting, handled one at a time in order: [{text, origin, id, same_site}].
+var _web_queue : Array = []
+var _web_busy : bool = false
+## Other sites the user answered for this session: origin -> allowed.
+var _web_sites : Dictionary = {}
+
+func _start_web():
+	JavaScriptBridge.eval(_WEB_JS, true)
+	var bridge = JavaScriptBridge.get_interface("mtWeb") # Untyped: its members are JS functions
+	if bridge == null:
+		return
+	_web_callback = JavaScriptBridge.create_callback(_on_web_message)
+	bridge.onMessage = _web_callback
+	bridge.announce(JSON.stringify({"jsonrpc": "2.0", "method": "mytouch/ready",
+		"params": {"server": SERVER_NAME, "protocolVersion": PROTOCOL_VERSION}}))
+	status_changed.emit()
+
+func _on_web_message(args : Array):
+	if args.size() < 4:
+		return
+	_web_queue.append({"text": str(args[0]), "origin": str(args[1]), "id": args[2], "same_site": bool(args[3])})
+
+func _process_web():
+	if _web_busy or _web_queue.is_empty():
+		return
+	_web_busy = true
+	var message : Dictionary = _web_queue.pop_front()
+	var response : Dictionary
+	if message.same_site or await _web_site_allowed(message.origin):
+		response = await handle_message(message.text, "web")
+	else:
+		var request = JSON.parse_string(message.text)
+		var id = request.get("id") if request is Dictionary else null
+		response = _error(id, -32001, "My Touch doesn't take commands from %s (the user didn't allow it, or Live server is off in Preferences)" % message.origin) if id != null else {}
+	if !response.is_empty():
+		var bridge = JavaScriptBridge.get_interface("mtWeb")
+		if bridge:
+			bridge.reply(message.id, JSON.stringify(response), message.origin)
+	_web_busy = false
+
+## Pages of other sites: only with Live server on, and the user says yes once per session.
+func _web_site_allowed(origin : String) -> bool:
+	if !mt_globals.get_config("live_server"):
+		return false
+	if _web_sites.has(origin):
+		return _web_sites[origin]
+	var dialog = preload("res://UI/windows/accept_dialog/accept_dialog.tscn").instantiate()
+	dialog.dialog_text = "The page %s wants to control My Touch: run its commands, see the canvas and your projects.\n\nAllow it for this session?" % origin
+	dialog.get_ok_button().text = "Allow"
+	dialog.add_cancel_button("Deny")
+	mt_globals.main_window.add_child(dialog)
+	_web_sites[origin] = await dialog.ask() == "ok"
+	status_changed.emit()
+	return _web_sites[origin]
 
 # -----------------------------------------------------------------------
 #                               JSON-RPC / MCP

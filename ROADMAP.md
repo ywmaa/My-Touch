@@ -251,7 +251,10 @@ Foundation:
   - ✅ **Live server** (`src/commands/mcp_server.gd`): MCP over stdio (`--no-header -- --mcp`, the
     app's own prints silenced so stdout stays clean) and MCP HTTP on 127.0.0.1 (Preferences >
     Live server, port 7464 by default). Messages are handled one at a time in order; snapshots
-    come back as images. ⬜ Web (postMessage) transport; Android uses the local port.
+    come back as images. ✅ Web (postMessage): the page hosting the Web version (iframe parent or
+    opener) posts the same JSON-RPC messages and gets the answers back; the app posts
+    `mytouch/ready` when it can take them. Same-site pages always can, other sites only with
+    Live server on and the user allowing the site for the session. Android uses the local port.
     (Was: MCP over stdio and a local port.) The app stays open (with or without a
     window), the agent lists the commands from the registry and calls them, and the user can
     watch the canvas change.

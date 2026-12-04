@@ -264,6 +264,8 @@ func describe_markdown() -> String:
 	md += "\n```\n" + api.scripts.example + "\n```\n\n## Connecting an AI agent (MCP)\n\n"
 	md += "- **The agent starts the app** (stdio): command `my-touch` (or `godot --path <project>`) with arguments `--no-header -- --mcp`. Add `--headless` for no window (no GPU drawing then).\n"
 	md += "- **The app is already open** (HTTP): turn on Preferences > Live server, then connect to `http://127.0.0.1:7464/mcp` (the port is in Preferences). Only this computer can connect.\n"
+	md += "- **The Web version, from the page hosting it** (postMessage): the page that embeds the app in an iframe (or opened it) posts the same JSON-RPC messages to it and gets the answers as messages. Wait for `{jsonrpc: \"2.0\", method: \"mytouch/ready\"}` from the app first. Pages of the app's own site always can; other sites only with Preferences > Live server on, after the user allows the site.\n"
+	md += "  ```js\n  frame.contentWindow.postMessage({jsonrpc: \"2.0\", id: 1, method: \"tools/call\", params: {name: \"layer_add\", arguments: {type: \"RASTER\"}}}, \"*\");\n  window.addEventListener(\"message\", (event) => { if (event.data.id === 1) console.log(event.data.result); });\n  ```\n"
 	md += "- Every command is an MCP tool, named with _ for the dots (`layer_add` is `layer.add`). `canvas_snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).\n\n## Parameter types\n\n"
 	for type in api.param_types:
 		md += "- `%s`: %s\n" % [type, api.param_types[type]]
