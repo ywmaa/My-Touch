@@ -309,6 +309,58 @@ Backlog:
 - ⬜ Headless runs without a GPU (CI/servers): brushes and fills render on the GPU, so this needs
   a software fallback or a limited command set. Not planned now.
 
+## Phase 8: painting mode, touch, layouts and projects
+
+Goal: a calm, touch-first way to paint, layouts people arrange themselves, and projects that
+keep their whole history.
+
+Projects and history:
+- ⬜ **Undo history saved in the project file:** a loaded project can still undo and redo what was
+  done before it was saved. Today's history is Godot UndoRedo actions holding Callables, which
+  can't be saved, so this needs a history of plain data: each step records what changed
+  (layer properties by layer id, layers placed / removed with their data, paint regions as
+  before / after images, selection masks, canvas size). Stored next to the project (big pixel
+  regions as files in the project data folder), with a size limit in Preferences.
+- ⬜ **Start with the projects view:** when the app finds drafts or known project paths, it opens
+  with only a projects view (no top bar, no panels); the editor appears once a project is
+  chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
+  started with a project to open, it opens that project directly.
+- ⬜ **Thumbnails for saved projects** too (drafts already have them), shown in the projects view.
+
+Painting mode (View menu):
+- ⬜ **Painting mode:** shows only the brush tool, undo / redo, the layers panel button, the
+  drawer toggle and the color circles.
+- ⬜ In painting mode, **draw and erase are two tools** of their own: the same brush tool code
+  underneath, each holding its own preset (draw on Draw, erase on Erase by default).
+- ⬜ In painting mode, **two vertical sliders on the left:** brush size and strength / opacity
+  (like F and Shift+F).
+- ⬜ **The layers panel gets a + button:** adds a layer above the selected one, of the same type.
+- ⬜ **The color circles open the color picker directly** (today they open the drawer).
+
+Touch:
+- ⬜ **Gestures:** two-finger tap = undo, three-finger tap = redo; holding one finger still picks
+  the color under it (shown while picking, and it becomes the current color; drag to pick
+  elsewhere); one finger that starts moving before the hold paints as usual; a quick pinch
+  outwards fits the whole canvas in view and resets the rotation, while normal pinching zooms
+  as today.
+
+Layouts and panels:
+- ⬜ **Layouts as files** (app-wide, not per project): save the current layout under a name, pick
+  any layout from the View menu. Default, Tablet and Mobile are built-in layouts in the same
+  list (can't be deleted); replaces today's fixed layout items and "user layout".
+- ⬜ **Drag and drop panels anywhere,** including sides that have no panel yet (e.g. no left
+  dock), with a preview of where the panel will land before dropping.
+- ⬜ **Bigger layer rows** in the layers tree: roomy rectangles with the thumbnail, like other
+  photo apps, instead of thin cards.
+
+Canvas:
+- ⬜ **Mouse wheel scrolling feels 1:1** with the content (today it doesn't feel natural).
+- ⬜ **Dragging guides is hard:** make guides easy to grab and move (look at it together with
+  the user: hit area, which tool, ruler drag).
+- ⬜ **The shading reference as a temporary layer:** when dropped on the canvas it shows in the
+  layers list as a "temp" layer that can be moved, rotated and reordered like layers (its order
+  decides what it shows above), but it never goes into renders and exports.
+
 ---
 
 ## Order
@@ -320,3 +372,6 @@ Backlog:
 5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)
 6. Phase 7: decided. Start the command registry and `api.describe` early (even before
    the front ends), so new features register their commands as they are built
+7. Phase 8: requested by the user (2026-12-04). Small ones first (color circles, layer rows,
+   + button, wheel scrolling, saved thumbnails), then painting mode, touch gestures, the
+   projects view, layouts, and the saved history last (the biggest change)
