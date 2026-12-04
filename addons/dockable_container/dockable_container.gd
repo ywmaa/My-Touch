@@ -99,7 +99,17 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	assert(get_viewport().gui_is_dragging(), "FIXME: should only be called when dragging")
 	if event is InputEventMouseMotion:
-		var local_position := get_local_mouse_position()
+		# My Touch: from the event (not the cursor), so drags work with touch and pen too
+		var local_position: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		# My Touch: over a tab bar the tab joins that panel (Godot's own drop), so no preview
+		for i in range(1, _panel_container.get_child_count()):
+			var tab_bar := (_panel_container.get_child(i) as DockablePanel).get_tab_bar()
+			if tab_bar.is_visible_in_tree() and tab_bar.get_global_rect().has_point(event.position):
+				_drag_edge = MARGIN_NONE
+				_drag_panel = null
+				_drag_n_drop_panel.set_forced_full(false)
+				fit_child_in_rect(_drag_n_drop_panel, Rect2())
+				return
 		# My Touch: near the outer edge, the panel docks along that whole side (a new dock)
 		_drag_edge = _edge_at(local_position)
 		if _drag_edge != MARGIN_NONE:
@@ -138,11 +148,14 @@ func _can_drop_data(_position: Vector2, data) -> bool:
 
 
 func _drop_data(_position: Vector2, data) -> void:
-	var from_node := get_node(data.from_path) as DockablePanel
+	var source := _drag_source(data)
+	if source.is_empty():
+		return
+	var from_node: DockablePanel = source[0]
 	if from_node == _drag_panel and _drag_panel.get_child_count() == 1:
 		return
 
-	var moved_tab := from_node.get_tab_control(data.tabc_element)
+	var moved_tab := from_node.get_tab_control(source[1])
 	if moved_tab is DockableReferenceControl:
 		moved_tab = moved_tab.reference_to
 	if not _is_managed_node(moved_tab):
@@ -282,14 +295,31 @@ func get_tab_count() -> int:
 
 
 func _can_handle_drag_data(data) -> bool:
-	if data is Dictionary and data.get("type") == "tabc_element":
-		var tabc := get_node_or_null(data.get("from_path"))
-		return (
-			tabc
-			and tabc.has_method("get_tabs_rearrange_group")
-			and tabc.get_tabs_rearrange_group() == rearrange_group
-		)
-	return false
+	return not _drag_source(data).is_empty()
+
+
+## The panel and tab index a dragged tab comes from, or [] if it isn't one of our tabs.
+## My Touch: Godot 4.7 drags tabs as {type "tab", from_path = the TabBar, tab_index}; older
+## versions as {type "tabc_element", from_path = the TabContainer, tabc_element}. Takes both.
+func _drag_source(data) -> Array:
+	if not data is Dictionary:
+		return []
+	var from := get_node_or_null(data.get("from_path", NodePath()))
+	var index: int
+	if data.get("type") == "tabc_element":
+		index = data.get("tabc_element", -1)
+	elif data.get("type") == "tab" and from is TabBar:
+		index = data.get("tab_index", -1)
+		while from and not from is DockablePanel:
+			from = from.get_parent()
+	else:
+		return []
+	var panel := from as DockablePanel
+	if not panel or panel.get_parent() != _panel_container or index < 0 or index >= panel.get_tab_count():
+		return []
+	if panel.get_tabs_rearrange_group() != maxi(0, rearrange_group):
+		return []
+	return [panel, index]
 
 
 func _is_managed_node(node: Node) -> bool:
