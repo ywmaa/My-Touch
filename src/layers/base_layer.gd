@@ -263,13 +263,31 @@ const FAKE_SHADOW_SHADER : Shader = preload("res://src/layers/shaders/fake_shado
 var _shadow_sprite : Sprite2D
 var _shadow_bounds := Rect2i() # The opaque part of the texture (its bottom is the base line)
 
+## Marks the shadow's own nodes inside a layer's node (left out of ShapeSnapshot's copies).
+const HELPER_META := "mt_shadow_helper"
+
 ## The texture whose alpha is the layer's shape, and the sprite showing it (for its placement).
-## Layers made of pixels return them; others can't cast a fake shadow yet.
+## Layers made of pixels return theirs; layers drawn by nodes (uses_shape_snapshot) a drawing of
+## their nodes, made while they cast a shadow ([] until it's drawn).
 func get_shadow_source() -> Array:
-	return []
+	if !uses_shape_snapshot() or !cast_shadow:
+		return []
+	if !is_instance_valid(_shape_snapshot):
+		_shape_snapshot = ShapeSnapshot.new(self)
+	return _shape_snapshot.source()
 
 func supports_fake_shadow() -> bool:
-	return !get_shadow_source().is_empty()
+	return uses_shape_snapshot() or !get_shadow_source().is_empty()
+
+## Layers drawn by nodes (vector strokes, text, gradients) cast shadows from a drawing of them.
+func uses_shape_snapshot() -> bool:
+	return false
+
+## Changes whenever the layer's shape does (ShapeSnapshot redraws it then). Cheap: checked often.
+func get_shape_signature():
+	return null
+
+var _shape_snapshot : ShapeSnapshot
 
 ## Forgets the shape's bounds: call when the pixels changed.
 func shadow_content_changed():
@@ -280,6 +298,9 @@ func shadow_content_changed():
 func update_shadow():
 	var source := get_shadow_source() # [texture, sprite drawing it, parent node for the shadow]
 	_update_occluders(source)
+	if !cast_shadow and is_instance_valid(_shape_snapshot): # No shadow: no drawing of the shape either
+		_shape_snapshot.queue_free()
+		_shape_snapshot = null
 	if !cast_shadow or shadow_mode != E_SHADOW_MODE.FAKE or source.is_empty() or source[0] == null:
 		if is_instance_valid(_shadow_sprite):
 			_shadow_sprite.queue_free()
@@ -290,6 +311,7 @@ func update_shadow():
 	var parent : Node = source[2]
 	if !is_instance_valid(_shadow_sprite):
 		_shadow_sprite = Sprite2D.new()
+		_shadow_sprite.set_meta(HELPER_META, true)
 		_shadow_sprite.show_behind_parent = true
 		_shadow_sprite.material = ShaderMaterial.new()
 		(_shadow_sprite.material as ShaderMaterial).shader = FAKE_SHADOW_SHADER
@@ -308,9 +330,10 @@ func update_shadow():
 	var top_left := sprite.offset - (texture_size * 0.5 if sprite.centered else Vector2.ZERO)
 	# Laid on the ground from the base line: a point h above the base goes h * length along the
 	# shadow's direction
-	var base := Vector2(0.0, top_left.y + _shadow_bounds.end.y)
-	var ground := _shadow_ground_transform()
 	var sprite_transform := sprite.transform if sprite != parent else Transform2D.IDENTITY
+	# The base line in the parent's space (the texture may sit anywhere in it, e.g. ShapeSnapshot)
+	var base := Vector2(0.0, (sprite_transform * Vector2(0.0, top_left.y + _shadow_bounds.end.y)).y)
+	var ground := _shadow_ground_transform()
 	_shadow_sprite.transform = Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * sprite_transform
 	var material := _shadow_sprite.material as ShaderMaterial
 	material.set_shader_parameter("shadow_color", shadow_color)
@@ -376,6 +399,7 @@ func _update_occluders(source : Array) -> void:
 	var parent : Node = source[2]
 	if !is_instance_valid(_occluders):
 		_occluders = Node2D.new()
+		_occluders.set_meta(HELPER_META, true)
 		_occluders_dirty = true
 	if _occluders.get_parent() != parent:
 		if _occluders.get_parent():

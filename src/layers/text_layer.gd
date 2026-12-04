@@ -114,6 +114,12 @@ func get_copy(_name: String = "copy"):
 func get_local_bounds() -> Rect2:
 	return Rect2(Vector2.ZERO, Vector2(text_label.get_content_width(), text_label.get_content_height()))
 
+func uses_shape_snapshot() -> bool:
+	return true
+
+func get_shape_signature():
+	return [text, font, font_weight]
+
 func get_rect() -> Rect2:
 	var text_size = Vector2(text_label.get_content_width(),text_label.get_content_height())
 	return Rect2(position,text_size*scale)

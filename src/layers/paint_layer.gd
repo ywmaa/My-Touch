@@ -81,6 +81,15 @@ func get_copy(_name: String = "copy"):
 func get_rect() -> Rect2:
 	return Rect2()
 
+func uses_shape_snapshot() -> bool:
+	return true
+
+func get_shape_signature():
+	var points := 0
+	for stroke in strokes:
+		points = points * 31 + stroke.points.size() + int(stroke.size * 8.0) + stroke.mode
+	return [strokes.size(), points]
+
 ## Area covered by the strokes (gradients cover the whole canvas).
 func get_local_bounds() -> Rect2:
 	var bounds := Rect2()

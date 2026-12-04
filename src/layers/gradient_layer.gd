@@ -117,6 +117,12 @@ func get_size():
 func get_rect() -> Rect2:
 	return Rect2(position, get_size())
 
+func uses_shape_snapshot() -> bool:
+	return true
+
+func get_shape_signature():
+	return [start_point, end_point, shape, mode, GradientText.to_text(color_ramp)]
+
 ## The canvas area, where the gradient is visible.
 func get_local_bounds() -> Rect2:
 	return Rect2(Vector2.ZERO, get_size())

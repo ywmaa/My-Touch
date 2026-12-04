@@ -146,7 +146,9 @@ Every layer gets an **Effect type**: 2D or 3D.
     ✅ Done for paint and image layers (Layer Inspector "Shadow" group, `layer.set
     cast_shadow=true shadow_direction=300 ...`): color and opacity, direction, length, offset,
     softness, fade; laid on the ground from the shape's base line (found automatically, updated
-    when the pixels change). ⬜ Vector brush, gradient and text layers (no texture yet).
+    when the pixels change). ✅ Vector brush, gradient and text layers too (fake and from
+    lights): a copy of their nodes is drawn into a viewport of their own when their shape changes
+    (`src/layers/shape_snapshot.gd`, checked 4 times a second while they cast a shadow).
 - ✅ **Ground plane, 2D and 3D shadow effect** (per layer, Shadow > Effect):
   - *2D:* the shadow shaped directly (direction, length), the fake shadow above.
   - *3D:* the layer stands upright on the ground and a light (azimuth, elevation) casts its
