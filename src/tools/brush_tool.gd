@@ -357,6 +357,22 @@ func start_drawing(_start_pos):
 	elif brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		current_stroke.type = Stroke.TYPE.TEXTURE
 		current_stroke.custom_texture = current_brush_texture_resource
+	_clip_to_selection(current_stroke)
+
+## A stroke drawn while pixels are selected only shows inside them (as on paint layers).
+func _clip_to_selection(stroke : Stroke) -> void:
+	var selection : PixelSelection = ToolsManager.current_project.selection
+	if selection == null or !selection.has_selection():
+		return
+	var bounds := selection.get_bounds()
+	var mask : Image
+	if bounds.has_area():
+		mask = selection.image.get_region(bounds)
+		mask.convert(Image.FORMAT_L8) # Premultiplied white: the brightness is how selected
+	else: # An empty selection: nothing shows
+		mask = Image.create(1, 1, false, Image.FORMAT_L8)
+	# Stroke points are canvas positions, so the canvas-space mask goes where it is on the canvas
+	stroke.set_clip(mask, Vector2(bounds.position))
 
 #var cached_to_draw_mouse_moves : PackedVector2Array
 func mouse_moved(event : InputEventMouseMotion):

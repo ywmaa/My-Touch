@@ -72,7 +72,9 @@ Design:
   magic wand, replace/add/subtract/intersect (Shift, Alt, Shift+Alt), select all/none/invert,
   marching ants, undoable. Paint layer strokes are clipped to it (merge and live preview), bucket
   fills stay inside it, `selection.fill` / `selection.clear_pixels` on paint layers.
-  `selection.*` commands. Vector brush layers aren't clipped yet ⬜
+  `selection.*` commands. Vector brush strokes are clipped too: each stroke keeps the selection it
+  was drawn in (saved with it, cropped to the selected area) and its shader shows it only inside,
+  for drawing and erasing, so changing the selection later doesn't change old strokes.
 - ✅ 2.9 Faster undo snapshots on big canvases: only the changed area is read back (a viewport
   that size copies it), the stroke's "before" in the frame it already waits for its last dabs.
   A small stroke on 4000x3000: 103 ms -> 20 ms; 8000x6000: 440 ms -> 20 ms (this PC). Undoable

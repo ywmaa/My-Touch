@@ -32,7 +32,17 @@ const GRADIENT_EXTENT := 32768.0
 @export var fill_size : Vector2i
 ## Pixels the fill grows by, so it reaches under the soft edges of the lines.
 @export var fill_grow : int = 1
+## Strokes drawn inside a pixel selection: that selection as an L8 PNG (white = selected), placed
+## at clip_position in the stroke's space. The stroke only shows inside it, wherever the selection
+## goes afterwards. Empty: not clipped.
+@export var clip_mask_png : PackedByteArray = []:
+	set(v):
+		clip_mask_png = v
+		_clip_texture = null
+		_line_material_kind = "" # Clipped strokes use other materials
+@export var clip_position : Vector2
 var _fill_texture : ImageTexture
+var _clip_texture : ImageTexture
 var stroke_node: Node2D = Line2D.new()
 var size_curve: Curve = Curve.new()
 var color_gradiant: Gradient = Gradient.new()
@@ -46,6 +56,8 @@ var texture_erase_material : Material = preload("res://src/layers/shaders/textur
 const gradient_fill_shader : Shader = preload("res://src/layers/shaders/gradient_fill.gdshader")
 const gradient_erase_shader : Shader = preload("res://src/layers/shaders/gradient_erase.gdshader")
 const bucket_fill_shader : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
+const clip_draw_shader : Shader = preload("res://src/layers/shaders/stroke_clip_draw.gdshader")
+const clip_erase_shader : Shader = preload("res://src/layers/shaders/stroke_clip_erase.gdshader")
 
 func _create_stroke_node() -> Node2D:
 	if type == TYPE.FILL:
@@ -166,6 +178,23 @@ func set_fill(p_mask: Image, p_position: Vector2, p_color: Color, p_grow: int):
 	_fill_texture = ImageTexture.create_from_image(p_mask)
 	update()
 
+## Clips the stroke by a mask (L8, white = shown) placed at p_position in the stroke's space.
+func set_clip(p_mask: Image, p_position: Vector2):
+	clip_position = p_position
+	clip_mask_png = p_mask.save_png_to_buffer()
+	_clip_texture = ImageTexture.create_from_image(p_mask)
+	queue_update()
+
+func is_clipped() -> bool:
+	return !clip_mask_png.is_empty()
+
+func _get_clip_texture() -> ImageTexture:
+	if _clip_texture == null and is_clipped():
+		var image := Image.new()
+		if image.load_png_from_buffer(clip_mask_png) == OK:
+			_clip_texture = ImageTexture.create_from_image(image)
+	return _clip_texture
+
 func update_fill():
 	var sprite := stroke_node as Sprite2D
 	if _fill_texture == null and !fill_mask_png.is_empty():
@@ -206,6 +235,8 @@ func update_line2D():
 	line.gradient = color_gradiant
 	# Textured strokes get their own material copy (it holds their color), made once
 	var material_kind := ("erase" if mode == MODE.ERASE else "draw") + ("_texture" if type == TYPE.TEXTURE else "")
+	if is_clipped() and _get_clip_texture():
+		material_kind += "_clip"
 	if material_kind != _line_material_kind or (line.material == null) != (material_kind == "draw"):
 		_line_material_kind = material_kind
 		match material_kind:
@@ -213,6 +244,14 @@ func update_line2D():
 			"draw_texture": line.material = texture_material.duplicate()
 			"erase": line.material = erase_material
 			"erase_texture": line.material = texture_erase_material.duplicate()
+			"draw_clip", "draw_texture_clip", "erase_clip", "erase_texture_clip":
+				var clip_material := ShaderMaterial.new()
+				clip_material.shader = clip_erase_shader if mode == MODE.ERASE else clip_draw_shader
+				clip_material.set_shader_parameter("tint", type == TYPE.TEXTURE)
+				clip_material.set_shader_parameter("clip_mask", _clip_texture)
+				clip_material.set_shader_parameter("clip_position", clip_position)
+				clip_material.set_shader_parameter("clip_size", Vector2(_clip_texture.get_size()))
+				line.material = clip_material
 	match type:
 		TYPE.CIRCLE:
 			line.points = points
