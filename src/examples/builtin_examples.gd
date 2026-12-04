@@ -148,13 +148,15 @@ static func open(index : int) -> Dictionary:
 		var values := BuiltinCommands.values_of(tool)
 		if !values.is_empty():
 			tool_settings[tool] = values
+	var was_paused : bool = ProjectsManager.drafts_paused # e.g. --no-drafts
 	ProjectsManager.drafts_paused = true # Building it isn't the user's work: no draft
 	var result : Dictionary = await Commands.run_script(EXAMPLES[index])
-	ProjectsManager.drafts_paused = false
+	ProjectsManager.drafts_paused = was_paused
 	for tool in tool_settings:
 		BuiltinCommands.tool_set(tool, tool_settings[tool])
 	var project := ProjectsManager.current_project
 	if project and result.ok:
 		project.undo_redo.clear_history()
+		project.grouped_changes = 0 # The script's steps aren't the user's work either
 		project.need_save = false
 	return result
