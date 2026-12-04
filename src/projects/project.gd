@@ -9,6 +9,10 @@ class_name Project
 @export var reference_background : Dictionary = {}
 ## Guides over the canvas: [{"vertical": bool, "position": canvas pixels}]. Never exported.
 @export var guides : Array = []
+## The Reference Panel's images: [{file (in the data folder), zoom, center}] (see ReferenceImages).
+@export var reference_images : Array = []
+## Colors picked from the reference images, newest first.
+@export var reference_colors : Array = []
 @export var canvas_size : Vector2:
 	set(value):
 		emit_signal("canvas_size_changed", canvas_size, value)

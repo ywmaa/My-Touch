@@ -1025,6 +1025,32 @@ Changes a reference layer: opacity, scale, position, visible (layer.set works to
 reference.set opacity=0.5
 ```
 
+### reference_image
+
+#### `reference_image.add`
+
+Adds an image file to the Reference Panel (copied into the project, undoable). Returns its index.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the image file |
+
+```
+reference_image.add path=/home/me/refs/hands.jpg
+```
+
+#### `reference_image.list`
+
+The Reference Panel's images: index, file (in the project's data folder), zoom, center; and the colors picked from them.
+
+#### `reference_image.remove`
+
+Removes an image from the Reference Panel (undoable).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | its index (reference_image.list) |
+
 ### script
 
 #### `script.run`

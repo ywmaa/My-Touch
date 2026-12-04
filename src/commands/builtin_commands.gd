@@ -189,6 +189,16 @@ static func register_all(r):
 	r.register("reference.info", "The project's reference layers: name, position, scale, opacity, visible, settings (empty list when there are none).", [],
 		func(_a): return reference_info())
 
+	# --- Reference Panel images (kept with the project, never part of the picture)
+	r.register("reference_image.add", "Adds an image file to the Reference Panel (copied into the project, undoable). Returns its index.",
+		[MTCommand.param("path", "path", "the image file")],
+		func(a): return reference_image_add(a)).with_examples(["reference_image.add path=/home/me/refs/hands.jpg"])
+	r.register("reference_image.list", "The Reference Panel's images: index, file (in the project's data folder), zoom, center; and the colors picked from them.", [],
+		func(_a): return reference_image_list())
+	r.register("reference_image.remove", "Removes an image from the Reference Panel (undoable).",
+		[MTCommand.param("index", "int", "its index (reference_image.list)")],
+		func(a): return reference_image_remove(a))
+
 	# --- guides (over the canvas, never exported)
 	r.register("guide.add", "Adds a guide line over the canvas (the Selection tool snaps to guides).",
 		[MTCommand.param("vertical", "bool", "a vertical line (at x), else horizontal (at y)"), MTCommand.param("position", "float", "canvas pixels")],
@@ -725,6 +735,24 @@ static func reference_remove(a : Dictionary):
 		return MTCommand.fail("No reference layer to remove")
 	ToolsManager.current_project.layers_container.delete_layer_with_undo(layer)
 	return layer.name
+
+static func reference_image_add(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var index := ReferenceImages.add_file(ToolsManager.current_project, a.path)
+	return index if index >= 0 else MTCommand.fail("Can't read an image at " + a.path)
+
+static func reference_image_list():
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var images : Array = []
+	for i in project.reference_images.size():
+		var entry : Dictionary = project.reference_images[i]
+		images.append({"index": i, "file": entry.file, "zoom": entry.get("zoom", 1.0), "center": entry.get("center", Vector2(0.5, 0.5))})
+	return {"images": images, "colors": project.reference_colors.map(func(c): return "#" + c.to_html(c.a < 1.0))}
+
+static func reference_image_remove(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	return true if ReferenceImages.remove(ToolsManager.current_project, a.index) else MTCommand.fail("No reference image %d" % a.index)
 
 static func reference_info():
 	if _needs_project(): return _needs_project()

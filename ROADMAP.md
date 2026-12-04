@@ -389,6 +389,14 @@ Canvas:
   its own render layer, which the canvas render skips, so exports, thumbnails, fills and the color
   picker never see it; the view shows a second render of the same scene only while there is one.
   It can't hold other layers. Old projects' backgrounds turn into reference layers on load.
+- ✅ **Reference Panel fixed and reworked:** images are kept with the project (copied into its
+  data folder, with each one's zoom and position) and added with the + button, by dropping
+  image files on the panel or pasting with Ctrl+V. Wheel zooms at the pointer (same direction as
+  the canvas), middle or Shift drag pans, double-click fits. Click or drag on the image to pick a
+  color for the current tool (read from the image itself, so it works in floating windows too);
+  picked colors line up under it, click one to use it again or drag it onto the canvas or a
+  picker. Commands `reference_image.add / list / remove`. Removed the Material Maker gradient
+  slot (no gradient in the app takes more than two colors) and the broken Godot 3 color slots.
 
 ---
 

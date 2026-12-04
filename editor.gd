@@ -1127,6 +1127,12 @@ func import_image() -> void:
 
 #Handle dropped files
 func on_files_dropped(files : PackedStringArray) -> void:
+	# Images dropped on a Reference Panel go into it
+	var at := get_drop_position()
+	for panel in find_children("*", "PanelContainer", true, false):
+		if panel.has_method("add_files") and panel.is_visible_in_tree() and panel.get_global_rect().has_point(at):
+			panel.add_files(files)
+			return
 	# Images dropped on the project tabs open as new projects instead of layers.
 	open_files(files, $VBoxContainer/ProjectTabs.get_global_rect().has_point(get_drop_position()))
 
