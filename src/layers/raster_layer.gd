@@ -197,22 +197,60 @@ func _sprite_node(texture : Texture2D, at : Vector2, shader : Shader) -> Sprite2
 func _copy_node(image : Image, at : Vector2i) -> Sprite2D:
 	return _sprite_node(ImageTexture.create_from_image(image), at, COPY_SHADER)
 
+## Reads only rect of the pixels (premultiplied): a viewport that size copies it with the next
+## frame, so big canvases aren't read back whole (tens of milliseconds at 4000x3000). The pixels
+## must not change in that frame.
+func read_region(rect : Rect2i) -> Image:
+	var reading := _start_region_read(rect)
+	await RenderingServer.frame_post_draw
+	return _finish_region_read(reading)
+
+func _start_region_read(rect : Rect2i) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.size = rect.size
+	viewport.transparent_bg = true
+	viewport.disable_3d = true
+	viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var sprite := _sprite_node(pixels.get_texture(), Vector2.ZERO, COPY_SHADER)
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(rect)
+	viewport.add_child(sprite)
+	_viewports_parent().add_child(viewport)
+	return viewport
+
+static func _finish_region_read(viewport : SubViewport) -> Image:
+	var image := viewport.get_texture().get_image()
+	viewport.queue_free()
+	return image
+
 ## Puts back pixels saved by undo/redo.
 func write_region(image : Image, at : Vector2i):
 	await _draw_once([_copy_node(image, at)])
 	if cast_shadow:
 		shadow_content_changed()
 
-## Changes the pixels with the nodes (drawn once) as one undoable action.
-func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i) -> void:
+## Undoable changes of this layer, one at a time: each one's "before" must include the last.
+var _undo_busy := false
+
+## Changes the pixels with the nodes (drawn once) as one undoable action. Only the changed area
+## is read back (before and after), not the whole canvas. before: that area already read.
+func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before : Image = null) -> void:
 	rect = rect.intersection(Rect2i(Vector2i.ZERO, get_canvas_size()))
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		for node in nodes:
 			node.free()
 		return
-	var before := get_image().get_region(rect)
+	if _undo_busy:
+		before = null # Read before another change landed: read it again after
+	while _undo_busy:
+		await RenderingServer.frame_post_draw
+	_undo_busy = true
+	if before == null:
+		before = await read_region(rect)
 	await _draw_once(nodes)
-	var after := get_image().get_region(rect)
+	var after := await read_region(rect)
+	_undo_busy = false
 	if cast_shadow:
 		shadow_content_changed() # The shape may have grown or shrunk
 	if !parent_project or !parent_project.undo_redo:
@@ -320,12 +358,16 @@ func end_stroke():
 	(commit.material as ShaderMaterial).set_shader_parameter("opacity", _stroke_opacity)
 	_apply_selection(commit.material)
 	_merging = true
-	# Wait for the last dabs to be in the buffer before merging it
+	# Wait for the last dabs to be in the buffer before merging it. The pixels don't change in
+	# that frame: read the area's "before" for undo meanwhile
+	rect = rect.intersection(Rect2i(Vector2i.ZERO, get_canvas_size()))
+	var reading := _start_region_read(rect) if rect.size.x > 0 and rect.size.y > 0 and !_undo_busy else null
 	await RenderingServer.frame_post_draw
+	var before : Image = _finish_region_read(reading) if reading else null
 	# The merge and hiding the preview land in the same frame (the pixels render before the canvas)
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
-	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect)
+	await _apply_with_undo("Erase" if _stroke_erase else "Paint Stroke", [commit], rect, before)
 	_merging = false
 	stroke_merged.emit()
 	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting

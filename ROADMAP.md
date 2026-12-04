@@ -73,8 +73,10 @@ Design:
   marching ants, undoable. Paint layer strokes are clipped to it (merge and live preview), bucket
   fills stay inside it, `selection.fill` / `selection.clear_pixels` on paint layers.
   `selection.*` commands. Vector brush layers aren't clipped yet ⬜
-- ⬜ 2.9 Faster undo snapshots on big canvases: read back only the changed rect (today the
-  whole canvas is read, then cropped)
+- ✅ 2.9 Faster undo snapshots on big canvases: only the changed area is read back (a viewport
+  that size copies it), the stroke's "before" in the frame it already waits for its last dabs.
+  A small stroke on 4000x3000: 103 ms -> 20 ms; 8000x6000: 440 ms -> 20 ms (this PC). Undoable
+  changes of one layer also run one after another now (two fills in a row each undo alone).
 - ⬜ 2.10 Grow a paint layer's pixel area when painting outside it (today it's canvas-sized
   in the layer's own space, so a moved or rotated layer can't be painted past its edges)
 
