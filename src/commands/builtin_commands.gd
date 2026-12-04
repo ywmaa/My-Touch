@@ -84,13 +84,13 @@ static func register_all(r):
 		[MTCommand.param("on", "bool", "true: painting mode, false: back to the panels", true)],
 		func(a): mt_globals.main_window.set_painting_mode(a.on); return ToolsManager.painting_mode) \
 		.with_result("whether painting mode is on").with_examples(["view.painting_mode", "view.painting_mode on=false"])
-	r.register("layout.list", "The panel layouts: built-in ones (Default, Tablet, Mobile; can't be deleted) and saved ones. App-wide, not per project.",
+	r.register("layout.list", "The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like; can't be deleted) and saved ones. App-wide, not per project.",
 		[], func(_a): return {"builtin": MTLayouts.BUILTIN, "saved": Array(MTLayouts.saved())}) \
 		.with_result("{builtin: [names], saved: [names]}")
 	r.register("layout.apply", "Switches to a panel layout (ends painting mode). Same as View > Layouts.",
 		[MTCommand.param("name", "string", "a layout name from layout.list")],
 		func(a): return true if MTLayouts.apply(a.name) else MTCommand.fail("No layout named %s (see layout.list)" % a.name)) \
-		.with_examples(["layout.apply name=Tablet", "layout.apply name=\"My big canvas\""])
+		.with_examples(["layout.apply name=Tablet", "layout.apply name=Photoshop-like", "layout.apply name=\"My big canvas\""])
 	r.register("layout.save", "Saves the current panel layout under a name (replaces a saved layout with that name; built-in names can't be used).",
 		[MTCommand.param("name", "string", "the layout's name")],
 		func(a): return layout_save(a)) \
@@ -587,7 +587,7 @@ static func bucket_fill(a : Dictionary):
 
 static func layout_save(a : Dictionary):
 	var saved_name := MTLayouts.save(a.name)
-	return saved_name if saved_name != "" else MTCommand.fail("Give it a name that isn't Default, Tablet or Mobile")
+	return saved_name if saved_name != "" else MTCommand.fail("Give it a name that isn't a built-in layout's")
 
 static func menu_command(command : String):
 	var editor = mt_globals.main_window

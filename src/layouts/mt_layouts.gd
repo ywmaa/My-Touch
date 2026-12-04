@@ -1,11 +1,17 @@
 class_name MTLayouts
 
 ## Named panel layouts, app-wide (not per project): View > Layouts and the layout.* commands.
-## Default, Tablet and Mobile are built in and can't be deleted or replaced; saved layouts are
+## Default, Tablet, Mobile, Photoshop-like and Clip Studio Paint-like are built in and can't be
+## deleted or replaced; saved layouts are
 ## files in the app data (layouts/<name>.tres). The layout in use when the app closes still comes
 ## back at the next start, whichever it is.
 
-const BUILTIN := ["Default", "Tablet", "Mobile"]
+const BUILTIN := ["Default", "Tablet", "Mobile", "Photoshop-like", "Clip Studio Paint-like"]
+## Built-in layouts that are plain layout files (the others adapt to the window in editor.gd).
+const BUILTIN_FILES := {
+	"photoshop-like": "res://photoshop_like_layout.tres",
+	"clip studio paint-like": "res://clip_studio_like_layout.tres",
+}
 const FOLDER := "user://layouts"
 
 ## Every layout name: the built-in ones first, then the saved ones (sorted).
@@ -38,6 +44,8 @@ static func apply(layout_name : String) -> bool:
 			editor.touch_mode_switch()
 		"mobile":
 			editor.graph_only_mode()
+		var builtin when BUILTIN_FILES.has(builtin):
+			editor.apply_layout_file(BUILTIN_FILES[builtin], builtin)
 		_:
 			var path := _path(layout_name)
 			if !FileAccess.file_exists(path):

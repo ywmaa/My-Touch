@@ -597,6 +597,7 @@ Switches to a panel layout (ends painting mode). Same as View > Layouts.
 
 ```
 layout.apply name=Tablet
+layout.apply name=Photoshop-like
 layout.apply name="My big canvas"
 ```
 
@@ -616,7 +617,7 @@ layout.delete name="Two monitors"
 
 #### `layout.list`
 
-The panel layouts: built-in ones (Default, Tablet, Mobile; can't be deleted) and saved ones. App-wide, not per project.
+The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like; can't be deleted) and saved ones. App-wide, not per project.
 
 Returns: {builtin: [names], saved: [names]}
 

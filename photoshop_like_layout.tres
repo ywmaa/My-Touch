@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="DockableLayout" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://addons/dockable_container/layout_panel.gd" id="1_panel"]
+[ext_resource type="Script" path="res://addons/dockable_container/layout_split.gd" id="2_split"]
+[ext_resource type="Script" path="res://addons/dockable_container/layout.gd" id="3_layout"]
+
+[sub_resource type="Resource" id="Resource_graph"]
+resource_name = "Tabs"
+script = ExtResource("1_panel")
+names = PackedStringArray("Graph")
+current_tab = 0
+
+[sub_resource type="Resource" id="Resource_settings"]
+resource_name = "Tabs"
+script = ExtResource("1_panel")
+names = PackedStringArray("Tool Settings", "Project Settings")
+current_tab = 0
+
+[sub_resource type="Resource" id="Resource_inspector"]
+resource_name = "Tabs"
+script = ExtResource("1_panel")
+names = PackedStringArray("Layer Inspector")
+current_tab = 0
+
+[sub_resource type="Resource" id="Resource_layers"]
+resource_name = "Tabs"
+script = ExtResource("1_panel")
+names = PackedStringArray("Layers Panel")
+current_tab = 0
+
+[sub_resource type="Resource" id="Resource_lower"]
+resource_name = "Split"
+script = ExtResource("2_split")
+direction = 1
+percent = 0.38
+first = SubResource("Resource_inspector")
+second = SubResource("Resource_layers")
+
+[sub_resource type="Resource" id="Resource_column"]
+resource_name = "Split"
+script = ExtResource("2_split")
+direction = 1
+percent = 0.38
+first = SubResource("Resource_settings")
+second = SubResource("Resource_lower")
+
+[sub_resource type="Resource" id="Resource_root"]
+resource_name = "Split"
+script = ExtResource("2_split")
+direction = 0
+percent = 0.78
+first = SubResource("Resource_graph")
+second = SubResource("Resource_column")
+
+[resource]
+resource_name = "Layout"
+script = ExtResource("3_layout")
+root = SubResource("Resource_root")
+hidden_tabs = {}

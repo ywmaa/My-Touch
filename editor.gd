@@ -705,10 +705,9 @@ func quit() -> void:
 	mt_globals.config.set_value("window", "maximized", DisplayServer.window_get_mode())
 	mt_globals.config.set_value("window", "position", DisplayServer.window_get_position())
 	mt_globals.config.set_value("window", "size", DisplayServer.window_get_size())
-	#Save Layout
-	var layout_to_save := get_layout_to_save()
-	if layout_to_save.resource_name != "default_layout" and layout_to_save.resource_name != "touch_layout":
-		ResourceSaver.save(layout_to_save, SAVED_LAYOUT_PATH)
+	# Whatever layout is in use comes back next time (built-in ones too, else an older saved
+	# layout would win, and changes made to Default would be lost)
+	ResourceSaver.save(get_layout_to_save(), SAVED_LAYOUT_PATH)
 	ProjectsManager.save_pending_drafts()
 	get_tree().quit()
 	quitting = false
@@ -918,6 +917,21 @@ func touch_mode_switch() -> void:
 			view_center()
 	else:
 		print("Error: Can't Load Layout")
+## Switches to a built-in layout stored as a file (named so it isn't taken for a user layout).
+func apply_layout_file(path : String, layout_name : String) -> void:
+	set_painting_mode(false)
+	var saved_layout : DockableLayout = load(path)
+	if saved_layout == null:
+		print("Error: Can't Load Layout ", path)
+		return
+	var clone := saved_layout.clone()
+	clone.resource_name = layout_name
+	layout.set_layout(clone)
+	# The view changes size once the layout has sorted itself: fit after that
+	await get_tree().process_frame
+	await get_tree().process_frame
+	view_center()
+
 func default_mode_switch() -> void:
 	set_painting_mode(false)
 	var saved_layout : DockableLayout = load("res://normal_editor_layout.tres")
@@ -964,7 +978,7 @@ func _on_layouts_menu_id_pressed(id : int) -> void:
 		var result : Dictionary = await dialog.enter_text("Save Layout", "Layout name:", "")
 		if result.get("ok", false):
 			var saved_name := MTLayouts.save(result.text)
-			$MessageLabel.show_message("Layout saved: " + saved_name if saved_name != "" else "Not saved: give it a name that isn't Default, Tablet or Mobile")
+			$MessageLabel.show_message("Layout saved: " + saved_name if saved_name != "" else "Not saved: give it a name that isn't a built-in layout's")
 	elif id < LAYOUT_MENU_SAVE:
 		var names := MTLayouts.list()
 		if id < names.size():

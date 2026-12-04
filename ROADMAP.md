@@ -355,8 +355,10 @@ Touch:
   right click (project setting): on the canvas that only cancels the stroke, so they agree.
 
 Layouts and panels:
-- ✅ **Layouts as files** (app-wide, not per project): View > Layouts lists Default, Tablet and
-  Mobile (built in, can't be deleted or replaced) and the saved layouts (`layouts/<name>.tres` in
+- ✅ **Layouts as files** (app-wide, not per project): View > Layouts lists Default, Tablet,
+  Mobile, Photoshop-like (canvas left, one column on the right: tool/project settings, layer
+  properties, layers) and Clip Studio Paint-like (tool settings in a tall left column, layer
+  properties above the layers on the right), all built in, can't be deleted or replaced, and the saved layouts (`layouts/<name>.tres` in
   the app data), with "Save current layout as..." and "Delete a saved layout"; commands
   `layout.list / apply / save / delete`. Replaces the fixed layout items and "User Layout" (the
   layout in use at closing still comes back at the next start).
