@@ -173,7 +173,9 @@ Every layer gets an **Effect type**: 2D or 3D.
 - ✅ **Light layers** (`src/layers/light_layer.gd`, "Light Layer" in the add menu,
   `layer.add type=LIGHT`): point or directional (from the layer's rotation), color, energy,
   range, height, cast shadows (color, smoothing), ambient darkening (the topmost visible light
-  layer's). ⬜ Light blend modes, light textures (cookies).
+  layer's). Point light shapes: Soft, Hard (an even disc), Spot (a 60 degree cone pointing where
+  the layer is rotated) or From a layer (a cookie: another paint or image layer's pixels, live, so
+  a light can be painted). Blend: Add, Subtract (a dark light), Mix.
   Fixed (2026-12-04): "From lights" shadows vanished after any layer change (the canvas
   stripped every node inside the layers when re-adding them, occluders included; now it only
   takes off the layer nodes); paint layers were lit as if tilted (their shader's unset normal

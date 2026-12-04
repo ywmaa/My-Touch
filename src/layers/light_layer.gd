@@ -7,6 +7,10 @@ class_name light_layer
 ## "Ambient" darkens what the lights don't reach (the topmost visible light layer's is used).
 
 enum E_TYPE { POINT, DIRECTIONAL }
+## A point light's shape (its texture). Only append: saved projects store the index.
+enum E_SHAPE { SOFT, HARD, SPOT, LAYER }
+## How the light adds to what it lights. Only append.
+enum E_BLEND { ADD, SUBTRACT, MIX }
 const LIGHT_TEXTURE_SIZE := 256
 
 @export var light_type : E_TYPE = E_TYPE.POINT:
@@ -51,6 +55,30 @@ const LIGHT_TEXTURE_SIZE := 256
 	set(v):
 		light_elevation = v
 		_apply()
+## A point light's shape: soft, a hard-edged disc, a spot (a cone pointing where the layer is
+## rotated), or a texture from another layer (light_texture_layer).
+@export var light_shape : E_SHAPE = E_SHAPE.SOFT:
+	set(v):
+		light_shape = v
+		_apply()
+## The paint or image layer whose pixels shape a "From a layer" point light (a light cookie): its
+## colors tint the light, transparent parts stay dark. Usually hidden. Paint layers follow painting.
+@export var light_texture_layer : String = "":
+	set(v):
+		light_texture_layer = v
+		_apply()
+## The Layer Inspector picks the texture from a list of the paint and image layers (0: none).
+var light_texture : int:
+	get:
+		return _pixel_layer_choices().find(light_texture_layer) + 1
+	set(v):
+		var choices := _pixel_layer_choices()
+		light_texture_layer = choices[v - 1] if v >= 1 and v <= choices.size() else ""
+## Add brightens, Subtract darkens (a "dark light"), Mix tints toward the light's color.
+@export var light_blend : E_BLEND = E_BLEND.ADD:
+	set(v):
+		light_blend = v
+		_apply()
 ## What the lights don't reach looks like this (white: no darkening).
 @export var ambient_color : Color = Color(0.35, 0.37, 0.45):
 	set(v):
@@ -59,7 +87,7 @@ const LIGHT_TEXTURE_SIZE := 256
 
 var holder : _LightHolder = _LightHolder.new()
 var light : Light2D
-static var _light_texture : GradientTexture2D
+static var _shape_textures : Dictionary = {} # E_SHAPE -> Texture2D, made on first use
 
 func init(_name: String, project: Project, parent_layer: base_layer = null):
 	name = _name
@@ -80,6 +108,8 @@ func refresh():
 		if light.get_parent():
 			light.get_parent().remove_child(light)
 		holder.add_child(light) # The canvas strips the holder's children when it re-adds layers
+	if light_shape == E_SHAPE.LAYER:
+		_apply.call_deferred() # The texture's layer may load after this one
 
 func get_size():
 	return Vector2(light_range, light_range) * 2.0
@@ -98,32 +128,62 @@ func _rebuild_light():
 		sun.max_distance = 100000.0
 		light = sun
 	else:
-		var point := PointLight2D.new()
-		point.texture = _get_light_texture()
-		light = point
+		light = PointLight2D.new()
 	light.shadow_filter = Light2D.SHADOW_FILTER_PCF13
 	holder.add_child(light)
 	_apply()
 
-static func _get_light_texture() -> GradientTexture2D:
-	if _light_texture == null:
+## The built-in shapes' textures (white, alpha = how much light), centered on the light.
+static func _shape_texture(shape : E_SHAPE) -> Texture2D:
+	if _shape_textures.has(shape):
+		return _shape_textures[shape]
+	var texture : Texture2D
+	if shape == E_SHAPE.SPOT:
+		# A cone toward +x (the layer's rotation turns it), fading with distance and at its sides
+		var image := Image.create(LIGHT_TEXTURE_SIZE, LIGHT_TEXTURE_SIZE, false, Image.FORMAT_RGBA8)
+		var center := Vector2.ONE * LIGHT_TEXTURE_SIZE * 0.5
+		for y in LIGHT_TEXTURE_SIZE:
+			for x in LIGHT_TEXTURE_SIZE:
+				var offset := (Vector2(x, y) + Vector2(0.5, 0.5) - center) / center.x
+				var distance := offset.length()
+				var side := absf(offset.angle()) / deg_to_rad(30.0) # 1 at the cone's edge (60 degrees wide)
+				var amount := clampf(1.0 - distance, 0.0, 1.0) * (1.0 - smoothstep(0.7, 1.0, side))
+				image.set_pixel(x, y, Color(1, 1, 1, amount))
+		texture = ImageTexture.create_from_image(image)
+	else:
 		var gradient := Gradient.new()
-		gradient.set_color(0, Color.WHITE)
-		gradient.set_color(1, Color(1, 1, 1, 0))
-		_light_texture = GradientTexture2D.new()
-		_light_texture.gradient = gradient
-		_light_texture.fill = GradientTexture2D.FILL_RADIAL
-		_light_texture.fill_from = Vector2(0.5, 0.5)
-		_light_texture.fill_to = Vector2(1.0, 0.5)
-		_light_texture.width = LIGHT_TEXTURE_SIZE
-		_light_texture.height = LIGHT_TEXTURE_SIZE
-	return _light_texture
+		if shape == E_SHAPE.HARD:
+			gradient.offsets = PackedFloat32Array([0.0, 0.97, 1.0])
+			gradient.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+		else:
+			gradient.set_color(0, Color.WHITE)
+			gradient.set_color(1, Color(1, 1, 1, 0))
+		var radial := GradientTexture2D.new()
+		radial.gradient = gradient
+		radial.fill = GradientTexture2D.FILL_RADIAL
+		radial.fill_from = Vector2(0.5, 0.5)
+		radial.fill_to = Vector2(1.0, 0.5)
+		radial.width = LIGHT_TEXTURE_SIZE
+		radial.height = LIGHT_TEXTURE_SIZE
+		texture = radial
+	_shape_textures[shape] = texture
+	return texture
+
+## The point light's texture: the shape's, or the chosen layer's pixels (soft until there is one).
+func _point_texture() -> Texture2D:
+	if light_shape == E_SHAPE.LAYER:
+		var source := _pixel_layer_named(light_texture_layer)
+		if source:
+			return source.get_normal_source_texture()
+		return _shape_texture(E_SHAPE.SOFT)
+	return _shape_texture(light_shape)
 
 func _apply():
 	if !is_instance_valid(light):
 		return
 	light.color = light_color
 	light.energy = energy
+	light.blend_mode = [Light2D.BLEND_MODE_ADD, Light2D.BLEND_MODE_SUB, Light2D.BLEND_MODE_MIX][light_blend]
 	if light is DirectionalLight2D:
 		# Godot's directional height is a mix between along the canvas (0) and straight down (1),
 		# normalized: this mix gives the light that elevation
@@ -137,7 +197,11 @@ func _apply():
 	light.shadow_color = light_shadow_color
 	light.shadow_filter_smooth = shadow_smoothing
 	if light is PointLight2D:
-		(light as PointLight2D).texture_scale = light_range / (LIGHT_TEXTURE_SIZE * 0.5)
+		var point := light as PointLight2D
+		point.texture = _point_texture()
+		# Its longest side spans the range's diameter
+		var longest : float = maxf(point.texture.get_width(), point.texture.get_height()) if point.texture else LIGHT_TEXTURE_SIZE
+		point.texture_scale = light_range * 2.0 / maxf(longest, 1.0)
 	emit_changed()
 
 func get_copy(_name: String = "copy"):
@@ -159,8 +223,12 @@ func get_inspector_properties() -> Array:
 		view[1]["light_range:minvalue:1:maxvalue:8000:step:1"] = "Light"
 	if light_type == E_TYPE.POINT:
 		view[1]["light_height:minvalue:0:maxvalue:2000:step:1"] = "Light"
+		view[1]["light_shape,Soft,Hard,Spot,From a layer"] = "Light"
+		if light_shape == E_SHAPE.LAYER:
+			view[1]["light_texture," + ",".join(["(none)"] + _pixel_layer_choices().map(func(n): return n.replace(",", " ")))] = "Light"
 	else:
 		view[1]["light_elevation:minvalue:0:maxvalue:90:step:1"] = "Light"
+	view[1]["light_blend,Add,Subtract,Mix"] = "Light"
 	view[1]["cast_shadows"] = "Light"
 	if cast_shadows:
 		view[1]["light_shadow_color"] = "Light"
@@ -175,6 +243,9 @@ func get_property_descriptions() -> Dictionary:
 		"light_height": "a point light's height above the canvas, canvas pixels (for normal maps)",
 		"light_elevation": "a directional light's height in degrees: 0 along the canvas, 90 straight above (for normal maps)",
 		"cast_shadows": "layers set to cast shadows \"From lights\" block this light",
+		"light_shape": "a point light's shape: Soft fades out, Hard is an even disc, Spot a 60 degree cone pointing where the layer is rotated, From a layer uses another layer's pixels (light_texture)",
+		"light_texture": "with light_shape \"From a layer\": the paint or image layer shaping the light (its colors tint it, transparent parts get no light); usually hidden",
+		"light_blend": "Add brightens, Subtract darkens (a dark light), Mix tints toward the light's color",
 		"ambient_color": "what the lights don't reach looks like this (white: no darkening); the topmost visible light layer's is used",
 	}
 

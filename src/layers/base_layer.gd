@@ -524,16 +524,24 @@ func _apply_normal_map():
 	pass
 
 func _normal_map_choices() -> Array:
+	return _pixel_layer_choices()
+
+func _normal_map_source() -> base_layer:
+	return _pixel_layer_named(normal_map_layer)
+
+## The names of the other layers with pixels (paint and image layers), for picking one.
+func _pixel_layer_choices() -> Array:
 	if parent_project == null:
 		return []
 	return parent_project._all_layers(parent_project.layers_container.layers) \
 		.filter(func(l): return l != self and l.supports_normal_map()).map(func(l): return l.name)
 
-func _normal_map_source() -> base_layer:
-	if normal_map_layer == "" or parent_project == null:
+## Another paint or image layer by name, once it has pixels (null: none).
+func _pixel_layer_named(layer_name : String) -> base_layer:
+	if layer_name == "" or parent_project == null:
 		return null
 	for layer in parent_project._all_layers(parent_project.layers_container.layers):
-		if layer != self and layer.name == normal_map_layer and layer.supports_normal_map():
+		if layer != self and layer.name == layer_name and layer.supports_normal_map():
 			return layer if layer.get_normal_source_texture() else null
 	return null
 
