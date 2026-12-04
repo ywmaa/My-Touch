@@ -103,6 +103,39 @@ layout_mode = 2
 text = "Save every change automatically (saved projects)"
 config_variable = "save_every_change"
 
+[node name="LiveServer" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Live server: let AI agents use the app (on this computer only)"
+config_variable = "live_server"
+
+[node name="LiveServerPort" type="HBoxContainer" parent="VBoxContainer/TabContainer/General"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="VBoxContainer/TabContainer/General/LiveServerPort"]
+layout_mode = 2
+mouse_filter = 1
+text = "Live server port (http://127.0.0.1:port/mcp):"
+
+[node name="Port" parent="VBoxContainer/TabContainer/General/LiveServerPort" instance=ExtResource("3")]
+layout_mode = 2
+min_value = 1024.0
+max_value = 65535.0
+step = 1.0
+value = 7464.0
+allow_greater = false
+allow_lesser = false
+config_variable = "live_server_port"
+
+[node name="LiveServerAsk" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Ask before an agent saves or overwrites files"
+config_variable = "live_server_ask_before_writing"
+
+[node name="LiveServerRemember" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Ask only once per session"
+config_variable = "live_server_remember_approval"
+
 [node name="Space3" type="Control" parent="VBoxContainer/TabContainer/General"]
 layout_mode = 2
 

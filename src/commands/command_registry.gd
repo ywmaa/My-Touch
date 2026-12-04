@@ -16,14 +16,20 @@ extends Node
 ##   --run "cmd a=1; cmd b=2"   run commands, then quit (add --keep-open to stay)
 ##   --run-file script.txt      run a script file, then quit (add --keep-open to stay)
 ##   --no-drafts                projects made by the run don't become drafts
+##   --mcp                      MCP server on stdin/stdout for AI agents (start with --no-header)
 
 signal command_executed(command_name : String, args : Dictionary, result : Dictionary)
 
 var _commands : Dictionary = {} # name -> MTCommand
 var _automatic_ready : bool = false
 
+## The live server for AI agents (MCP over stdio with -- --mcp, or the local port in Preferences).
+var mcp_server : MCPServer
+
 func _ready():
 	BuiltinCommands.register_all(self)
+	mcp_server = MCPServer.new()
+	add_child(mcp_server)
 	_run_command_line.call_deferred()
 
 # -----------------------------------------------------------------------
@@ -207,7 +213,10 @@ func describe_markdown() -> String:
 	for key in api.how_to_call:
 		md += "- **%s:** %s\n" % [key.capitalize(), api.how_to_call[key]]
 	md += "\nFrom a terminal: `my-touch -- --run \"layer.add type=RASTER name=sky; bucket.fill x=10 y=10 color=#88ccff\"`, "
-	md += "`--run-file script.txt`, `--describe api.json`.\n\n## Parameter types\n\n"
+	md += "`--run-file script.txt`, `--describe api.json`.\n\n## Connecting an AI agent (MCP)\n\n"
+	md += "- **The agent starts the app** (stdio): command `my-touch` (or `godot --path <project>`) with arguments `--no-header -- --mcp`. Add `--headless` for no window (no GPU drawing then).\n"
+	md += "- **The app is already open** (HTTP): turn on Preferences > Live server, then connect to `http://127.0.0.1:7464/mcp` (the port is in Preferences). Only this computer can connect.\n"
+	md += "- Every command is an MCP tool (dots in the names). `canvas.snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).\n\n## Parameter types\n\n"
 	for type in api.param_types:
 		md += "- `%s`: %s\n" % [type, api.param_types[type]]
 	md += "\n## Layer types\n\n" + ", ".join(api.layer_types) + "\n\n## Tools\n\n"

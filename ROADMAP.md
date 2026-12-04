@@ -237,7 +237,11 @@ Foundation:
     quit unless `--keep-open`; exit code 1 on errors). Simple-line scripts work, loops ⬜
   - **Script files:** a readable text format, run step by step (stops at the first error, with
     the line number)
-  - **Live server:** MCP over stdio and a local port. The app stays open (with or without a
+  - ✅ **Live server** (`src/commands/mcp_server.gd`): MCP over stdio (`--no-header -- --mcp`, the
+    app's own prints silenced so stdout stays clean) and MCP HTTP on 127.0.0.1 (Preferences >
+    Live server, port 7464 by default). Messages are handled one at a time in order; snapshots
+    come back as images. ⬜ Web (postMessage) transport; Android uses the local port.
+    (Was: MCP over stdio and a local port.) The app stays open (with or without a
     window), the agent lists the commands from the registry and calls them, and the user can
     watch the canvas change.
   - **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
@@ -256,6 +260,8 @@ Decisions:
   the space form (`layer add`, `brush stroke`) and turn it into the dotted name.
 - **Permissions, all chosen in Preferences:** ask before saving, ask before overwriting files,
   or approve once per session. A setting for each, so the user picks how much to trust.
+  ✅ Done: "Ask before an agent saves or overwrites files" and "Ask only once per session"
+  (commands flagged writes_files ask in the app with Allow / Deny).
 - **Platforms: all.** Desktop (stdio + port), Android (local port), Web (postMessage from the
   page hosting the app). The registry and scripts are the same everywhere, only the transport
   changes.
