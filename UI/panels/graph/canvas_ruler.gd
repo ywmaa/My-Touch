@@ -12,6 +12,8 @@ var graph : Control # The canvas view (MTGraph)
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Numbers of ticks just outside the ruler would be drawn over the panel title or the next panel
+	clip_contents = true
 
 func _process(_delta):
 	if is_visible_in_tree():
@@ -52,11 +54,13 @@ func _draw():
 			for m in range(1, 5):
 				_tick(at + m * minor * zoom, THICKNESS * (0.5 if m == 2 or m == 3 else 0.3), faint)
 		var label := str(int(round(value)))
-		if vertical: # Written along the ruler
-			draw_set_transform(Vector2(THICKNESS - 4.0, at + 3.0), -PI * 0.5)
-			draw_string(font, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, line_color)
-			draw_set_transform(Vector2.ZERO)
-		else:
+		var label_length := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		if vertical: # Written along the ruler, upwards from the tick
+			if at + 3.0 - label_length >= 0.0: # Only whole numbers, not cut at the end
+				draw_set_transform(Vector2(THICKNESS - 4.0, at + 3.0), -PI * 0.5)
+				draw_string(font, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, line_color)
+				draw_set_transform(Vector2.ZERO)
+		elif at + 3.0 >= 0.0:
 			draw_string(font, Vector2(at + 3.0, font_size + 1.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, line_color)
 		value += step
 	# Where the mouse is on the canvas
