@@ -358,8 +358,9 @@ enum E_SHADOW_MODE { FAKE, FROM_LIGHTS }
 var _occluders : Node2D
 var _occluders_dirty : bool = true
 ## Light occluder sets (occluder_light_mask / a light's shadow_item_cull_mask): point and
-## directional lights need the shape's opposite sides culled to keep the shape itself lit.
-const OCCLUDERS_FOR_POINT_LIGHTS := 2
+## directional lights need the shape's opposite sides culled to keep the shape itself lit. Point lights
+## stay on the default bit 1: in Godot 4.7 they cast nothing from occluders on other bits.
+const OCCLUDERS_FOR_POINT_LIGHTS := 1
 const OCCLUDERS_FOR_DIRECTIONAL_LIGHTS := 4
 
 ## Builds (or removes) the light occluders from the texture's opaque pixels.
