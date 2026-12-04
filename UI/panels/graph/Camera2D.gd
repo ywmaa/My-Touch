@@ -4,6 +4,8 @@ enum Cameras { MAIN, SECOND, SMALL }
 
 const KEY_MOVE_ACTION_NAMES := ["ui_left", "ui_right", "ui_up", "ui_down"]
 const CAMERA_SPEED_RATE := 15.0
+## How much one mouse wheel notch zooms (0.15: 15%).
+const WHEEL_ZOOM_STEP := 0.15
 
 var zoom_min := Vector2(0.005, 0.005)
 var zoom_max := Vector2(5,5)
@@ -90,16 +92,19 @@ func _input(event: InputEvent) -> void:
 		drag = true
 	elif event.is_action_released("pan"):
 		drag = false
-	elif event.is_action_pressed("zoom_in", false, true):  # Wheel Up Event
+	elif event.is_action_pressed("zoom_in", false, true) or event.is_action_pressed("zoom_out", false, true):
 		if !drag:
-			zoom_camera(-1)
-	elif event.is_action_pressed("zoom_out", false, true):  # Wheel Down Event
-		if !drag:
-			zoom_camera(1)
+			# Wheel up zooms in, toward the point under the cursor (it stays under the cursor), at
+			# once: the same ratio for every notch, smooth wheels and touchpads by their amount
+			var notches : float = event.factor if event is InputEventMouseButton and event.factor > 0.0 else 1.0
+			var step := pow(1.0 + WHEEL_ZOOM_STEP, notches)
+			var zoom_in : bool = event.is_action_pressed("zoom_in", false, true)
+			zoom_camera_at(zoom.x * (step if zoom_in else 1.0 / step), mouse_pos)
+			update_transparent_checker_offset()
 	elif event is InputEventPanGesture:
-		# Two finger pan on Android, or pan gesture on a laptop touchpad.
-		# Android reports the finger movement divided by 5, scale it back so the canvas follows the fingers.
-		var pan_scale := 5.0 if OS.get_name() == "Android" else 2.0
+		# Two finger pan on Android, or pan gesture on a laptop touchpad: the canvas follows the
+		# fingers 1:1. Android reports the finger movement divided by 5, scale it back.
+		var pan_scale := 5.0 if OS.get_name() == "Android" else 1.0
 		offset = offset + event.delta.rotated(rotation) * 1/zoom * pan_scale
 		update_transparent_checker_offset()
 	elif event is InputEventMagnifyGesture:  # Pinch zoom (Android) or touchpad zoom
@@ -172,9 +177,15 @@ func zoom_camera_at(new_zoom: float, screen_pos: Vector2) -> void:
 	var old_zoom := zoom.x
 	if is_equal_approx(new_zoom, old_zoom):
 		return
-	var from_center := screen_pos - get_viewport_rect().size * 0.5
-	offset += from_center.rotated(rotation) * (1.0 / old_zoom - 1.0 / new_zoom)
+	# Measured rather than computed: whatever the rotation and anchor, the canvas point under
+	# screen_pos before the zoom is put back under it (offset is in canvas space)
+	force_update_scroll()
+	var before := get_canvas_transform().affine_inverse() * screen_pos
 	zoom = Vector2(new_zoom, new_zoom)
+	force_update_scroll()
+	var after := get_canvas_transform().affine_inverse() * screen_pos
+	offset += before - after
+	force_update_scroll()
 	zoom_changed()
 
 

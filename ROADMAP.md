@@ -358,7 +358,10 @@ Layouts and panels:
   drag & drop follow. Only the display changed, saved projects are the same.
 
 Canvas:
-- ⬜ **Mouse wheel scrolling feels 1:1** with the content (today it doesn't feel natural).
+- ✅ **Mouse wheel scrolling feels 1:1** with the content: wheel up zooms in, toward the point
+  under the cursor (it stays there, also when rotated), at once (no lag), the same ratio per
+  notch (smooth wheels by their amount). Pinch zoom keeps the point between the fingers exactly
+  too, and touchpad two-finger panning on desktop follows the fingers 1:1 (it moved 2x).
 - ⬜ **Dragging guides is hard:** make guides easy to grab and move (look at it together with
   the user: hit area, which tool, ruler drag).
 - ⬜ **The shading reference as a temporary layer:** when dropped on the canvas it shows in the
