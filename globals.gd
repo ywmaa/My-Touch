@@ -99,7 +99,11 @@ func _notification(what: int) -> void:
 			config.save("user://cache.ini") # Also keeps window size, recent folders... set elsewhere
 
 func _ready():
-	pass # Replace with function body.
+	# Every color picker opens as an HSV wheel (also those Godot makes inside color buttons),
+	# set once when it's made, so a shape picked in it afterwards stays
+	get_tree().node_added.connect(func(node : Node):
+		if node is ColorPicker:
+			node.picker_shape = ColorPicker.SHAPE_HSV_WHEEL)
 
 
 func has_config(key : String) -> bool:

@@ -305,6 +305,10 @@ Backlog:
   external agent. It drives the app through the same command registry and permissions as the
   live server, and sees the canvas through `canvas.snapshot`. It ships as an addon (not in the
   core) so the core stays agent-neutral and other agents can get their own addons.
+- ⬜ **Sticky floating windows:** two floating panel windows dragged next to each other snap
+  together and then move as a group (dragging one moves the others; pulling one away hard
+  separates it). Later: hard to try on tiling window managers like niri, which place windows
+  themselves, so it needs a desktop where the app can move its own windows.
 - ⬜ Headless runs without a GPU (CI/servers): brushes and fills render on the GPU, so this needs
   a software fallback or a limited command set. Not planned now.
 

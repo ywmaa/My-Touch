@@ -1,7 +1,8 @@
 extends Control
 class_name ToolColors
 
-## The current tool's two colors as overlapping circles in the toolbar (primary in front).
+## The current tool's two colors in the toolbar, each circle in its own button-sized square:
+## stacked in a narrow toolbar, side by side in a wide one, with the swap arrow between them.
 ## Tap a circle to pick its color (a color picker opens right there), tap the arrow to swap them, drag a circle to drop
 ## its color on a picker or on the canvas, drop a color on a circle to set it.
 ## For tools without colors (e.g. the color picker), shows the last tool with colors.
@@ -16,8 +17,7 @@ var _picker : ColorPicker
 var _picking_property := ""
 
 func _ready():
-	var touch := OS.get_name() == "Android" or OS.get_name() == "iOS"
-	custom_minimum_size = Vector2(0, 64 if touch else 34)
+	resized.connect(_update_minimum_size)
 	tooltip_text = "Tool colors: tap to pick a color, drag onto the canvas or a color picker, tap the arrow to swap"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -33,17 +33,41 @@ func _process(_delta):
 		_last_colors = colors
 		queue_redraw()
 
+## The side of one color's square: as wide as the toolbar (touch-friendly width on phones).
+func _cell() -> float:
+	return maxf(size.x if !_side_by_side() else size.y, 24.0)
+
+## The thin row (or column) between the two squares that holds the swap arrow.
+func _gap() -> float:
+	return roundf(_cell() * 0.55)
+
+## Wide toolbar: the squares go side by side, else stacked.
+func _side_by_side() -> bool:
+	return size.x >= size.y * 2.0 + roundf(size.y * 0.55) and size.y > 0.0
+
+func _update_minimum_size():
+	# Stacked: two squares as wide as the toolbar plus the arrow row
+	var wanted := Vector2(0, roundf(size.x * 2.55)) if !_side_by_side() else Vector2.ZERO
+	if custom_minimum_size != wanted:
+		custom_minimum_size = wanted
+
 func _radius() -> float:
-	return minf(size.x, size.y) * 0.34
+	return _cell() * 0.4
 
 func _primary_center() -> Vector2:
-	return size * 0.5 - Vector2.ONE * _radius() * 0.4
+	if _side_by_side():
+		return Vector2(size.x * 0.5 - _gap() * 0.5 - _cell() * 0.5, size.y * 0.5)
+	return Vector2(size.x * 0.5, _cell() * 0.5)
 
 func _secondary_center() -> Vector2:
-	return size * 0.5 + Vector2.ONE * _radius() * 0.4
+	if _side_by_side():
+		return Vector2(size.x * 0.5 + _gap() * 0.5 + _cell() * 0.5, size.y * 0.5)
+	return Vector2(size.x * 0.5, _cell() + _gap() + _cell() * 0.5)
 
 func _swap_center() -> Vector2:
-	return size * 0.5 + Vector2(_radius() * 1.0, -_radius() * 1.0)
+	if _side_by_side():
+		return size * 0.5
+	return Vector2(size.x * 0.5, _cell() + _gap() * 0.5)
 
 func _has_secondary() -> bool:
 	return _tool() != null and SECONDARY_PROPERTY in _tool()
@@ -54,7 +78,7 @@ func _draw():
 	var radius := _radius()
 	if _has_secondary() and _last_colors[1] != null:
 		_draw_swatch(_secondary_center(), radius, _last_colors[1])
-		_draw_swap_arrow(_swap_center(), radius * 0.45)
+		_draw_swap_arrow(_swap_center(), _gap() * 0.42)
 	_draw_swatch(_primary_center(), radius, _last_colors[0])
 
 func _draw_swatch(center : Vector2, radius : float, color : Color):
@@ -65,14 +89,17 @@ func _draw_swatch(center : Vector2, radius : float, color : Color):
 	draw_arc(center, radius, 0.0, TAU, 32, Color.BLACK, 3.0, true)
 	draw_arc(center, radius, 0.0, TAU, 32, Color.WHITE, 1.5, true)
 
-func _draw_swap_arrow(center : Vector2, radius : float):
+## A two-headed arrow pointing at both colors (vertical when stacked): tap it to swap them.
+func _draw_swap_arrow(center : Vector2, half_length : float):
 	var color := get_theme_color("font_color", "Label")
-	draw_arc(center, radius, PI * 0.1, PI * 0.9, 12, color, 1.5, true)
-	for end_angle in [PI * 0.1, PI * 0.9]:
-		var tip := center + Vector2.from_angle(end_angle) * radius
-		var side := 1.0 if end_angle < PI * 0.5 else -1.0
-		draw_line(tip, tip + Vector2(side * radius * 0.5, -radius * 0.25), color, 1.5, true)
-		draw_line(tip, tip + Vector2(0.0, -radius * 0.55), color, 1.5, true)
+	var along := Vector2.RIGHT if _side_by_side() else Vector2.DOWN
+	var across := Vector2(-along.y, along.x)
+	var head := half_length * 0.55
+	draw_line(center - along * half_length, center + along * half_length, color, 1.5, true)
+	for direction in [-1.0, 1.0]:
+		var tip : Vector2 = center + along * half_length * direction
+		draw_line(tip, tip - along * head * direction + across * head, color, 1.5, true)
+		draw_line(tip, tip - along * head * direction - across * head, color, 1.5, true)
 
 ## Which color is under the position: PRIMARY_PROPERTY, SECONDARY_PROPERTY or "".
 func _color_at(pos : Vector2) -> String:
@@ -89,7 +116,7 @@ func _gui_input(event : InputEvent):
 			_press_position = event.position
 		elif _press_position != Vector2.INF and event.position.distance_to(_press_position) < 8.0:
 			_press_position = Vector2.INF
-			if _has_secondary() and event.position.distance_to(_swap_center()) <= _radius() * 0.6:
+			if _has_secondary() and event.position.distance_to(_swap_center()) <= maxf(_gap() * 0.7, 8.0):
 				_swap()
 			elif _color_at(event.position) != "":
 				_open_picker(_color_at(event.position))
