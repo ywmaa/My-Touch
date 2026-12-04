@@ -479,3 +479,93 @@ func _shadow_ground_transform() -> Transform2D:
 	var lift := get_height()
 	# Picture y grows downward: height above the base is -y
 	return Transform2D(Vector2(1, 0), Vector2(across, away), Vector2(-across * lift, lift - away * lift))
+
+# -----------------------------------------------------------------------
+#    Normal map: another layer's pixels shade this one under lights
+#    (paint and image layers: see supports_normal_map)
+# -----------------------------------------------------------------------
+
+const NORMAL_MAP_DESCRIPTION := "another paint layer (painted with the normal map brush) or image layer (an imported normal map) whose colors are this layer's surface directions: light layers shade it. It's placed where that layer is on the canvas; usually hide it"
+
+## The name of the paint or image layer used as this layer's normal map ("" for none). Paint it
+## with the normal map brush, or import a normal map image, and usually hide it.
+@export var normal_map_layer : String = "":
+	set(v):
+		normal_map_layer = v
+		_follow_normal_map_source()
+		_apply_normal_map()
+		emit_changed()
+
+## The Layer Inspector picks the normal map from a list of the other paint and image layers (0: none).
+var normal_map : int:
+	get:
+		return _normal_map_choices().find(normal_map_layer) + 1
+	set(v):
+		var choices := _normal_map_choices()
+		normal_map_layer = choices[v - 1] if v >= 1 and v <= choices.size() else ""
+
+## Paint and image layers can have a normal map and be one.
+func supports_normal_map() -> bool:
+	return false
+
+## Where the layer's texture is on the canvas: from its UV (0 to 1) to canvas pixels.
+func uv_to_canvas() -> Transform2D:
+	return Transform2D()
+
+## This layer's pixels, as another layer's normal map.
+func get_normal_source_texture() -> Texture2D:
+	return null
+
+func normal_source_premultiplied() -> bool:
+	return false
+
+## Puts the normal map in the layer's shader (paint and image layers).
+func _apply_normal_map():
+	pass
+
+func _normal_map_choices() -> Array:
+	if parent_project == null:
+		return []
+	return parent_project._all_layers(parent_project.layers_container.layers) \
+		.filter(func(l): return l != self and l.supports_normal_map()).map(func(l): return l.name)
+
+func _normal_map_source() -> base_layer:
+	if normal_map_layer == "" or parent_project == null:
+		return null
+	for layer in parent_project._all_layers(parent_project.layers_container.layers):
+		if layer != self and layer.name == normal_map_layer and layer.supports_normal_map():
+			return layer if layer.get_normal_source_texture() else null
+	return null
+
+## Either layer may move (or a paint layer grow): the mapping is updated every frame while a
+## normal map is picked.
+func _follow_normal_map_source() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var following := tree.process_frame.is_connected(_apply_normal_map)
+	if normal_map_layer != "" and !following:
+		tree.process_frame.connect(_apply_normal_map)
+	elif normal_map_layer == "" and following:
+		tree.process_frame.disconnect(_apply_normal_map)
+
+## Gives a shader using normal_from_layer.gdshaderinc the source layer's pixels (null: none),
+## placed from this layer's UV to the source's.
+func _set_normal_uniforms(material : ShaderMaterial, source : base_layer) -> void:
+	material.set_shader_parameter("use_normal_map", source != null)
+	if source == null:
+		material.set_shader_parameter("normal_texture", null)
+		return
+	material.set_shader_parameter("normal_texture", source.get_normal_source_texture())
+	material.set_shader_parameter("normal_premultiplied", source.normal_source_premultiplied())
+	var to_source := source.uv_to_canvas().affine_inverse() * uv_to_canvas()
+	material.set_shader_parameter("normal_uv_x", to_source.x)
+	material.set_shader_parameter("normal_uv_y", to_source.y)
+	material.set_shader_parameter("normal_uv_origin", to_source.origin)
+
+func _normal_inspector_properties(view : Array) -> void:
+	var choices := _normal_map_choices()
+	if choices.is_empty() and normal_map_layer == "":
+		return
+	view[0].append("Lighting")
+	view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"

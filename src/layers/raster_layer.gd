@@ -518,10 +518,6 @@ func _move_pixels(from : Rect2i, to : Rect2i) -> void:
 		_apply_stroke_placement()
 	_resizing = false
 	_dirty = true
-	if parent_project: # Layers using these pixels as their normal map read them at the new place
-		for layer in parent_project._all_layers(parent_project.layers_container.layers):
-			if layer is raster_layer:
-				layer._apply_normal_map()
 	if cast_shadow:
 		shadow_content_changed()
 
@@ -796,56 +792,31 @@ func _load_pixels(image : Image):
 		shadow_content_changed() # Its shape is known now
 
 # -----------------------------------------------------------------------
-#    Normal map: another paint layer's pixels shade this one under lights
+#    Normal map: another layer's pixels shade this one (see base_layer)
 # -----------------------------------------------------------------------
 
-## The name of the paint layer used as this layer's normal map ("" for none). Paint it with the
-## normal map brush, and usually hide it.
-@export var normal_map_layer : String = "":
-	set(v):
-		normal_map_layer = v
-		_apply_normal_map()
-		emit_changed()
+func supports_normal_map() -> bool:
+	return true
 
-## The Layer Inspector picks the normal map from a list of the other paint layers (0: none).
-var normal_map : int:
-	get:
-		return _normal_map_choices().find(normal_map_layer) + 1
-	set(v):
-		var choices := _normal_map_choices()
-		normal_map_layer = choices[v - 1] if v >= 1 and v <= choices.size() else ""
+func uv_to_canvas() -> Transform2D:
+	return _canvas_to_local().affine_inverse() * Transform2D(0.0, Vector2(pixels.size), 0.0, Vector2.ZERO)
 
-func _normal_map_choices() -> Array:
-	if parent_project == null:
-		return []
-	return parent_project._all_layers(parent_project.layers_container.layers) \
-		.filter(func(l): return l is raster_layer and l != self).map(func(l): return l.name)
+func get_normal_source_texture() -> Texture2D:
+	return pixels.get_texture()
+
+func normal_source_premultiplied() -> bool:
+	return true
 
 func _apply_normal_map():
-	var material := display.material as ShaderMaterial
-	var source : raster_layer = null
-	if normal_map_layer != "" and parent_project:
-		for layer in parent_project._all_layers(parent_project.layers_container.layers):
-			if layer is raster_layer and layer.name == normal_map_layer and layer != self:
-				source = layer
-	material.set_shader_parameter("use_normal_map", source != null)
-	material.set_shader_parameter("normal_texture", source.pixels.get_texture() if source else null)
-	if source: # Its pixels may cover another area than this layer's (grown differently)
-		var area := Vector2(get_pixel_area().size)
-		var source_area := Rect2(source.get_pixel_area())
-		material.set_shader_parameter("normal_uv_scale", area / source_area.size)
-		material.set_shader_parameter("normal_uv_offset", (Vector2(_origin()) - source_area.position) / source_area.size)
+	_set_normal_uniforms(display.material, _normal_map_source())
 
 func get_inspector_properties() -> Array:
 	var view := super.get_inspector_properties()
-	var choices := _normal_map_choices()
-	if !choices.is_empty() or normal_map_layer != "":
-		view[0].append("Lighting")
-		view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"
+	_normal_inspector_properties(view)
 	return view
 
 func get_property_descriptions() -> Dictionary:
-	return {"normal_map": "another paint layer (painted with the normal map brush) whose colors are this layer's surface directions: light layers shade it"}
+	return {"normal_map": NORMAL_MAP_DESCRIPTION}
 
 ## The pixels themselves (a live texture: the layers list follows painting).
 func get_thumbnail() -> Texture2D:

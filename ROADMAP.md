@@ -184,7 +184,9 @@ Every layer gets an **Effect type**: 2D or 3D.
   LightOccluder2D), rebuilt when the layer changes.
 - ✅ **Normal maps:** a paint layer picks another paint layer as its normal map (Layer Inspector
   "Lighting", `layer.set normal_map=1`), painted with the normal map brush and usually hidden:
-  light layers shade it, unpainted parts are flat. ⬜ Image layers, imported normal map images.
+  light layers shade it, unpainted parts are flat. Image layers too, and the normal map can be an
+  image layer: import a normal map image, hide it, pick it. The map is placed where its layer is
+  on the canvas (moved, rotated, scaled, grown paint layers line up), followed every frame.
 
 ## Phase 6: app features
 
