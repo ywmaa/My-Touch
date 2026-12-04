@@ -298,6 +298,8 @@ func _can_drop_data(at_position : Vector2, data) -> bool:
 func _is_valid_drop(dragged : Array, target : Dictionary) -> bool:
 	if target.is_empty():
 		return false
+	if target.parent != null and !target.parent.accepts_children():
+		return false
 	for layer in dragged:
 		# Can't move a layer into itself or its own children
 		if target.parent != null and layers.is_ancestor_of(layer, target.parent):

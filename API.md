@@ -63,7 +63,7 @@ echo info.canvas_size
 
 ## Layer types
 
-BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER
+BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE
 
 ## Tools
 
@@ -983,17 +983,17 @@ project.save path=/home/me/art/sketch.mt.tres
 
 #### `reference.info`
 
-The canvas background reference (empty when there is none).
+The project's reference layers: name, position, scale, opacity, visible, settings (empty list when there are none).
 
 #### `reference.place`
 
-Shows the Shading Reference behind the painting as a drawing reference (not exported, not seen by fills or the color picker). Uses an open Shading Reference panel's settings, and follows it.
+Adds the Shading Reference as a reference layer: a drawing reference in the layers list (move, rotate, scale, reorder it like a layer) that is never part of the picture (not exported, not seen by fills or the color picker). Goes under the other layers. Uses an open Shading Reference panel's settings, and follows it. Returns the layer's name.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `x` | float | required | canvas x of its center |
 | `y` | float | required | canvas y of its center |
-| `scale` | float (0.0 to 10.0) | 0.0 | size (1 = 900 pixels; 0: keep) |
+| `scale` | float (0.0 to 10.0) | 0.0 | size (1 = 900 pixels; 0: fit two thirds of the canvas) |
 | `opacity` | float (0.0 to 1.0) | 1.0 | opacity |
 
 ```
@@ -1002,19 +1002,28 @@ reference.place x=400 y=300 opacity=0.6
 
 #### `reference.remove`
 
-Removes the canvas background reference.
-
-#### `reference.set`
-
-Changes the canvas background reference: opacity, scale, position, visible.
+Deletes a reference layer (undoable).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
+| `layer` | layer |  | the reference layer (empty: the active one, else the first) |
+
+#### `reference.set`
+
+Changes a reference layer: opacity, scale, position, visible (layer.set works too).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the reference layer (empty: the active one, else the first) |
 | `opacity` | float ( to 1.0) | -1.0 | opacity (-1: keep) |
 | `scale` | float (0.0 to ) | 0.0 | size (0: keep) |
 | `x` | float | -1.0 | canvas x of its center (-1: keep) |
 | `y` | float | -1.0 | canvas y of its center (-1: keep) |
 | `visible` | string |  | true or false (empty: keep) |
+
+```
+reference.set opacity=0.5
+```
 
 ### script
 

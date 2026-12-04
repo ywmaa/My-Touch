@@ -101,8 +101,7 @@ Design:
   part of the picture: not exported, not seen by the bucket fill or the color picker, not saved
   as a layer. Done: "Drag onto the canvas" handle in the panel (tap places it in the middle),
   opacity, size, remove, saved with the project (settings only), `reference.*` commands
-  (`ShadingBackground`). ⬜ Move it by dragging on the canvas (today: drop it again, or
-  `reference.set x= y=`)
+  (`ShadingBackground`). Now a reference layer (phase 8): moved with the layer tools.
 - ✅ **Multi-selection inspector, Blender behavior:** only the properties every selected layer
   has, the active layer's values, "≈" before properties whose values differ. A plain edit
   changes the active layer, Alt (or the "Apply to all selected" toggle, for touch) changes every
@@ -380,9 +379,12 @@ Canvas:
   position counted twice), so no guide could be grabbed or pulled out of a ruler. Fixed; guides
   now grab within 8 px (16 on touch screens, the nearest wins), the one under the pointer is
   highlighted with a resize cursor, and pulling one out of a ruler turns hidden guides back on.
-- ⬜ **The shading reference as a temporary layer:** when dropped on the canvas it shows in the
-  layers list as a "temp" layer that can be moved, rotated and reordered like layers (its order
-  decides what it shows above), but it never goes into renders and exports.
+- ✅ **The shading reference as a temporary layer:** dropping it on the canvas adds a "Shading
+  reference" layer (REFERENCE type) under the others, moved, rotated, scaled, hidden and reordered
+  like layers (its place decides what it shows above), with opacity in the inspector. It draws on
+  its own render layer, which the canvas render skips, so exports, thumbnails, fills and the color
+  picker never see it; the view shows a second render of the same scene only while there is one.
+  It can't hold other layers. Old projects' backgrounds turn into reference layers on load.
 
 ---
 

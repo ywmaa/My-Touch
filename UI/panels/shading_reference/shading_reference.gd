@@ -549,44 +549,17 @@ func apply_settings(settings : Dictionary):
 	_update_material()
 
 # -----------------------------------------------------------------------
-#         Canvas background: drag this view behind the painting
+#         On the canvas: drag this view in as a reference layer
 # -----------------------------------------------------------------------
-
-var _background_box : Control
-var _background_opacity : HSlider
-var _background_size : HSlider
 
 func _build_background_controls(parent : Control):
 	if background_mode:
 		return
-	var box := HFlowContainer.new()
-	parent.add_child(box)
 	var handle := _BackgroundHandle.new()
 	handle.panel = self
 	handle.text = "Drag onto the canvas"
-	handle.tooltip_text = "Drag (or tap) to show this view behind the painting as a drawing reference. It isn't part of the picture, and follows this panel's settings."
-	box.add_child(handle)
-	_background_box = HFlowContainer.new()
-	box.add_child(_background_box)
-	_background_opacity = _add_slider(_background_box, "Background opacity", 0.0, 1.0, 1.0, "Opacity of the canvas background")
-	_background_size = _add_slider(_background_box, "Size", 0.1, 4.0, 1.0, "Size of the canvas background")
-	for slider in [_background_opacity, _background_size]:
-		slider.value_changed.connect(func(_v): ShadingBackground.set_options(ProjectsManager.current_project,
-			{"opacity": _background_opacity.value, "scale": _background_size.value}))
-	var remove := Button.new()
-	remove.text = "Remove background"
-	remove.pressed.connect(func(): ShadingBackground.remove(ProjectsManager.current_project))
-	_background_box.add_child(remove)
-
-func _process(_delta):
-	if background_mode or _background_box == null:
-		return
-	var project := ProjectsManager.current_project
-	var data : Dictionary = project.reference_background if project else {}
-	_background_box.visible = !data.is_empty()
-	if !data.is_empty():
-		_background_opacity.set_value_no_signal(data.get("opacity", 1.0))
-		_background_size.set_value_no_signal(data.get("scale", 1.0))
+	handle.tooltip_text = "Drag (or tap) to add this view to the canvas as a reference layer: move, rotate, scale and reorder it like a layer. It isn't part of the picture (not exported), and follows this panel's settings while the panel is open."
+	parent.add_child(handle)
 
 ## The drag source: a button that drags this panel's view onto the canvas (or places it in the
 ## middle when tapped).

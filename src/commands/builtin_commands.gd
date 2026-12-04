@@ -171,20 +171,23 @@ static func register_all(r):
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
 
-	# --- shading reference background (drawing reference, never part of the picture)
-	r.register("reference.place", "Shows the Shading Reference behind the painting as a drawing reference (not exported, not seen by fills or the color picker). Uses an open Shading Reference panel's settings, and follows it.",
+	# --- shading reference layers (drawing references, never part of the picture)
+	r.register("reference.place", "Adds the Shading Reference as a reference layer: a drawing reference in the layers list (move, rotate, scale, reorder it like a layer) that is never part of the picture (not exported, not seen by fills or the color picker). Goes under the other layers. Uses an open Shading Reference panel's settings, and follows it. Returns the layer's name.",
 		[MTCommand.param("x", "float", "canvas x of its center"), MTCommand.param("y", "float", "canvas y of its center"),
-		MTCommand.param("scale", "float", "size (1 = 900 pixels; 0: keep)", 0.0, {"min": 0.0, "max": 10.0}),
+		MTCommand.param("scale", "float", "size (1 = 900 pixels; 0: fit two thirds of the canvas)", 0.0, {"min": 0.0, "max": 10.0}),
 		MTCommand.param("opacity", "float", "opacity", 1.0, {"min": 0.0, "max": 1.0})],
 		func(a): return reference_place(a)).with_examples(["reference.place x=400 y=300 opacity=0.6"])
-	r.register("reference.set", "Changes the canvas background reference: opacity, scale, position, visible.",
-		[MTCommand.param("opacity", "float", "opacity (-1: keep)", -1.0, {"max": 1.0}), MTCommand.param("scale", "float", "size (0: keep)", 0.0, {"min": 0.0}),
+	r.register("reference.set", "Changes a reference layer: opacity, scale, position, visible (layer.set works too).",
+		[MTCommand.param("layer", "layer", "the reference layer (empty: the active one, else the first)", ""),
+		MTCommand.param("opacity", "float", "opacity (-1: keep)", -1.0, {"max": 1.0}), MTCommand.param("scale", "float", "size (0: keep)", 0.0, {"min": 0.0}),
 		MTCommand.param("x", "float", "canvas x of its center (-1: keep)", -1.0), MTCommand.param("y", "float", "canvas y of its center (-1: keep)", -1.0),
 		MTCommand.param("visible", "string", "true or false (empty: keep)", "")],
-		func(a): return reference_set(a))
-	r.register("reference.remove", "Removes the canvas background reference.", [], func(_a): ShadingBackground.remove(ToolsManager.current_project); return true)
-	r.register("reference.info", "The canvas background reference (empty when there is none).", [],
-		func(_a): return ToolsManager.current_project.reference_background if ToolsManager.current_project else MTCommand.fail("No project open"))
+		func(a): return reference_set(a)).with_examples(["reference.set opacity=0.5"])
+	r.register("reference.remove", "Deletes a reference layer (undoable).",
+		[MTCommand.param("layer", "layer", "the reference layer (empty: the active one, else the first)", "")],
+		func(a): return reference_remove(a))
+	r.register("reference.info", "The project's reference layers: name, position, scale, opacity, visible, settings (empty list when there are none).", [],
+		func(_a): return reference_info())
 
 	# --- guides (over the canvas, never exported)
 	r.register("guide.add", "Adds a guide line over the canvas (the Selection tool snaps to guides).",
@@ -684,28 +687,52 @@ static func _shading_panel():
 
 static func reference_place(a : Dictionary):
 	if _needs_project(): return _needs_project()
-	var project := ToolsManager.current_project
-	ShadingBackground.place(project, _shading_panel(), Vector2(a.x, a.y))
-	var options := {"opacity": a.opacity}
+	var layer := ShadingBackground.place(ToolsManager.current_project, _shading_panel(), Vector2(a.x, a.y))
 	if a.scale > 0.0:
-		options.scale = a.scale
-	ShadingBackground.set_options(project, options)
-	return project.reference_background
+		layer.scale = Vector2(a.scale, a.scale)
+	layer.opacity = a.opacity
+	return layer.name
+
+## The reference layer a command means: by name, else the active one, else the first.
+static func _reference_layer(layer_name : String):
+	var project := ToolsManager.current_project
+	if layer_name != "":
+		var named := find_layer(layer_name)
+		return named if named is reference_layer else null
+	var active = project.layers_container.get_active_layer()
+	if active is reference_layer:
+		return active
+	var all := ShadingBackground.reference_layers(project)
+	return all[0] if !all.is_empty() else null
 
 static func reference_set(a : Dictionary):
 	if _needs_project(): return _needs_project()
-	var project := ToolsManager.current_project
-	if project.reference_background.is_empty():
-		return MTCommand.fail("No background reference (reference.place)")
-	var options := {}
-	if a.opacity >= 0.0: options.opacity = a.opacity
-	if a.scale > 0.0: options.scale = a.scale
+	var layer = _reference_layer(a.layer)
+	if layer == null:
+		return MTCommand.fail("No reference layer%s (reference.place)" % ((" called \"%s\"" % a.layer) if a.layer != "" else ""))
+	if a.opacity >= 0.0: layer.opacity = a.opacity
+	if a.scale > 0.0: layer.scale = Vector2(a.scale, a.scale)
 	if a.x >= 0.0 or a.y >= 0.0:
-		var center : Vector2 = project.reference_background.get("position", Vector2.ZERO)
-		options.position = Vector2(a.x if a.x >= 0.0 else center.x, a.y if a.y >= 0.0 else center.y)
-	if a.visible != "": options.visible = a.visible.to_lower() in ["true", "1", "yes", "on"]
-	ShadingBackground.set_options(project, options)
-	return project.reference_background
+		layer.position = Vector2(a.x if a.x >= 0.0 else layer.position.x, a.y if a.y >= 0.0 else layer.position.y)
+	if a.visible != "": layer.hidden = !(a.visible.to_lower() in ["true", "1", "yes", "on"])
+	ToolsManager.current_project.need_save = true
+	return _reference_info(layer)
+
+static func reference_remove(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var layer = _reference_layer(a.layer)
+	if layer == null:
+		return MTCommand.fail("No reference layer to remove")
+	ToolsManager.current_project.layers_container.delete_layer_with_undo(layer)
+	return layer.name
+
+static func reference_info():
+	if _needs_project(): return _needs_project()
+	return ShadingBackground.reference_layers(ToolsManager.current_project).map(_reference_info)
+
+static func _reference_info(layer) -> Dictionary:
+	return {"name": layer.name, "position": layer.position, "scale": layer.scale.x, "opacity": layer.opacity,
+		"visible": !layer.hidden, "settings": layer.settings}
 
 static func color_pick_screen(a : Dictionary):
 	if !ScreenColorPicker.is_supported():

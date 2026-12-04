@@ -1,7 +1,7 @@
 extends Resource
 class_name base_layer
 
-enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER} # Only append, saved projects store the index
+enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE} # Only append, saved projects store the index
 
 var parent_project : Project:
 	set(v):
@@ -168,6 +168,10 @@ func get_inspector_properties() -> Array:
 ## show its type icon.
 func get_thumbnail() -> Texture2D:
 	return null
+
+## Whether other layers can be put inside this one.
+func accepts_children() -> bool:
+	return true
 
 func get_canvas_node() -> Node:
 	printerr("Not implemented: get_canvas_node! (" + get_script().resource_path.get_file() + ")")

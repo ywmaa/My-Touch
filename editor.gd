@@ -11,6 +11,34 @@ var need_update : bool = false
 
 #@onready var projects = $VBoxContainer/ProjectTabs
 @onready var app_render : SubViewport = $AppRender
+## The canvas as the view shows it: the same scene as app_render (shared World2D) plus the
+## reference layers, which draw on a render layer app_render skips (reference_layer.RENDER_LAYER).
+## So exports, thumbnails, fills and the color picker, which all read app_render, never see them.
+## It only renders while the project shows a reference layer; else the view shows app_render.
+var view_render : SubViewport
+
+func _setup_view_render() -> void:
+	app_render.canvas_cull_mask = 0xFFFFFFFF & ~reference_layer.RENDER_LAYER
+	view_render = SubViewport.new()
+	view_render.name = "ViewRender"
+	view_render.disable_3d = true
+	view_render.transparent_bg = true
+	view_render.snap_2d_transforms_to_pixel = app_render.snap_2d_transforms_to_pixel
+	view_render.snap_2d_vertices_to_pixel = app_render.snap_2d_vertices_to_pixel
+	view_render.world_2d = app_render.world_2d
+	view_render.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	app_render.add_child(view_render) # Inside, like the paint layers' viewports
+
+## The render the canvas view shows this frame (see view_render).
+func shown_render() -> SubViewport:
+	if view_render == null or !ShadingBackground.has_shown_reference(ProjectsManager.current_project):
+		if view_render:
+			view_render.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return app_render
+	view_render.size = app_render.size
+	view_render.msaa_2d = app_render.msaa_2d
+	view_render.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	return view_render
 @export var collapsible : CollapsibleContainer
 @onready var layout : DockableContainer = $VBoxContainer/Layout
 const SAVED_LAYOUT_PATH := "user://layout.tres"
@@ -143,6 +171,7 @@ func _process(_delta):
 
 # Called when the node enters the scene tree for the first time.
 func _ready():
+	_setup_view_render()
 	
 	## Mobile Notch
 	if OS.get_name() == "Android" || OS.get_name() ==  "iOS": 

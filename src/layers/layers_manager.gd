@@ -7,6 +7,10 @@ var canvas: Node
 
 signal layers_changed
 func add_layer(new_layer:base_layer, parent:base_layer=null):
+	if parent and !parent.accepts_children(): # e.g. a reference layer
+		if find_parent_array(new_layer) != null:
+			return # Already in the tree: stays where it is
+		parent = null # New: at the top level instead
 	if parent:
 		remove_layer(new_layer)
 		parent.add_child(new_layer)
@@ -106,6 +110,8 @@ func duplicate_layer(source_layer, parent:base_layer=null) -> void:
 func move_layer_into(layer : base_layer, target_parent : base_layer, index : int = -1, with_undo : bool = true) -> bool:
 	assert(layer != null)
 	if target_parent == layer or is_ancestor_of(layer, target_parent):
+		return false
+	if target_parent and !target_parent.accepts_children():
 		return false
 	var from_array : Array = find_parent_array(layer)
 	if from_array == null:

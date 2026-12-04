@@ -4,7 +4,8 @@ class_name Project
 @export var animations : Array[Animation]
 @export var layers_container : layers_manager
 @export var resources_container : resources_manager
-## The Shading Reference shown behind the painting, if any (see ShadingBackground). Settings only.
+## Old projects only: the one Shading Reference background before reference layers existed;
+## turned into a reference_layer on load (ShadingBackground.migrate). Kept so they still load.
 @export var reference_background : Dictionary = {}
 ## Guides over the canvas: [{"vertical": bool, "position": canvas pixels}]. Never exported.
 @export var guides : Array = []
@@ -149,6 +150,7 @@ static func load_project(path:String) -> Project:
 				resource.parent_project = project
 		else:
 			project.resources_container = resources_manager.new()
+		ShadingBackground.migrate(project)
 		return project 
 	return null
 
