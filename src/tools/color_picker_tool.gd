@@ -28,7 +28,7 @@ func get_property_descriptions() -> Dictionary:
 	return {
 		"sample": "Canvas: the color you see; Active layer: only the active paint layer's color",
 		"slot": "which of the tool's two colors gets the picked one",
-		"pick_from_screen": "pick from anywhere on the screen, outside the app too (Windows, macOS, Linux X11)",
+		"pick_from_screen": "pick from anywhere on the screen, outside the app too (Windows, macOS, Linux X11; Wayland with niri, hyprpicker or grim + slurp)",
 	}
 
 func shortcut_pressed():
@@ -69,4 +69,4 @@ func pick_from_screen():
 	if !opened:
 		var message_label = ToolsManager.get_node_or_null("/root/Editor/MessageLabel")
 		if message_label:
-			message_label.show_message("This system doesn't let apps read the screen (Wayland, Android, web): pick from the canvas instead")
+			message_label.show_message("This system doesn't let apps read the screen (Android, web, Wayland without niri, hyprpicker or grim + slurp installed): pick from the canvas instead")

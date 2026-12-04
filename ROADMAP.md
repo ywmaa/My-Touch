@@ -215,7 +215,10 @@ Every layer gets an **Effect type**: 2D or 3D.
   Done: "Pick from screen" button in the Color Picker tool, Shift+I, the full-screen capture with
   a loupe (`UI/windows/screen_color_picker/`), `color.pick_screen x= y=`, and the message where
   it's not allowed. Not tried on a system that allows it yet (this machine is Wayland).
-  ⬜ Wayland: the desktop portal's color picker (org.freedesktop.portal.Screenshot.PickColor).
+  Wayland: the compositor's own picker runs instead, when installed: `niri msg --json
+  pick-color`, `hyprpicker`, or `slurp` + `grim` (wlroots), in a background thread. The desktop
+  portal's PickColor answers on the caller's own D-Bus connection, which a shell command can't
+  hold open, so it isn't used. Output parsing tested; the niri picker itself not tried yet.
 - ✅ **Built-in examples** (`src/examples/builtin_examples.gd`): example projects built by command
   scripts (so they keep working and show how the commands are used): normal map circle to
   sphere, fake shadows, lights and shadows. File > Examples, the Projects window, `example.list`,

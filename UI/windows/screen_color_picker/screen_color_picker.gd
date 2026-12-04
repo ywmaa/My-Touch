@@ -3,7 +3,9 @@ class_name ScreenColorPicker
 
 ## Picks a color from anywhere on the screen: shows a capture of the screen the app is on, full
 ## screen, with a loupe; a click picks the pixel under the mouse, Esc or right click cancels.
-## Only where the system lets apps capture the screen (see is_supported()).
+## Only where the system lets apps capture the screen (see is_supported()). On Wayland, which
+## doesn't, the compositor's own color picker runs instead when one is installed (see
+## EXTERNAL_PICKERS).
 
 signal picked(color : Color)
 signal canceled
@@ -19,10 +21,76 @@ var _loupe : Control
 static func is_supported() -> bool:
 	return DisplayServer.has_feature(DisplayServer.FEATURE_SCREEN_CAPTURE)
 
-## Opens the picker over the screen the app is on. Returns false where it isn't supported.
+## Wayland: programs that let the user pick a color on screen and print it, tried in order.
+## (The desktop portal's PickColor answers on the caller's own D-Bus connection, which a shell
+## command can't keep open, so these are used instead.)
+const EXTERNAL_PICKERS := [
+	{"name": "niri", "needs_env": "NIRI_SOCKET", "check": "niri", "command": "niri", "args": ["msg", "--json", "pick-color"]},
+	{"name": "hyprpicker", "needs_env": "", "check": "hyprpicker", "command": "hyprpicker", "args": ["--format=hex"]},
+	# wlroots desktops (Sway...): slurp picks a point, grim reads that pixel (a 1x1 PPM, its last 3 bytes)
+	{"name": "grim", "needs_env": "", "check": "grim slurp", "command": "sh", "args": ["-c", "grim -g \"$(slurp -p)\" -t ppm - | tail -c 3 | od -An -tu1"]},
+]
+
+## Can pick from the screen somehow: a capture, or an external picker program (Wayland).
+static func can_pick() -> bool:
+	return is_supported() or !external_picker().is_empty()
+
+## The first installed EXTERNAL_PICKERS entry ({} for none). Only on Wayland.
+static func external_picker() -> Dictionary:
+	if OS.get_name() != "Linux" or OS.get_environment("WAYLAND_DISPLAY") == "":
+		return {}
+	for picker in EXTERNAL_PICKERS:
+		if picker.needs_env != "" and OS.get_environment(picker.needs_env) == "":
+			continue
+		if OS.execute("sh", ["-c", "command -v " + " && command -v ".join(picker.check.split(" "))]) == 0:
+			return picker
+	return {}
+
+## Runs the external picker in the background; on_picked gets the color (nothing if canceled).
+static func open_external(on_picked : Callable) -> bool:
+	var picker := external_picker()
+	if picker.is_empty():
+		return false
+	var thread := Thread.new()
+	thread.start(func():
+		var output := []
+		var exit_code := OS.execute(picker.command, picker.args, output, true)
+		ScreenColorPicker._external_done.call_deferred(thread, exit_code, "".join(output), picker.name, on_picked))
+	return true
+
+static func _external_done(thread : Thread, exit_code : int, output : String, picker_name : String, on_picked : Callable) -> void:
+	thread.wait_to_finish()
+	var color = parse_external_output(picker_name, output) if exit_code == 0 else null
+	if color is Color:
+		on_picked.call(color)
+
+## The color an external picker printed, or null (canceled, or not understood).
+static func parse_external_output(picker_name : String, output : String):
+	output = output.strip_edges()
+	match picker_name:
+		"niri": # {"rgb": [r, g, b]} from 0 to 1, or null when canceled
+			var data = JSON.parse_string(output)
+			if data is Dictionary and data.has("Ok"):
+				data = data.Ok
+			if data is Dictionary and data.has("PickedColor"):
+				data = data.PickedColor
+			if data is Dictionary and data.get("rgb") is Array and data.rgb.size() >= 3:
+				return Color(float(data.rgb[0]), float(data.rgb[1]), float(data.rgb[2]))
+		"hyprpicker": # #rrggbb
+			var found := RegEx.create_from_string("#[0-9a-fA-F]{6}").search(output)
+			if found:
+				return Color.html(found.get_string())
+		"grim": # Three bytes: r g b
+			var values := Array(output.split(" ", false)).map(func(v): return int(v))
+			if values.size() >= 3:
+				return Color8(values[0], values[1], values[2])
+	return null
+
+## Opens the picker over the screen the app is on (or the external picker on Wayland). Returns
+## false where neither is possible.
 static func open(on_picked : Callable) -> bool:
 	if !is_supported():
-		return false
+		return open_external(on_picked)
 	var screen := DisplayServer.window_get_current_screen()
 	var capture := DisplayServer.screen_get_image(screen)
 	if capture == null or capture.is_empty():
