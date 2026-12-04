@@ -374,8 +374,10 @@ Canvas:
   under the cursor (it stays there, also when rotated), at once (no lag), the same ratio per
   notch (smooth wheels by their amount). Pinch zoom keeps the point between the fingers exactly
   too, and touchpad two-finger panning on desktop follows the fingers 1:1 (it moved 2x).
-- ⬜ **Dragging guides is hard:** make guides easy to grab and move (look at it together with
-  the user: hit area, which tool, ruler drag).
+- ✅ **Dragging guides is hard:** clicks were checked against the wrong place (the canvas view's
+  position counted twice), so no guide could be grabbed or pulled out of a ruler. Fixed; guides
+  now grab within 8 px (16 on touch screens, the nearest wins), the one under the pointer is
+  highlighted with a resize cursor, and pulling one out of a ruler turns hidden guides back on.
 - ⬜ **The shading reference as a temporary layer:** when dropped on the canvas it shows in the
   layers list as a "temp" layer that can be moved, rotated and reordered like layers (its order
   decides what it shows above), but it never goes into renders and exports.

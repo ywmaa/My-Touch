@@ -202,12 +202,16 @@ func get_view_insets() -> Vector2:
 #   Guides: dragged out of the rulers, drawn over the view (not exported)
 # -----------------------------------------------------------------------
 
-const GUIDE_GRAB_DISTANCE := 5.0 # Screen pixels
+## How far (screen pixels) from a guide a press still grabs it: more for fingers.
+const GUIDE_GRAB_DISTANCE := 8.0
+const GUIDE_GRAB_DISTANCE_TOUCH := 16.0
 const GUIDE_COLOR := Color(0.2, 0.8, 1.0, 0.85)
 
 var _guides_view : Control
 var _dragged_guide : Dictionary = {} # {index, vertical, position, from_ruler, before}
 var _unblock_next_frame : bool = false
+## The guide under the pointer (highlighted, with a resize cursor), -1 if none.
+var _hovered_guide := -1
 
 func _ensure_guides_view():
 	if _guides_view or _rulers.is_empty():
@@ -215,6 +219,7 @@ func _ensure_guides_view():
 	_guides_view = Control.new()
 	_guides_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_guides_view.draw.connect(_draw_guides)
+	mouse_exited.connect(func(): _set_hovered_guide(-1)) # Don't leave the resize cursor behind
 	var overlay : Control = _rulers[0].get_parent()
 	overlay.add_child(_guides_view)
 	overlay.move_child(_guides_view, 0) # Under the rulers
@@ -223,23 +228,42 @@ func _ensure_guides_view():
 func _canvas_to_view() -> Transform2D:
 	return transparent_checker.get_node("Preview").get_global_transform_with_canvas()
 
+## Events reach handle_guides_input from inside the canvas SubViewport, so their positions are
+## already in this view's own pixels (only scaled by stretch_shrink), not window positions.
 func _view_position(event_position : Vector2) -> Vector2:
-	return get_global_transform().affine_inverse() * event_position
+	return event_position * float(stretch_shrink)
 
 func _guides() -> Array:
 	return ProjectsManager.current_project.guides if ProjectsManager.current_project else []
 
-## The guide near a view position, -1 if none.
+## The nearest guide within grabbing distance of a view position, -1 if none.
 func _guide_at(view_position : Vector2) -> int:
 	var to_view := _canvas_to_view()
 	var guides := _guides()
+	var reach := GUIDE_GRAB_DISTANCE_TOUCH if DisplayServer.is_touchscreen_available() else GUIDE_GRAB_DISTANCE
+	var nearest := -1
 	for i in guides.size():
 		var guide : Dictionary = guides[i]
 		var on_screen : Vector2 = to_view * (Vector2(guide.position, 0) if guide.vertical else Vector2(0, guide.position))
 		var distance : float = absf(view_position.x - on_screen.x) if guide.vertical else absf(view_position.y - on_screen.y)
-		if distance <= GUIDE_GRAB_DISTANCE:
-			return i
-	return -1
+		if distance <= reach:
+			reach = distance
+			nearest = i
+	return nearest
+
+func _guides_editable() -> bool:
+	return mt_globals.get_config("show_guides") and !mt_globals.get_config("lock_guides")
+
+## Highlights the guide under the pointer and shows a resize cursor over it.
+func _set_hovered_guide(index : int):
+	if index == _hovered_guide:
+		return
+	_hovered_guide = index
+	var shape := Input.CURSOR_ARROW
+	if index != -1:
+		shape = Input.CURSOR_HSIZE if _guides()[index].vertical else Input.CURSOR_VSIZE
+	Input.set_default_cursor_shape(shape)
+	_guides_view.queue_redraw()
 
 ## Takes ruler presses and guide drags before the tools see them. True when it used the event.
 func handle_guides_input(event : InputEvent) -> bool:
@@ -255,21 +279,27 @@ func handle_guides_input(event : InputEvent) -> bool:
 		elif event is InputEventMouseButton and !event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			_finish_guide_drag(at)
 		return true
+	if event is InputEventMouseMotion and event.button_mask == 0:
+		var inside := Rect2(Vector2.ZERO, size).has_point(at) and !_over_rulers(at)
+		_set_hovered_guide(_guide_at(at) if inside and _guides_editable() else -1)
 	if !(event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return _over_rulers(at) # The rulers aren't canvas: no painting under them
 	if !Rect2(Vector2.ZERO, size).has_point(at):
 		return false
 	var on_ruler := _over_rulers(at)
-	if on_ruler and mt_globals.get_config("show_guides") and !mt_globals.get_config("lock_guides"):
+	if on_ruler and !mt_globals.get_config("lock_guides"):
+		# Pulling a guide out of a ruler shows the guides if they were hidden
+		if !mt_globals.get_config("show_guides"):
+			mt_globals.set_config("show_guides", true)
 		var vertical : bool = _rulers[1].get_rect().has_point(at) # The left ruler makes vertical guides
 		_dragged_guide = {"index": -1, "vertical": vertical, "position": 0.0, "before": _guides().duplicate(true)}
 		ToolsManager.input_blocked = true
 		return true
-	if on_ruler: # Guides locked or hidden: the click still isn't for the tools
+	if on_ruler: # Guides locked: the click still isn't for the tools
 		ToolsManager.input_blocked = true
 		_unblock_next_frame = true
 		return true
-	if mt_globals.get_config("show_guides") and !mt_globals.get_config("lock_guides"):
+	if _guides_editable():
 		var index := _guide_at(at)
 		if index != -1:
 			var guide : Dictionary = _guides()[index]
@@ -301,6 +331,7 @@ func _finish_guide_drag(at : Vector2):
 		project.undo_redo.commit_action()
 		project.need_save = true
 	_dragged_guide = {}
+	_set_hovered_guide(-1)
 	_unblock_next_frame = true # The tools see the release this frame: unblock after it
 	_guides_view.queue_redraw()
 
@@ -314,13 +345,18 @@ func _draw_guides():
 		if _dragged_guide.index != -1:
 			guides.remove_at(_dragged_guide.index)
 		guides.append(_dragged_guide)
-	for guide in guides:
+	# The guide being dragged (last) or under the pointer is drawn thicker and opaque
+	for i in guides.size():
+		var guide : Dictionary = guides[i]
+		var active : bool = i == guides.size() - 1 if !_dragged_guide.is_empty() else i == _hovered_guide
+		var color := Color(GUIDE_COLOR, 1.0) if active else GUIDE_COLOR
+		var width := 3.0 if active else 1.0
 		var on_screen : Vector2 = to_view * (Vector2(guide.position, 0) if guide.vertical else Vector2(0, guide.position)) - overlay_offset
 		on_screen = on_screen.floor() + Vector2(0.5, 0.5) # On a pixel center: a crisp line
 		if guide.vertical:
-			_guides_view.draw_line(Vector2(on_screen.x, 0), Vector2(on_screen.x, size.y), GUIDE_COLOR, 1.0)
+			_guides_view.draw_line(Vector2(on_screen.x, 0), Vector2(on_screen.x, size.y), color, width)
 		else:
-			_guides_view.draw_line(Vector2(0, on_screen.y), Vector2(size.x, on_screen.y), GUIDE_COLOR, 1.0)
+			_guides_view.draw_line(Vector2(0, on_screen.y), Vector2(size.x, on_screen.y), color, width)
 
 func _update_guides_view():
 	if _guides_view == null:
