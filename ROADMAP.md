@@ -344,11 +344,12 @@ Painting mode (View menu):
   color follows it live, the tool settings refresh when it closes).
 
 Touch:
-- ⬜ **Gestures:** two-finger tap = undo, three-finger tap = redo; holding one finger still picks
+- ✅ **Gestures** (on the canvas view; tested with simulated touches, not yet on a device): two-finger tap = undo, three-finger tap = redo; holding one finger still picks
   the color under it (shown while picking, and it becomes the current color; drag to pick
   elsewhere); one finger that starts moving before the hold paints as usual; a quick pinch
   outwards fits the whole canvas in view and resets the rotation, while normal pinching zooms
-  as today.
+  as today. The picked color shows in a circle above the finger. A long press is also Android's
+  right click (project setting): on the canvas that only cancels the stroke, so they agree.
 
 Layouts and panels:
 - ⬜ **Layouts as files** (app-wide, not per project): save the current layout under a name, pick

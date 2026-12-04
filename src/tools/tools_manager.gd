@@ -70,10 +70,10 @@ func select_tool(p_tool_name : String) -> void:
 	if tool:
 		assign_tool(p_tool_name, TOOLS.find(tool))
 
-func is_over_canvas_overlay() -> bool:
+func is_over_canvas_overlay(at = null) -> bool:
 	for overlay in canvas_overlays:
 		if is_instance_valid(overlay) and overlay.is_visible_in_tree() \
-				and overlay.get_global_rect().has_point(overlay.get_global_mouse_position()):
+				and overlay.get_global_rect().has_point(overlay.get_global_mouse_position() if at == null else at):
 			return true
 	return false
 
@@ -239,12 +239,13 @@ func get_tool(p_tool_name : String) -> ToolBase:
 
 ## The color shown at a canvas position (or the active paint layer's color there), with straight
 ## alpha. Reads the pixels back from the GPU, so only on clicks, not every frame.
-func sample_color(canvas_position : Vector2, from_active_layer : bool = false) -> Color:
-	var image : Image
+## [param canvas_image]: a picture of the canvas read earlier (for many samples in a row).
+func sample_color(canvas_position : Vector2, from_active_layer : bool = false, canvas_image : Image = null) -> Color:
+	var image : Image = canvas_image
 	var layer := current_project.layers_container.get_active_layer() if current_project else null
 	if from_active_layer and layer is raster_layer:
 		image = layer.get_image()
-	else:
+	elif image == null:
 		image = mt_globals.main_window.app_render.get_texture().get_image()
 	if from_active_layer and layer is raster_layer:
 		canvas_position = layer.canvas_to_local(canvas_position) # The layer may be moved or rotated

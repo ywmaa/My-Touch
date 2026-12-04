@@ -34,6 +34,12 @@ func _ready() -> void:
 	_add_rulers()
 	_painting_sliders = PaintingSliders.new()
 	add_child(_painting_sliders)
+	touch_gestures = CanvasTouchGestures.new()
+	touch_gestures.graph = self
+	add_child(touch_gestures)
+
+## Finger taps, hold to pick and quick pinch on this view.
+var touch_gestures : CanvasTouchGestures
 
 var _painting_sliders : PaintingSliders
 
