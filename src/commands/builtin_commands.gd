@@ -9,6 +9,12 @@ class_name BuiltinCommands
 const BUTTON_TOOLS := ["add_layer", "layer_properties", "toggle_drawer", "layers_panel", "undo", "redo"]
 
 ## Layer types layer.add can make, and their scripts.
+## Layer properties layer.set accepts besides the inspector ones (shown in the layers tree).
+const LAYER_EXTRA_PROPERTIES := {
+	"hidden": {"name": "hidden", "type": "bool", "description": "hide the layer"},
+	"name": {"name": "name", "type": "string", "description": "rename the layer"},
+}
+
 const NEW_LAYER_TYPES := {
 	"RASTER": "res://src/layers/raster_layer.gd",
 	"LIGHT": "res://src/layers/light_layer.gd",
@@ -93,7 +99,7 @@ static func register_all(r):
 	var layer_set : MTCommand = r.register("layer.set", "Sets layer properties (any shown by layer.get, e.g. opacity, hidden, position). Undoable.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_set_properties(a))
 	layer_set.open_params = true
-	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true"])
+	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
 	# --- pixel selection
 	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
@@ -480,6 +486,8 @@ static func layer_set_properties(a : Dictionary):
 		for candidate in settings_specs(layer):
 			if candidate.name == key:
 				spec = candidate
+		if spec.is_empty():
+			spec = LAYER_EXTRA_PROPERTIES.get(key, {}) # Set elsewhere in the app (layers tree)
 		if spec.is_empty():
 			for property in before: # Put back what was already changed
 				layer.set(property, before[property])

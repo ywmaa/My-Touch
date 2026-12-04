@@ -8,6 +8,10 @@ uniform bool stroke_active = false;
 uniform bool stroke_erase = false;
 uniform float stroke_opacity = 1.0;
 
+// Another paint layer's pixels as this layer's normal map (lights shade it), unpainted = flat
+uniform bool use_normal_map = false;
+uniform sampler2D normal_texture : filter_linear;
+
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
 
 varying float layer_opacity;
@@ -21,6 +25,11 @@ void fragment() {
 	if (stroke_active) {
 		vec4 stroke = texture(stroke_buffer, UV) * stroke_opacity * selected(UV);
 		layer = stroke_erase ? layer * (1.0 - stroke.a) : stroke + layer * (1.0 - stroke.a);
+	}
+	if (use_normal_map) {
+		vec4 normal_pixel = texture(normal_texture, UV); // Premultiplied
+		vec3 encoded = normal_pixel.a > 0.0 ? normal_pixel.rgb / normal_pixel.a : vec3(0.5, 0.5, 1.0);
+		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), encoded, normal_pixel.a);
 	}
 	COLOR = layer * layer_opacity;
 }

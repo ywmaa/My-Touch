@@ -438,6 +438,7 @@ _accepts other parameters_
 ```
 layer.set layer=sky opacity=0.5
 layer.set layer=sky hidden=true
+layer.set layer=sky name=clouds
 ```
 
 ### menu

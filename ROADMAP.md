@@ -160,8 +160,9 @@ Every layer gets an **Effect type**: 2D or 3D.
   layer's). ⬜ Light blend modes, light textures (cookies).
 - ✅ **Occluders:** generated from each casting layer's alpha (`BitMap.opaque_to_polygons` →
   LightOccluder2D), rebuilt when the layer changes.
-- ⬜ **Normal maps:** layers can use a normal map (from the normal map brush or an imported
-  image) so Light2D shades them.
+- ✅ **Normal maps:** a paint layer picks another paint layer as its normal map (Layer Inspector
+  "Lighting", `layer.set normal_map=1`), painted with the normal map brush and usually hidden:
+  light layers shade it, unpainted parts are flat. ⬜ Image layers, imported normal map images.
 
 ## Phase 6: app features
 

@@ -104,6 +104,7 @@ func refresh():
 		_adding_pixels = true
 		_viewports_parent().add_child.call_deferred(pixels) # The editor may still be setting up
 	update_shadow() # Re-added too (the canvas strips the holder's children)
+	_apply_normal_map.call_deferred() # The other layer may load after this one
 	if display.get_parent() != holder:
 		if display.get_parent():
 			display.get_parent().remove_child(display)
@@ -572,3 +573,50 @@ func _load_pixels(image : Image):
 	await _draw_once([_copy_node(image, Vector2i.ZERO)])
 	if cast_shadow:
 		shadow_content_changed() # Its shape is known now
+
+# -----------------------------------------------------------------------
+#    Normal map: another paint layer's pixels shade this one under lights
+# -----------------------------------------------------------------------
+
+## The name of the paint layer used as this layer's normal map ("" for none). Paint it with the
+## normal map brush, and usually hide it.
+@export var normal_map_layer : String = "":
+	set(v):
+		normal_map_layer = v
+		_apply_normal_map()
+		emit_changed()
+
+## The Layer Inspector picks the normal map from a list of the other paint layers (0: none).
+var normal_map : int:
+	get:
+		return _normal_map_choices().find(normal_map_layer) + 1
+	set(v):
+		var choices := _normal_map_choices()
+		normal_map_layer = choices[v - 1] if v >= 1 and v <= choices.size() else ""
+
+func _normal_map_choices() -> Array:
+	if parent_project == null:
+		return []
+	return parent_project._all_layers(parent_project.layers_container.layers) \
+		.filter(func(l): return l is raster_layer and l != self).map(func(l): return l.name)
+
+func _apply_normal_map():
+	var material := display.material as ShaderMaterial
+	var source : raster_layer = null
+	if normal_map_layer != "" and parent_project:
+		for layer in parent_project._all_layers(parent_project.layers_container.layers):
+			if layer is raster_layer and layer.name == normal_map_layer and layer != self:
+				source = layer
+	material.set_shader_parameter("use_normal_map", source != null)
+	material.set_shader_parameter("normal_texture", source.pixels.get_texture() if source else null)
+
+func get_inspector_properties() -> Array:
+	var view := super.get_inspector_properties()
+	var choices := _normal_map_choices()
+	if !choices.is_empty() or normal_map_layer != "":
+		view[0].append("Lighting")
+		view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"
+	return view
+
+func get_property_descriptions() -> Dictionary:
+	return {"normal_map": "another paint layer (painted with the normal map brush) whose colors are this layer's surface directions: light layers shade it"}
