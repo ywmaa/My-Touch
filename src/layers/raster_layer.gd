@@ -103,6 +103,7 @@ func refresh():
 	if pixels.get_parent() == null and mt_globals.main_window and !_adding_pixels:
 		_adding_pixels = true
 		_viewports_parent().add_child.call_deferred(pixels) # The editor may still be setting up
+	update_shadow() # Re-added too (the canvas strips the holder's children)
 	if display.get_parent() != holder:
 		if display.get_parent():
 			display.get_parent().remove_child(display)
@@ -114,7 +115,7 @@ func refresh():
 		if image_path != "":
 			var image := Image.load_from_file(parent_project.project_folder_abs_path + "/" + image_path)
 			if image:
-				_draw_once([_copy_node(image, Vector2i.ZERO)])
+				_load_pixels(image)
 
 func get_canvas_size() -> Vector2i:
 	return Vector2i(parent_project.canvas_size) if parent_project else pixels.size
@@ -192,7 +193,9 @@ func _copy_node(image : Image, at : Vector2i) -> Sprite2D:
 
 ## Puts back pixels saved by undo/redo.
 func write_region(image : Image, at : Vector2i):
-	_draw_once([_copy_node(image, at)])
+	await _draw_once([_copy_node(image, at)])
+	if cast_shadow:
+		shadow_content_changed()
 
 ## Changes the pixels with the nodes (drawn once) as one undoable action.
 func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i) -> void:
@@ -204,6 +207,8 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i) -> voi
 	var before := get_image().get_region(rect)
 	await _draw_once(nodes)
 	var after := get_image().get_region(rect)
+	if cast_shadow:
+		shadow_content_changed() # The shape may have grown or shrunk
 	if !parent_project or !parent_project.undo_redo:
 		return
 	var undo_redo := parent_project.undo_redo
@@ -558,3 +563,12 @@ func _apply_to_selection(action_name : String, shader : Shader, color : Color) -
 ## old stroke, or of a stroke shown twice when it merges.
 static func _viewports_parent() -> Node:
 	return mt_globals.main_window.app_render
+
+## The pixels cast the fake shadow (see base_layer.update_shadow).
+func get_shadow_source() -> Array:
+	return [pixels.get_texture(), display, holder]
+
+func _load_pixels(image : Image):
+	await _draw_once([_copy_node(image, Vector2i.ZERO)])
+	if cast_shadow:
+		shadow_content_changed() # Its shape is known now

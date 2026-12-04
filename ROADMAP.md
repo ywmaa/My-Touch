@@ -136,12 +136,16 @@ Design:
 ## Phase 5: shadows and lighting
 
 Every layer gets an **Effect type**: 2D or 3D.
-- ⬜ **Cast shadows** (per layer)
+- 🚧 **Cast shadows** (per layer)
   - *Real:* lit by light layers (below), the layer's alpha as the occluder.
   - *Fake* (no light needed, turns off real casting): a copy of the layer's silhouette, tinted,
     skewed/scaled/offset by a **shadow transform** and blurred with distance, drawn behind the
     layer, like the godotshaders.com "2D cast shadow" shader. Options: color, opacity,
     blur/softness, fade along the length, transform (angle, length, skew, offset).
+    ✅ Done for paint and image layers (Layer Inspector "Shadow" group, `layer.set
+    cast_shadow=true shadow_direction=300 ...`): color and opacity, direction, length, offset,
+    softness, fade; laid on the ground from the shape's base line (found automatically, updated
+    when the pixels change). ⬜ Vector brush, gradient and text layers (no texture yet).
 - ⬜ **Ground plane** (per layer options): a receiving surface under the layer.
   - *2D shadow effect:* the shadow is projected flat onto the canvas (the fake shadow above).
   - *3D shadow effect:* the layer stands as a card in a 3D scene above a ground plane, with

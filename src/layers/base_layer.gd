@@ -150,6 +150,7 @@ func get_inspector_properties() -> Array:
 	
 	PropertiesView.append(PropertiesGroups)
 	PropertiesView.append(PropertiesToShow)
+	_shadow_inspector_properties(PropertiesView)
 	return PropertiesView
 
 ## Init Functions used for creating a new layer out of this layer type
@@ -205,3 +206,116 @@ func get_local_bounds() -> Rect2:
 	if main_object is Control:
 		return Rect2(Vector2.ZERO, (main_object as Control).size)
 	return Rect2()
+
+# -----------------------------------------------------------------------
+#        Cast shadow without a light (fake shadow): layers with pixels
+# -----------------------------------------------------------------------
+
+const FAKE_SHADOW_SHADER : Shader = preload("res://src/layers/shaders/fake_shadow.gdshader")
+
+## Draws the layer's silhouette as a shadow on the ground behind it (no light needed).
+@export var cast_shadow : bool = false:
+	set(v):
+		cast_shadow = v
+		update_shadow()
+		emit_changed()
+@export var shadow_color : Color = Color(0.0, 0.0, 0.0, 0.6):
+	set(v):
+		shadow_color = v
+		update_shadow()
+## Which way the shadow falls, degrees: 270 straight back (up), 90 toward the viewer (down),
+## 0 to the right.
+@export var shadow_direction : float = 300.0:
+	set(v):
+		shadow_direction = v
+		update_shadow()
+## How long the shadow is, compared to the shape's height.
+@export var shadow_length : float = 0.6:
+	set(v):
+		shadow_length = v
+		update_shadow()
+@export var shadow_offset : Vector2 = Vector2.ZERO:
+	set(v):
+		shadow_offset = v
+		update_shadow()
+## Blur, in pixels.
+@export var shadow_softness : float = 4.0:
+	set(v):
+		shadow_softness = v
+		update_shadow()
+## 0: the same darkness all along; 1: fades out toward the far end.
+@export var shadow_fade : float = 0.5:
+	set(v):
+		shadow_fade = v
+		update_shadow()
+
+var _shadow_sprite : Sprite2D
+var _shadow_bounds := Rect2i() # The opaque part of the texture (its bottom is the base line)
+
+## The texture whose alpha is the layer's shape, and the sprite showing it (for its placement).
+## Layers made of pixels return them; others can't cast a fake shadow yet.
+func get_shadow_source() -> Array:
+	return []
+
+func supports_fake_shadow() -> bool:
+	return !get_shadow_source().is_empty()
+
+## Forgets the shape's bounds: call when the pixels changed.
+func shadow_content_changed():
+	_shadow_bounds = Rect2i()
+	update_shadow()
+
+func update_shadow():
+	var source := get_shadow_source() # [texture, sprite drawing it, parent node for the shadow]
+	if !cast_shadow or source.is_empty() or source[0] == null:
+		if is_instance_valid(_shadow_sprite):
+			_shadow_sprite.queue_free()
+		_shadow_sprite = null
+		return
+	var texture : Texture2D = source[0]
+	var sprite : Sprite2D = source[1]
+	var parent : Node = source[2]
+	if !is_instance_valid(_shadow_sprite):
+		_shadow_sprite = Sprite2D.new()
+		_shadow_sprite.show_behind_parent = true
+		_shadow_sprite.material = ShaderMaterial.new()
+		(_shadow_sprite.material as ShaderMaterial).shader = FAKE_SHADOW_SHADER
+	if _shadow_sprite.get_parent() != parent:
+		if _shadow_sprite.get_parent():
+			_shadow_sprite.get_parent().remove_child(_shadow_sprite)
+		parent.add_child(_shadow_sprite)
+		parent.move_child(_shadow_sprite, 0) # Behind what the layer draws
+	_shadow_sprite.texture = texture
+	_shadow_sprite.centered = sprite.centered
+	_shadow_sprite.offset = sprite.offset
+	if _shadow_bounds.size == Vector2i.ZERO:
+		var image := texture.get_image()
+		_shadow_bounds = image.get_used_rect() if image else Rect2i()
+	var texture_size := Vector2(texture.get_size())
+	var top_left := sprite.offset - (texture_size * 0.5 if sprite.centered else Vector2.ZERO)
+	# Laid on the ground from the base line: a point h above the base goes h * length along the
+	# shadow's direction
+	var base := Vector2(0.0, top_left.y + _shadow_bounds.end.y)
+	var direction := Vector2.from_angle(deg_to_rad(shadow_direction))
+	var ground := Transform2D(Vector2(1, 0), -direction * shadow_length, Vector2.ZERO)
+	var sprite_transform := sprite.transform if sprite != parent else Transform2D.IDENTITY
+	_shadow_sprite.transform = Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * sprite_transform
+	var material := _shadow_sprite.material as ShaderMaterial
+	material.set_shader_parameter("shadow_color", shadow_color)
+	material.set_shader_parameter("softness", shadow_softness)
+	material.set_shader_parameter("fade", shadow_fade)
+	material.set_shader_parameter("base_uv_y", float(_shadow_bounds.end.y) / texture_size.y)
+	material.set_shader_parameter("top_uv_y", float(_shadow_bounds.position.y) / texture_size.y)
+
+func _shadow_inspector_properties(view : Array) -> void:
+	if !supports_fake_shadow():
+		return
+	view[0].append("Shadow")
+	view[1]["cast_shadow"] = "Shadow"
+	if cast_shadow:
+		view[1]["shadow_color"] = "Shadow"
+		view[1]["shadow_direction:minvalue:0:maxvalue:360:step:1"] = "Shadow"
+		view[1]["shadow_length:minvalue:0.0:maxvalue:3.0:step:0.01"] = "Shadow"
+		view[1]["shadow_offset"] = "Shadow"
+		view[1]["shadow_softness:minvalue:0.0:maxvalue:64.0:step:0.5"] = "Shadow"
+		view[1]["shadow_fade:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Shadow"

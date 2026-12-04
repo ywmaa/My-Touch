@@ -21,6 +21,7 @@ func get_canvas_node() -> Node:
 	return image
 
 func refresh():
+	update_shadow.call_deferred() # The canvas strips the sprite's children when it re-adds layers
 	if !texture.get_image() and parent_project:
 		var load_image = Image.load_from_file(parent_project.project_folder_abs_path + "/" + image_path)
 		texture.set_image(load_image)
@@ -34,3 +35,7 @@ func get_copy(_name: String = "copy"):
 	for k in get_inspector_properties()[1].keys(): # Copy Properties
 		layer.set(k, get(k))
 	return layer
+
+## The image casts the fake shadow (see base_layer.update_shadow).
+func get_shadow_source() -> Array:
+	return [image.texture, image, image] if image and image.texture else []
