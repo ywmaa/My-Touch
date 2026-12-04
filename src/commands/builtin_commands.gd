@@ -50,7 +50,7 @@ static func register_all(r):
 	r.register("project.info", "The open project: canvas size, layers tree (with each layer's properties), active layer, current tool.", [],
 		func(_a): return project_state() if ToolsManager.current_project else MTCommand.fail("No project open (project.new)")) \
 		.with_result("project state")
-	r.register("project.save", "Saves the current project, to path if given (it then moves there).",
+	r.register("project.save", "Saves the current project, to path if given (it then moves there). The undo history is saved with it (up to the \"Undo steps saved with projects\" preference), so it can still be undone after opening it again.",
 		[MTCommand.param("path", "path", "where to save (.mt.tres), empty: where it is", "")],
 		func(a): return project_save(a)).writing_files().with_result("the saved path") \
 		.with_examples(["project.save", "project.save path=/home/me/art/sketch.mt.tres"])
@@ -552,12 +552,12 @@ static func layer_set_properties(a : Dictionary):
 			before[key] = layer.get(key)
 		layer.set(key, converted[0])
 		changes[key] = converted[0]
-	var undo_redo := ToolsManager.current_project.undo_redo
-	undo_redo.create_action("Set Layer Properties")
+	var history := ToolsManager.current_project.history
+	history.create_action("Set Layer Properties")
 	for key in changes:
-		undo_redo.add_do_property(layer, key, changes[key])
-		undo_redo.add_undo_property(layer, key, before[key])
-	undo_redo.commit_action(false) # Already applied
+		history.add_do_property(layer, key, changes[key])
+		history.add_undo_property(layer, key, before[key])
+	history.commit_action(false) # Already applied
 	ProjectsManager.send_changed_signal()
 	return values_of(layer)
 
@@ -782,10 +782,10 @@ static func guide_change(change : Callable, action_name : String):
 	var project := ToolsManager.current_project
 	var guides : Array = project.guides.duplicate(true)
 	change.call(guides)
-	project.undo_redo.create_action(action_name)
-	project.undo_redo.add_do_property(project, "guides", guides)
-	project.undo_redo.add_undo_property(project, "guides", project.guides.duplicate(true))
-	project.undo_redo.commit_action()
+	project.history.create_action(action_name)
+	project.history.add_do_property(project, "guides", guides)
+	project.history.add_undo_property(project, "guides", project.guides.duplicate(true))
+	project.history.commit_action()
 	project.need_save = true
 	return guides
 

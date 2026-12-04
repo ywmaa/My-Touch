@@ -41,10 +41,10 @@ static func remove(project : Project, index : int) -> bool:
 	return true
 
 static func _commit(project : Project, entries : Array, action : String) -> void:
-	project.undo_redo.create_action(action)
-	project.undo_redo.add_do_property(project, "reference_images", entries)
-	project.undo_redo.add_undo_property(project, "reference_images", project.reference_images.duplicate(true))
-	project.undo_redo.commit_action()
+	project.history.create_action(action)
+	project.history.add_do_property(project, "reference_images", entries)
+	project.history.add_undo_property(project, "reference_images", project.reference_images.duplicate(true))
+	project.history.commit_action()
 	project.need_save = true
 
 ## "reference sky.png", "reference sky 2.png"... in the project's data folder.

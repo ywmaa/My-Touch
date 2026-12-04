@@ -133,7 +133,7 @@ func value_changed(property : String, value):
 					action.call()
 		return
 	current_object.disconnect("changed", update)
-	var undo_redo : UndoRedo = current_project.undo_redo
+	var history : ProjectHistory = current_project.history
 	# Dragging a slider is one undo step: edits of the same property on the same layers within half
 	# a second merge (merging other edits would undo the wrong layers)
 	var edit := [property, targets]
@@ -141,11 +141,11 @@ func value_changed(property : String, value):
 	var merge : bool = edit == _last_edit and now - _last_edit_time < 500
 	_last_edit = edit
 	_last_edit_time = now
-	undo_redo.create_action("Set " + property.capitalize(), UndoRedo.MERGE_ENDS if merge else UndoRedo.MERGE_DISABLE)
+	history.create_action("Set " + property.capitalize(), UndoRedo.MERGE_ENDS if merge else UndoRedo.MERGE_DISABLE)
 	for layer in targets:
-		undo_redo.add_do_property(layer, property, value)
-		undo_redo.add_undo_property(layer, property, layer.get(property))
-	undo_redo.commit_action()
+		history.add_do_property(layer, property, value)
+		history.add_undo_property(layer, property, layer.get(property))
+	history.commit_action()
 	current_object.connect("changed", update)
 	ProjectsManager.send_changed_signal()
 	var view = _get_view()

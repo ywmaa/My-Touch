@@ -334,21 +334,14 @@ func start_drawing(_start_pos):
 
 	current_stroke = Stroke.new()
 	#last_drawn_index = 0
-	var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-	undo_redo.create_action("Brush Stroke")
+	var history : ProjectHistory = ToolsManager.current_project.history
+	history.create_action("Brush Stroke")
 	
-	undo_redo.add_undo_property(edited_object, "strokes", edited_object.strokes.duplicate())
+	history.add_undo_property(edited_object, "strokes", edited_object.strokes.duplicate())
 	edited_object.strokes.append(current_stroke)
-	undo_redo.add_do_property(edited_object, "strokes", edited_object.strokes.duplicate())
-	
-	undo_redo.add_do_method(edited_object.main_object.add_child.bind(current_stroke.stroke_node))
-	undo_redo.add_do_reference(current_stroke.stroke_node)
-	undo_redo.add_do_method(edited_object.main_object.queue_redraw)
-	
-	undo_redo.add_undo_method(edited_object.main_object.remove_child.bind(current_stroke.stroke_node))
-	undo_redo.add_undo_method(edited_object.main_object.queue_redraw)
-	
-	undo_redo.commit_action(false)
+	# Setting the list puts the strokes' nodes on the layer (or takes them off)
+	history.add_do_property(edited_object, "strokes", edited_object.strokes.duplicate())
+	history.commit_action(false)
 	current_stroke.need_redraw = true
 	edited_object.main_object.queue_redraw()
 

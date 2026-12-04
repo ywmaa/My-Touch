@@ -20,6 +20,17 @@ class_name Project
 		emit_signal("canvas_size_changed", canvas_size, value)
 		canvas_size = value
 var undo_redo : UndoRedo
+## Records the changes so the undo history can be saved: changes go through it, not undo_redo.
+var history : ProjectHistory:
+	get:
+		if _history == null:
+			_history = ProjectHistory.new(self)
+		return _history
+var _history : ProjectHistory
+## The undo history as saved (see ProjectHistory.to_saved). Filled only while saving; a loaded one
+## is turned back into undo steps when the project is first shown (restore_history), then emptied.
+@export var saved_history : Dictionary = {}
+var _history_to_restore := false
 ## Changes folded into single undo steps (scripts): they still count as work, e.g. for drafts.
 var grouped_changes : int = 0
 
@@ -33,13 +44,13 @@ func set_canvas_size_with_undo(new_size : Vector2) -> void:
 	for layer in _all_layers(layers_container.layers):
 		if layer is raster_layer:
 			saved[layer] = layer.get_image()
-	undo_redo.create_action("Canvas Size", UndoRedo.MERGE_ENDS)
-	undo_redo.add_do_property(self, "canvas_size", new_size)
-	undo_redo.add_undo_property(self, "canvas_size", canvas_size)
+	history.create_action("Canvas Size", UndoRedo.MERGE_ENDS)
+	history.add_do_property(self, "canvas_size", new_size)
+	history.add_undo_property(self, "canvas_size", canvas_size)
 	for layer in saved:
 		# Deferred: after the size is back, whatever order the undo calls run in
-		undo_redo.add_undo_method(func(): layer.restore_all_pixels.call_deferred(saved[layer]))
-	undo_redo.commit_action()
+		history.add_undo_method(layer.restore_all_pixels_later.bind(saved[layer]))
+	history.commit_action()
 	need_save = true
 
 ## How many changes the history holds, counting each step of a grouped script.
@@ -127,7 +138,11 @@ func save_project() -> bool:
 	for layer in _all_layers(layers_container.layers if layers_container else []):
 		if layer.has_method("save_data"):
 			layer.save_data()
+	if !_history_to_restore: # Not shown since it was loaded: the loaded history is still the one
+		saved_history = history.to_saved(int(mt_globals.get_config("saved_undo_steps"))) if undo_redo else {}
 	var error = MTStorage.save_resource(self, save_path)
+	if !_history_to_restore:
+		saved_history = {} # Its steps hold on to removed layers and old images
 	if error == OK:
 		ProjectsManager.save_thumbnail(self)
 		MTStorage.sync_web_storage()
@@ -157,8 +172,21 @@ static func load_project(path:String) -> Project:
 		else:
 			project.resources_container = resources_manager.new()
 		ShadingBackground.migrate(project)
+		project._history_to_restore = !project.saved_history.is_empty()
 		return project 
 	return null
+
+## Undo steps change the selection through here (the project is saved, the selection isn't).
+func set_selection_image(image : Image) -> void:
+	selection.set_image(image)
+
+## Turns the saved undo history back into undo steps (needs undo_redo).
+func restore_history() -> void:
+	if !_history_to_restore or undo_redo == null:
+		return
+	_history_to_restore = false
+	history.restore(saved_history)
+	saved_history = {}
 
 ## Every layer, children included.
 func _all_layers(layers : Array) -> Array:

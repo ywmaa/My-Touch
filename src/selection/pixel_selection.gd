@@ -59,10 +59,10 @@ func set_image(new_image : Image):
 func _commit(new_image : Image, action_name : String):
 	var old_image := image
 	if project and project.undo_redo:
-		project.undo_redo.create_action(action_name)
-		project.undo_redo.add_do_method(set_image.bind(new_image))
-		project.undo_redo.add_undo_method(set_image.bind(old_image))
-		project.undo_redo.commit_action()
+		project.history.create_action(action_name)
+		project.history.add_do_method(project.set_selection_image.bind(new_image))
+		project.history.add_undo_method(project.set_selection_image.bind(old_image))
+		project.history.commit_action()
 	else:
 		set_image(new_image)
 

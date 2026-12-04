@@ -74,23 +74,23 @@ func draw_preview(_image_view : CanvasItem, _mouse_position : Vector2i):
 
 func enable_tool(): # Save History and Enable Tool
 	_last_mouse = ToolsManager.current_mouse_position
-	ToolsManager.current_project.undo_redo.create_action("Move Layers")
+	ToolsManager.current_project.history.create_action("Move Layers")
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
-		ToolsManager.current_project.undo_redo.add_undo_property(selected,"rotation",selected.rotation)
+		ToolsManager.current_project.history.add_undo_property(selected,"rotation",selected.rotation)
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
 	if !tool_active:
 		return super.cancel_tool()
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
-		ToolsManager.current_project.undo_redo.add_do_property(selected, "rotation", selected.rotation)
+		ToolsManager.current_project.history.add_do_property(selected, "rotation", selected.rotation)
 	# Always close the action opened in enable_tool, then undo it once to restore the values
-	ToolsManager.current_project.undo_redo.commit_action()
+	ToolsManager.current_project.history.commit_action()
 	ToolsManager.current_project.undo_redo.undo()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
-		ToolsManager.current_project.undo_redo.add_do_property(selected, "rotation", selected.rotation)
-	ToolsManager.current_project.undo_redo.commit_action() # Always close the action opened in enable_tool
+		ToolsManager.current_project.history.add_do_property(selected, "rotation", selected.rotation)
+	ToolsManager.current_project.history.commit_action() # Always close the action opened in enable_tool
 	super.confirm_tool()
 
 

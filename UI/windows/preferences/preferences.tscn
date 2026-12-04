@@ -103,6 +103,24 @@ layout_mode = 2
 text = "Save every change automatically (saved projects)"
 config_variable = "save_every_change"
 
+[node name="SavedUndoSteps" type="HBoxContainer" parent="VBoxContainer/TabContainer/General"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="VBoxContainer/TabContainer/General/SavedUndoSteps"]
+layout_mode = 2
+mouse_filter = 1
+tooltip_text = "Projects keep this many undo steps when saved, so they can still be undone after opening them again. 0: none."
+text = "Undo steps saved with projects (0: none):"
+
+[node name="Steps" parent="VBoxContainer/TabContainer/General/SavedUndoSteps" instance=ExtResource("3")]
+layout_mode = 2
+max_value = 1000.0
+step = 1.0
+value = 100.0
+allow_greater = false
+allow_lesser = false
+config_variable = "saved_undo_steps"
+
 [node name="LiveServer" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2
 text = "Live server: let AI agents use the app (on this computer only)"

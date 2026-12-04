@@ -68,6 +68,7 @@ const DEFAULT_CONFIG = {
 	fps_limit = 145,
 	idle_fps_limit = 20,
 	ui_scale = 0,
+	saved_undo_steps = 100,
 }
 
 

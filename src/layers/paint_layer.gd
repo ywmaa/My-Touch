@@ -2,7 +2,23 @@ extends base_layer
 class_name paint_layer
 
 var canvas : CanvasGroup = CanvasGroup.new()
-@export var strokes: Array[Stroke]
+@export var strokes: Array[Stroke]:
+	set(value):
+		# Undo / redo set the whole list: strokes no longer in it leave the layer, the others are
+		# put back in order (draw() makes the nodes of new ones)
+		for stroke in strokes:
+			if stroke.stroke_node and stroke.stroke_node.get_parent() == canvas and !value.has(stroke):
+				canvas.remove_child(stroke.stroke_node)
+		strokes = value
+		var index := 0
+		for stroke in strokes:
+			if stroke.stroke_node:
+				if stroke.stroke_node.get_parent() == null:
+					canvas.add_child(stroke.stroke_node)
+				if stroke.stroke_node.get_parent() == canvas:
+					canvas.move_child(stroke.stroke_node, index)
+					index += 1
+		canvas.queue_redraw()
 func set_position(_v):
 	pass
 

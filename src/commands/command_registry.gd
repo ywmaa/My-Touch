@@ -124,7 +124,8 @@ func run_script(text : String, one_undo_step := true) -> Dictionary:
 ## outermost one commits, which breaks commands that build on the previous one (layer.add, then
 ## layer.set on it). So instead each project records into a temporary history of its own while the
 ## commands run normally, and at the end that whole history becomes one action of the real
-## history: undoing it rewinds the temporary history, redoing replays it.
+## history: undoing it rewinds the temporary history, redoing replays it. The project's
+## ProjectHistory records the steps apart meanwhile, and saves the group as one step doing them all.
 class UndoGroup extends RefCounted:
 	var _real : Dictionary = {} # Project -> its real UndoRedo, while the temporary one records
 
@@ -135,6 +136,7 @@ class UndoGroup extends RefCounted:
 			return
 		_real[project] = project.undo_redo
 		project.undo_redo = UndoRedo.new()
+		project.history.begin_group()
 
 	## Puts the real histories back, each with the recorded changes as one action.
 	func finish(action_name : String):
@@ -144,15 +146,18 @@ class UndoGroup extends RefCounted:
 			var recorded : UndoRedo = project.undo_redo
 			var real : UndoRedo = _real[project]
 			project.undo_redo = real
+			var group_steps : Array = project.history.end_group()
 			var steps := recorded.get_current_action() + 1 # Steps undone at the end don't count
 			if steps <= 0:
 				recorded.free()
 				continue
-			real.create_action("%s (%d steps)" % [action_name, steps] if steps > 1 else action_name)
-			real.add_do_method(UndoGroup._replay.bind(recorded, steps - 1))
-			real.add_undo_method(UndoGroup._rewind.bind(recorded))
-			real.add_do_reference(recorded) # Freed with the action when a new change replaces it
-			real.commit_action(false) # Already done
+			var ops := ProjectHistory.combine(group_steps, steps)
+			if group_steps.size() != recorded.get_history_count():
+				ops.savable = false # Some changes didn't go through the history
+			# The recorded UndoRedo is freed with the action when a new change replaces it
+			project.history.commit_step("%s (%d steps)" % [action_name, steps] if steps > 1 else action_name,
+				UndoGroup._replay.bind(recorded, steps - 1), UndoGroup._rewind.bind(recorded), recorded,
+				ops.do, ops.undo, ops.savable)
 			project.grouped_changes += steps - 1
 		_real.clear()
 

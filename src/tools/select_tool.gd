@@ -96,21 +96,21 @@ func draw_preview(_image_view : CanvasItem, _mouse_position : Vector2i):
 		return
 	
 func enable_tool(): # Save History and Enable Tool
-	ToolsManager.current_project.undo_redo.create_action("Move Layers")
+	ToolsManager.current_project.history.create_action("Move Layers")
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
-		ToolsManager.current_project.undo_redo.add_undo_property(selected,"position",selected.position)
+		ToolsManager.current_project.history.add_undo_property(selected,"position",selected.position)
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
 	if ToolsManager.current_project.layers_container.selected_layers:
 		for selected in ToolsManager.current_project.layers_container.selected_layers:
-			ToolsManager.current_project.undo_redo.add_do_property(selected, "position", selected.position)
-		ToolsManager.current_project.undo_redo.commit_action()
+			ToolsManager.current_project.history.add_do_property(selected, "position", selected.position)
+		ToolsManager.current_project.history.commit_action()
 		for selected in ToolsManager.current_project.layers_container.selected_layers:
 			ToolsManager.current_project.undo_redo.undo()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
 	if ToolsManager.current_project.layers_container.selected_layers:
 		for selected in ToolsManager.current_project.layers_container.selected_layers:
-			ToolsManager.current_project.undo_redo.add_do_property(selected, "position", selected.position)
-		ToolsManager.current_project.undo_redo.commit_action()
+			ToolsManager.current_project.history.add_do_property(selected, "position", selected.position)
+		ToolsManager.current_project.history.commit_action()
 	super.confirm_tool()

@@ -32,12 +32,12 @@ func refresh():
 func duplicate_resource(source_resource) -> base_resource:
 	source_resource.parent_project = ToolsManager.current_project
 	var resource : base_resource = source_resource.get_copy(get_unused_resource_name())
-	var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-	undo_redo.create_action("resource duplication/paste action")
-	undo_redo.add_do_method(add_resource.bind(resource))
+	var history : ProjectHistory = ToolsManager.current_project.history
+	history.create_action("resource duplication/paste action")
+	history.add_do_method(add_resource.bind(resource))
 	
-	undo_redo.add_undo_method(remove_resource.bind(resource))
-	undo_redo.commit_action(true)
+	history.add_undo_method(remove_resource.bind(resource))
+	history.commit_action(true)
 	return resource
 
 

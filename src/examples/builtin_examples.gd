@@ -156,7 +156,7 @@ static func open(index : int) -> Dictionary:
 		BuiltinCommands.tool_set(tool, tool_settings[tool])
 	var project := ProjectsManager.current_project
 	if project and result.ok:
-		project.undo_redo.clear_history()
+		project.history.clear()
 		project.grouped_changes = 0 # The script's steps aren't the user's work either
 		project.need_save = false
 	return result

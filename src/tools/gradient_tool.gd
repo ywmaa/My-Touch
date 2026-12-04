@@ -272,11 +272,13 @@ func confirm_tool():
 			tool_active = false
 			_end_drag()
 			return
-		var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-		undo_redo.create_action("Edit Gradient")
-		undo_redo.add_do_method(_set_layer_points.bind(edited_layer, points_after))
-		undo_redo.add_undo_method(_set_layer_points.bind(edited_layer, points_before_edit))
-		undo_redo.commit_action(false)
+		var history : ProjectHistory = ToolsManager.current_project.history
+		history.create_action("Edit Gradient")
+		history.add_do_property(edited_layer, "start_point", points_after[0])
+		history.add_do_property(edited_layer, "end_point", points_after[1])
+		history.add_undo_property(edited_layer, "start_point", points_before_edit[0])
+		history.add_undo_property(edited_layer, "end_point", points_before_edit[1])
+		history.commit_action(false)
 	_end_drag()
 	super.confirm_tool()
 
@@ -299,14 +301,14 @@ func _commit_new_layer():
 	var previous_selection : Array[base_layer] = layers.selected_layers.duplicate()
 	previous_selection.erase(edited_layer)
 	var new_selection : Array[base_layer] = [edited_layer]
-	var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-	undo_redo.create_action("Gradient Layer")
-	undo_redo.add_do_method(layers.add_layer.bind(edited_layer))
-	undo_redo.add_do_property(layers, "selected_layers", new_selection)
-	undo_redo.add_do_reference(edited_layer)
-	undo_redo.add_undo_method(layers.remove_layer.bind(edited_layer))
-	undo_redo.add_undo_property(layers, "selected_layers", previous_selection)
-	undo_redo.commit_action(false)
+	var history : ProjectHistory = ToolsManager.current_project.history
+	history.create_action("Gradient Layer")
+	history.add_do_method(layers.add_layer.bind(edited_layer))
+	history.add_do_property(layers, "selected_layers", new_selection)
+	history.add_do_reference(edited_layer)
+	history.add_undo_method(layers.remove_layer.bind(edited_layer))
+	history.add_undo_property(layers, "selected_layers", previous_selection)
+	history.commit_action(false)
 	edited_layer.polygon.visible = true
 	# The new gradient becomes the active layer, so it can be edited right away
 	layers.selected_layers = new_selection

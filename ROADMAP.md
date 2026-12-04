@@ -318,12 +318,17 @@ Goal: a calm, touch-first way to paint, layouts people arrange themselves, and p
 keep their whole history.
 
 Projects and history:
-- ⬜ **Undo history saved in the project file:** a loaded project can still undo and redo what was
-  done before it was saved. Today's history is Godot UndoRedo actions holding Callables, which
-  can't be saved, so this needs a history of plain data: each step records what changed
-  (layer properties by layer id, layers placed / removed with their data, paint regions as
-  before / after images, selection masks, canvas size). Stored next to the project (big pixel
-  regions as files in the project data folder), with a size limit in Preferences.
+- ✅ **Undo history saved in the project file:** a loaded project can still undo and redo what was
+  done before it was saved, from where it was. Every change goes through `ProjectHistory`
+  (`project.history`, UndoRedo's calls), which runs it through UndoRedo as before and also writes
+  each step down as data: methods called and properties set on the project's Resources (layers,
+  stroke lists, the project), with their values. Saved in the project file (`saved_history`);
+  images in steps (paint regions, selection masks, pixels before a canvas resize) as
+  `history N.png` in the data folder. Preferences: "Undo steps saved with projects" (100, 0 =
+  none). A step that can't be written down (a lambda) still undoes; the saved history stops at it.
+  Also fixed on the way: opening a project (or any tab change) saved the open projects ("Save
+  the inactive project" ran when the tabs set the same project again), and a canvas resize in
+  the same frame as paint undo/redo lost those pixels.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's

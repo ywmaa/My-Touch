@@ -115,24 +115,19 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 	stroke.type = Stroke.TYPE.FILL
 	stroke.set_fill(mask, layer_position, color, p_grow)
 
-	var undo_redo : UndoRedo = project.undo_redo
-	undo_redo.create_action("Bucket Fill")
-	undo_redo.add_undo_property(layer, "strokes", layer.strokes.duplicate())
+	var history : ProjectHistory = project.history
+	history.create_action("Bucket Fill")
+	history.add_undo_property(layer, "strokes", layer.strokes.duplicate())
 	var new_strokes : Array[Stroke] = layer.strokes.duplicate()
 	new_strokes.append(stroke)
-	undo_redo.add_do_property(layer, "strokes", new_strokes)
-	undo_redo.add_do_method(layer_node.add_child.bind(stroke.stroke_node))
-	undo_redo.add_do_reference(stroke.stroke_node)
-	undo_redo.add_do_method(layer_node.queue_redraw)
-	undo_redo.add_undo_method(layer_node.remove_child.bind(stroke.stroke_node))
-	undo_redo.add_undo_method(layer_node.queue_redraw)
-	undo_redo.commit_action()
+	history.add_do_property(layer, "strokes", new_strokes) # Puts the stroke's node on the layer too
+	history.commit_action()
 	stroke.need_redraw = false
 
 	if p_animate:
 		animate(stroke, Vector2(start - rect.position), rect.size)
 	ProjectsManager.send_changed_signal()
-	ToolsManager.get_node("/root/Editor/MessageLabel").show_step(undo_redo.get_history_count())
+	ToolsManager.get_node("/root/Editor/MessageLabel").show_step(project.undo_redo.get_history_count())
 	fill_done.emit(true)
 
 ## Only for show: the fill is already complete in the layer, the shader reveals it from the click.

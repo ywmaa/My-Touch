@@ -314,8 +314,8 @@ func _drop_data(at_position : Vector2, data) -> void:
 ## Moves [param dragged] layers, in order, to [param target] ({parent, index}), as one undo step.
 func move_layers_to(dragged : Array, target : Dictionary) -> void:
 	var index : int = target.index
-	var undo_redo : UndoRedo = ProjectsManager.current_project.undo_redo
-	undo_redo.create_action("Move Layers")
+	var history : ProjectHistory = ProjectsManager.current_project.history
+	history.create_action("Move Layers")
 	var undo_calls : Array[Callable] = []
 	for layer in dragged:
 		var from_array : Array = layers.find_parent_array(layer)
@@ -324,7 +324,7 @@ func move_layers_to(dragged : Array, target : Dictionary) -> void:
 		var final_index : int = to_array.size() if index < 0 else index
 		if to_array == from_array and final_index > from_index:
 			final_index -= 1 # The layer itself is removed first
-		undo_redo.add_do_method(layers._place_layer.bind(layer, target.parent, final_index))
+		history.add_do_method(layers._place_layer.bind(layer, target.parent, final_index))
 		undo_calls.append(layers._place_layer.bind(layer, layer.parent, from_index))
 		layers._place_layer(layer, target.parent, final_index)
 		if index >= 0:
@@ -332,8 +332,8 @@ func move_layers_to(dragged : Array, target : Dictionary) -> void:
 	# Undo puts them back in reverse order, so each saved index is valid again
 	undo_calls.reverse()
 	for call in undo_calls:
-		undo_redo.add_undo_method(call)
-	undo_redo.commit_action(false)
+		history.add_undo_method(call)
+	history.commit_action(false)
 	_on_layers_changed()
 
 ## Where a drop at [param at_position] goes: {parent: base_layer or null, index: int (-1 = last)}.

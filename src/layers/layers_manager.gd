@@ -26,12 +26,12 @@ func record_added_layer(layer : base_layer, action_name := "Add Layer") -> void:
 	var siblings = find_parent_array(layer)
 	if project == null or project.undo_redo == null or siblings == null:
 		return
-	var undo_redo : UndoRedo = project.undo_redo
-	undo_redo.create_action(action_name)
-	undo_redo.add_do_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
-	undo_redo.add_undo_method(remove_layer.bind(layer))
-	undo_redo.add_do_reference(layer)
-	undo_redo.commit_action(false) # Already added
+	var history : ProjectHistory = project.history
+	history.create_action(action_name)
+	history.add_do_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
+	history.add_undo_method(remove_layer.bind(layer))
+	history.add_do_reference(layer)
+	history.commit_action(false) # Already added
 	project.need_save = true
 
 ## Deletes [param layer] as one undo step; undo puts it back where it was.
@@ -40,12 +40,12 @@ func delete_layer_with_undo(layer : base_layer) -> void:
 	var siblings = find_parent_array(layer)
 	if project == null or siblings == null:
 		return
-	var undo_redo : UndoRedo = project.undo_redo
-	undo_redo.create_action("Delete Layer")
-	undo_redo.add_do_method(remove_layer.bind(layer))
-	undo_redo.add_undo_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
-	undo_redo.add_undo_reference(layer)
-	undo_redo.commit_action()
+	var history : ProjectHistory = project.history
+	history.create_action("Delete Layer")
+	history.add_do_method(remove_layer.bind(layer))
+	history.add_undo_method(_place_layer.bind(layer, layer.parent, siblings.find(layer)))
+	history.add_undo_reference(layer)
+	history.commit_action()
 
 func remove_layer(layer : base_layer) -> void:
 	var layers_array = find_parent_array(layer)
@@ -93,14 +93,14 @@ func duplicate_layer(source_layer, parent:base_layer=null) -> void:
 	var layer = source_layer.get_copy(get_unused_layer_name())
 	if source_layer == parent:
 		layer.children.clear()
-	var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-	undo_redo.create_action("Layer duplication/paste action")
-	undo_redo.add_do_method(add_layer.bind(layer, parent))
-	undo_redo.add_do_method(select_layer.bind(layer))
-	#undo_redo.add_do_reference(layer)
+	var history : ProjectHistory = ToolsManager.current_project.history
+	history.create_action("Layer duplication/paste action")
+	history.add_do_method(add_layer.bind(layer, parent))
+	history.add_do_method(select_layer.bind(layer))
+	#history.add_do_reference(layer)
 	
-	undo_redo.add_undo_method(remove_layer.bind(layer))
-	undo_redo.commit_action(true)
+	history.add_undo_method(remove_layer.bind(layer))
+	history.commit_action(true)
 
 
 
@@ -126,11 +126,11 @@ func move_layer_into(layer : base_layer, target_parent : base_layer, index : int
 	if to_array == from_array and index == from_index:
 		return false # Nothing changes
 	if with_undo:
-		var undo_redo : UndoRedo = ToolsManager.current_project.undo_redo
-		undo_redo.create_action("Move Layer")
-		undo_redo.add_do_method(_place_layer.bind(layer, target_parent, index))
-		undo_redo.add_undo_method(_place_layer.bind(layer, from_parent, from_index))
-		undo_redo.commit_action()
+		var history : ProjectHistory = ToolsManager.current_project.history
+		history.create_action("Move Layer")
+		history.add_do_method(_place_layer.bind(layer, target_parent, index))
+		history.add_undo_method(_place_layer.bind(layer, from_parent, from_index))
+		history.commit_action()
 	else:
 		_place_layer(layer, target_parent, index)
 	return true

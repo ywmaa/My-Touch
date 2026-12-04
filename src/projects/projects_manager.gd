@@ -6,7 +6,9 @@ signal project_switched(previous : Project, current : Project)
 var projects : Array[Project]
 var current_project : Project:
 	set(value):
-		if current_project and mt_globals.get_config("save_inactive_project") and current_project != _closing_project:
+		# Only when another project really takes its place (the tabs set the same one again often)
+		if current_project and current_project != value and mt_globals.get_config("save_inactive_project") \
+				and current_project != _closing_project:
 			current_project.save_project()
 		var previous := current_project
 		current_project = value
@@ -16,6 +18,7 @@ var current_project : Project:
 			return
 		if !current_project.undo_redo:
 			current_project.undo_redo = UndoRedo.new()
+		current_project.restore_history()
 		refresh()
 var clipboard_file_path = "user://my_touch_clipboard.res"
 var default_icon = "res://icon512.png"
@@ -149,16 +152,16 @@ func remove_selection() -> void:
 	if !current_project:
 		return
 	
-	var undo_redo : UndoRedo = current_project.undo_redo
+	var history : ProjectHistory = current_project.history
 	current_project.need_save = true
 	for selection in current_project.layers_container.selected_layers:
-		undo_redo.create_action("Remove Selection")
-		undo_redo.add_do_method(current_project.layers_container.remove_layer.bind(selection))
+		history.create_action("Remove Selection")
+		history.add_do_method(current_project.layers_container.remove_layer.bind(selection))
 		
-		undo_redo.add_undo_method(current_project.layers_container.add_layer.bind(selection))
-		undo_redo.add_undo_method(current_project.layers_container.select_layer.bind(selection))
+		history.add_undo_method(current_project.layers_container.add_layer.bind(selection))
+		history.add_undo_method(current_project.layers_container.select_layer.bind(selection))
 		
-		undo_redo.commit_action(true)
+		history.commit_action(true)
 		
 
 func cut() -> void:

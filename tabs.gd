@@ -22,9 +22,12 @@ func _process(_delta):
 
 func create_tabs():
 	var current_project_index : int = ProjectsManager.projects.find(ProjectsManager.current_project)
+	# Rebuilding the tabs moves the current tab around: that mustn't switch projects (and save them)
+	$Tabs.set_block_signals(true)
 	$Tabs.clear_tabs()
 	for project in ProjectsManager.projects:
 		$Tabs.add_tab("[unnamed]" if project.save_path == "" else MTStorage.display_path(project.save_path) + (" *" if project.need_save else "") )
+	$Tabs.set_block_signals(false)
 	current_tab = current_project_index
 
 func close_tab(tab = null) -> void:

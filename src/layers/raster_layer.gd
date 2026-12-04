@@ -164,8 +164,13 @@ func save_data():
 # -----------------------------------------------------------------------
 
 ## Renders the nodes into the pixels once, then frees them. Returns when it's done.
+## Draws not on the pixels yet (they show after the frame is drawn).
+var _pending_draws := 0
+
 func _draw_once(nodes : Array) -> void:
+	_pending_draws += 1
 	await _draw_once_into(pixels, nodes)
+	_pending_draws -= 1
 	_dirty = true
 
 static func _draw_once_into(viewport : SubViewport, nodes : Array) -> void:
@@ -212,11 +217,11 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i) -> voi
 		shadow_content_changed() # The shape may have grown or shrunk
 	if !parent_project or !parent_project.undo_redo:
 		return
-	var undo_redo := parent_project.undo_redo
-	undo_redo.create_action(action_name)
-	undo_redo.add_do_method(write_region.bind(after, rect.position))
-	undo_redo.add_undo_method(write_region.bind(before, rect.position))
-	undo_redo.commit_action(false) # Already drawn
+	var history : ProjectHistory = parent_project.history
+	history.create_action(action_name)
+	history.add_do_method(write_region.bind(after, rect.position))
+	history.add_undo_method(write_region.bind(before, rect.position))
+	history.commit_action(false) # Already drawn
 	ProjectsManager.send_changed_signal()
 
 # -----------------------------------------------------------------------
@@ -428,7 +433,9 @@ class _Holder extends Node2D:
 		layer.display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if exact else CanvasItem.TEXTURE_FILTER_LINEAR
 		layer._flush_dabs()
 		var canvas_size := layer.get_canvas_size()
-		if layer.pixels.size != canvas_size and !layer._stroke_active:
+		# Not while pixels are still to be drawn: reading them back now would lose those (e.g.
+		# redoing a stroke and a canvas size change at once)
+		if layer.pixels.size != canvas_size and !layer._stroke_active and layer._pending_draws == 0:
 			layer._resize_pixels(canvas_size)
 
 ## Draws a batch of dabs in one go.
@@ -440,7 +447,10 @@ class _DabBatch extends Node2D:
 		for dab in dabs:
 			draw_texture_rect(texture, dab[0], false, dab[1])
 
-## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
+## restore_all_pixels once the frame's other changes are done (e.g. after the canvas size is back).
+func restore_all_pixels_later(image : Image):
+	restore_all_pixels.call_deferred(image)
+
 ## Puts back every pixel saved before a canvas size change, once that change is undone (a
 ## smaller canvas cut some off).
 func restore_all_pixels(image : Image):
@@ -450,6 +460,7 @@ func restore_all_pixels(image : Image):
 		_resize_pixels(get_canvas_size())
 	write_region(image, Vector2i.ZERO)
 
+## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
 func _resize_pixels(canvas_size : Vector2i):
 	var image := get_image()
 	pixels.size = canvas_size
@@ -494,19 +505,19 @@ static func convert_from(source : base_layer) -> raster_layer:
 	var parent := source.parent
 	var index : int = container.find_parent_array(source).find(source)
 	var children : Array = source.children.duplicate()
-	var undo_redo := project.undo_redo
-	undo_redo.create_action("Convert to Raster Layer")
-	undo_redo.add_do_method(container._place_layer.bind(converted, parent, index))
+	var history : ProjectHistory = project.history
+	history.create_action("Convert to Raster Layer")
+	history.add_do_method(container._place_layer.bind(converted, parent, index))
 	for i in children.size():
-		undo_redo.add_do_method(container._place_layer.bind(children[i], converted, i))
-	undo_redo.add_do_method(container.remove_layer.bind(source))
-	undo_redo.add_undo_method(container._place_layer.bind(source, parent, index))
+		history.add_do_method(container._place_layer.bind(children[i], converted, i))
+	history.add_do_method(container.remove_layer.bind(source))
+	history.add_undo_method(container._place_layer.bind(source, parent, index))
 	for i in children.size():
-		undo_redo.add_undo_method(container._place_layer.bind(children[i], source, i))
-	undo_redo.add_undo_method(container.remove_layer.bind(converted))
-	undo_redo.add_do_reference(converted)
-	undo_redo.add_undo_reference(source)
-	undo_redo.commit_action()
+		history.add_undo_method(container._place_layer.bind(children[i], source, i))
+	history.add_undo_method(container.remove_layer.bind(converted))
+	history.add_do_reference(converted)
+	history.add_undo_reference(source)
+	history.commit_action()
 	container.selected_layers.erase(converted)
 	container.selected_layers.insert(0, converted)
 	container._on_layers_changed()

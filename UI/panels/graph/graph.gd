@@ -325,10 +325,10 @@ func _finish_guide_drag(at : Vector2):
 	else:
 		guides[index] = {"vertical": _dragged_guide.vertical, "position": _dragged_guide.position}
 	if guides != _dragged_guide.before:
-		project.undo_redo.create_action("Remove Guide" if remove else ("Add Guide" if index == -1 else "Move Guide"))
-		project.undo_redo.add_do_property(project, "guides", guides)
-		project.undo_redo.add_undo_property(project, "guides", _dragged_guide.before)
-		project.undo_redo.commit_action()
+		project.history.create_action("Remove Guide" if remove else ("Add Guide" if index == -1 else "Move Guide"))
+		project.history.add_do_property(project, "guides", guides)
+		project.history.add_undo_property(project, "guides", _dragged_guide.before)
+		project.history.commit_action()
 		project.need_save = true
 	_dragged_guide = {}
 	_set_hovered_guide(-1)

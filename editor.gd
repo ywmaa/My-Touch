@@ -1239,10 +1239,10 @@ func clear_guides() -> void:
 	var project := ProjectsManager.current_project
 	if project == null or project.guides.is_empty():
 		return
-	project.undo_redo.create_action("Clear Guides")
-	project.undo_redo.add_do_property(project, "guides", [])
-	project.undo_redo.add_undo_property(project, "guides", project.guides.duplicate(true))
-	project.undo_redo.commit_action()
+	project.history.create_action("Clear Guides")
+	project.history.add_do_property(project, "guides", [])
+	project.history.add_undo_property(project, "guides", project.guides.duplicate(true))
+	project.history.commit_action()
 	project.need_save = true
 
 ## File > Examples: built-in example projects (see BuiltinExamples).

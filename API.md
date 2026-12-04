@@ -967,7 +967,7 @@ project.open path="/home/me/art/sketch.mt.tres"
 
 #### `project.save`
 
-Saves the current project, to path if given (it then moves there).
+Saves the current project, to path if given (it then moves there). The undo history is saved with it (up to the "Undo steps saved with projects" preference), so it can still be undone after opening it again.
 
 _writes files_
 
