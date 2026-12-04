@@ -335,7 +335,8 @@ Painting mode (View menu):
 - ⬜ In painting mode, **two vertical sliders on the left:** brush size and strength / opacity
   (like F and Shift+F).
 - ⬜ **The layers panel gets a + button:** adds a layer above the selected one, of the same type.
-- ⬜ **The color circles open the color picker directly** (today they open the drawer).
+- ✅ **The color circles open the color picker directly** (a picker next to the circles; the tool
+  color follows it live, the tool settings refresh when it closes).
 
 Touch:
 - ⬜ **Gestures:** two-finger tap = undo, three-finger tap = redo; holding one finger still picks

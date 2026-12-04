@@ -2,23 +2,23 @@ extends Control
 class_name ToolColors
 
 ## The current tool's two colors as overlapping circles in the toolbar (primary in front).
-## Tap a circle to open the tool settings, tap the arrow to swap them, drag a circle to drop
+## Tap a circle to pick its color (a color picker opens right there), tap the arrow to swap them, drag a circle to drop
 ## its color on a picker or on the canvas, drop a color on a circle to set it.
 ## For tools without colors (e.g. the color picker), shows the last tool with colors.
 
 const PRIMARY_PROPERTY := "drawing_color1"
 const SECONDARY_PROPERTY := "drawing_color2"
 
-## Emitted when a circle is tapped, the toolbar opens the tool settings.
-signal open_settings_requested(at_global_position : Vector2)
-
 var _last_colors : Array = []
 var _press_position := Vector2.INF
+var _picker_popup : PopupPanel
+var _picker : ColorPicker
+var _picking_property := ""
 
 func _ready():
 	var touch := OS.get_name() == "Android" or OS.get_name() == "iOS"
 	custom_minimum_size = Vector2(0, 64 if touch else 34)
-	tooltip_text = "Tool colors: tap to edit, drag onto the canvas or a color picker, tap the arrow to swap"
+	tooltip_text = "Tool colors: tap to pick a color, drag onto the canvas or a color picker, tap the arrow to swap"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func _process(_delta):
@@ -92,8 +92,40 @@ func _gui_input(event : InputEvent):
 			if _has_secondary() and event.position.distance_to(_swap_center()) <= _radius() * 0.6:
 				_swap()
 			elif _color_at(event.position) != "":
-				open_settings_requested.emit(get_global_mouse_position())
+				_open_picker(_color_at(event.position))
 			accept_event()
+
+## A color picker for one of the colors, next to the circles. The tool's color follows it live.
+func _open_picker(property : String):
+	if _picker_popup == null:
+		_picker_popup = PopupPanel.new()
+		_picker = ColorPicker.new()
+		_picker.color_changed.connect(_on_picked)
+		_picker_popup.add_child(_picker)
+		_picker_popup.popup_hide.connect(_on_picker_closed)
+		add_child(_picker_popup)
+	_picking_property = property
+	_picker.color = _tool().get(property)
+	var popup_size := Vector2i(_picker.get_combined_minimum_size()) + Vector2i(16, 16)
+	# Beside the toolbar, kept inside the window (subwindows are embedded: canvas coordinates)
+	var window_size := Vector2i(get_viewport_rect().size)
+	var at := Vector2i(global_position + Vector2(size.x + 4.0, 0.0))
+	if at.x + popup_size.x > window_size.x:
+		at.x = int(global_position.x) - popup_size.x - 4
+	at.y = clampi(at.y, 0, maxi(window_size.y - popup_size.y, 0))
+	_picker_popup.popup(Rect2i(at, popup_size))
+
+func _on_picked(color : Color):
+	var tool := _tool()
+	if tool and _picking_property != "":
+		tool.set(_picking_property, color)
+		queue_redraw()
+
+## The tool settings show the new color once picking is done (not on every drag step).
+func _on_picker_closed():
+	if _tool():
+		_tool().changed.emit()
+	_picking_property = ""
 
 func _swap():
 	var tool := _tool()

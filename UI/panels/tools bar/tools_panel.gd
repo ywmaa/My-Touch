@@ -23,7 +23,6 @@ func _add_tool_colors():
 	holder.remove_child(tree)
 	box.add_child(tree)
 	var tool_colors := ToolColors.new()
-	tool_colors.open_settings_requested.connect(create_temp_tool_settings_panel)
 	box.add_child(tool_colors)
 	holder.add_child(box)
 	tree.owner = self # Lost when moved, the tool buttons size themselves from it
