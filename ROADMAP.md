@@ -137,7 +137,9 @@ Design:
 
 Every layer gets an **Effect type**: 2D or 3D.
 - 🚧 **Cast shadows** (per layer)
-  - *Real:* lit by light layers (below), the layer's alpha as the occluder.
+  - *Real:* lit by light layers (below), the layer's alpha as the occluder. ✅ Done for paint
+    and image layers: shadow mode "From lights" builds light occluders from the opaque pixels
+    (one-sided, so the shape itself stays lit), rebuilt when the pixels change.
   - *Fake* (no light needed, turns off real casting): a copy of the layer's silhouette, tinted,
     skewed/scaled/offset by a **shadow transform** and blurred with distance, drawn behind the
     layer, like the godotshaders.com "2D cast shadow" shader. Options: color, opacity,
@@ -152,9 +154,11 @@ Every layer gets an **Effect type**: 2D or 3D.
     a DirectionalLight3D/OmniLight3D casting a real shadow-mapped shadow onto the plane. Uses
     the layer's depth (phase 4) for its height. This needs a 3D SubViewport composited into
     the canvas. Check the Compatibility renderer's shadow support for Web.
-- ⬜ **Light2D layers:** point light (PointLight2D with a gradient/texture) and directional
-  light (DirectionalLight2D). Color, energy, range, blend mode, and a cast shadows toggle.
-- ⬜ **Occluders:** generated from each casting layer's alpha (`BitMap.opaque_to_polygons` →
+- ✅ **Light layers** (`src/layers/light_layer.gd`, "Light Layer" in the add menu,
+  `layer.add type=LIGHT`): point or directional (from the layer's rotation), color, energy,
+  range, height, cast shadows (color, smoothing), ambient darkening (the topmost visible light
+  layer's). ⬜ Light blend modes, light textures (cookies).
+- ✅ **Occluders:** generated from each casting layer's alpha (`BitMap.opaque_to_polygons` →
   LightOccluder2D), rebuilt when the layer changes.
 - ⬜ **Normal maps:** layers can use a normal map (from the normal map brush or an imported
   image) so Light2D shades them.

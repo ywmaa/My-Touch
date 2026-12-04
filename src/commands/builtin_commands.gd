@@ -11,6 +11,7 @@ const BUTTON_TOOLS := ["add_layer", "layer_properties", "toggle_drawer", "layers
 ## Layer types layer.add can make, and their scripts.
 const NEW_LAYER_TYPES := {
 	"RASTER": "res://src/layers/raster_layer.gd",
+	"LIGHT": "res://src/layers/light_layer.gd",
 	"BRUSH": "res://src/layers/paint_layer.gd",
 	"GRADIENT": "res://src/layers/gradient_layer.gd",
 	"TEXT": "res://src/layers/text_layer.gd",
@@ -72,7 +73,7 @@ static func register_all(r):
 	r.register("layer.list", "The layers tree of the current project.", [],
 		func(_a): return project_state().layers if ToolsManager.current_project else MTCommand.fail("No project open"))
 	r.register("layer.add", "Adds a layer on top and makes it the active one.",
-		[MTCommand.param("type", "enum", "RASTER: paint (pixels); BRUSH: vector brush strokes; GRADIENT; TEXT", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
+		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
 		MTCommand.param("name", "string", "layer name (empty: a free one)", "")],
 		func(a): return layer_add(a)).with_result("the new layer's name") \
 		.with_examples(["layer.add type=RASTER name=sky", "layer add type=GRADIENT"])

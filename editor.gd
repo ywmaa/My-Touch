@@ -249,6 +249,7 @@ func create_add_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.add_item("Paint Layer", 8)
 	context_menu.add_item("Vector Brush Layer", 3)
 	context_menu.add_item("Gradient Layer", 7)
+	context_menu.add_item("Light Layer", 9)
 	context_menu.add_separator()
 	context_menu.add_item("Text Layer", 5)
 	context_menu.add_item("Selection Layer", 6)
@@ -297,6 +298,10 @@ func add_context_menu_item_pressed(id: int):
 			if !ProjectsManager.current_project:
 				return
 			gradient_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+		9: # light layer
+			if !ProjectsManager.current_project:
+				return
+			light_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		8: # paint layer (pixels)
 			if !ProjectsManager.current_project:
 				return

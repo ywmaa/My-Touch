@@ -360,7 +360,7 @@ Adds a layer on top and makes it the active one.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `type` | enum: RASTER / BRUSH / GRADIENT / TEXT | RASTER | RASTER: paint (pixels); BRUSH: vector brush strokes; GRADIENT; TEXT |
+| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT |
 | `name` | string |  | layer name (empty: a free one) |
 
 Returns: the new layer's name

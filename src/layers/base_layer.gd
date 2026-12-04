@@ -263,11 +263,13 @@ func supports_fake_shadow() -> bool:
 ## Forgets the shape's bounds: call when the pixels changed.
 func shadow_content_changed():
 	_shadow_bounds = Rect2i()
+	_occluders_dirty = true
 	update_shadow()
 
 func update_shadow():
 	var source := get_shadow_source() # [texture, sprite drawing it, parent node for the shadow]
-	if !cast_shadow or source.is_empty() or source[0] == null:
+	_update_occluders(source)
+	if !cast_shadow or shadow_mode != E_SHADOW_MODE.FAKE or source.is_empty() or source[0] == null:
 		if is_instance_valid(_shadow_sprite):
 			_shadow_sprite.queue_free()
 		_shadow_sprite = null
@@ -313,9 +315,68 @@ func _shadow_inspector_properties(view : Array) -> void:
 	view[0].append("Shadow")
 	view[1]["cast_shadow"] = "Shadow"
 	if cast_shadow:
+		view[1]["shadow_mode,Fake (no light),From lights"] = "Shadow"
+	if cast_shadow and shadow_mode == E_SHADOW_MODE.FAKE:
 		view[1]["shadow_color"] = "Shadow"
 		view[1]["shadow_direction:minvalue:0:maxvalue:360:step:1"] = "Shadow"
 		view[1]["shadow_length:minvalue:0.0:maxvalue:3.0:step:0.01"] = "Shadow"
 		view[1]["shadow_offset"] = "Shadow"
 		view[1]["shadow_softness:minvalue:0.0:maxvalue:64.0:step:0.5"] = "Shadow"
 		view[1]["shadow_fade:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Shadow"
+
+# -----------------------------------------------------------------------
+#      Shadows from light layers: the opaque pixels block the lights
+# -----------------------------------------------------------------------
+
+enum E_SHADOW_MODE { FAKE, FROM_LIGHTS }
+## Fake: a silhouette laid on the ground, no light needed. From lights: blocks light layers
+## (their shadows), built from the layer's opaque pixels.
+@export var shadow_mode : E_SHADOW_MODE = E_SHADOW_MODE.FAKE:
+	set(v):
+		shadow_mode = v
+		_occluders_dirty = true
+		update_shadow()
+		emit_changed()
+
+var _occluders : Node2D
+var _occluders_dirty : bool = true
+
+## Builds (or removes) the light occluders from the texture's opaque pixels.
+func _update_occluders(source : Array) -> void:
+	var wanted : bool = cast_shadow and shadow_mode == E_SHADOW_MODE.FROM_LIGHTS and !source.is_empty() and source[0] != null
+	if !wanted:
+		if is_instance_valid(_occluders):
+			_occluders.queue_free()
+		_occluders = null
+		return
+	var texture : Texture2D = source[0]
+	var sprite : Sprite2D = source[1]
+	var parent : Node = source[2]
+	if !is_instance_valid(_occluders):
+		_occluders = Node2D.new()
+		_occluders_dirty = true
+	if _occluders.get_parent() != parent:
+		if _occluders.get_parent():
+			_occluders.get_parent().remove_child(_occluders)
+		parent.add_child(_occluders)
+	var texture_size := Vector2(texture.get_size())
+	var top_left := sprite.offset - (texture_size * 0.5 if sprite.centered else Vector2.ZERO)
+	var sprite_transform := sprite.transform if sprite != parent else Transform2D.IDENTITY
+	_occluders.transform = sprite_transform * Transform2D(0.0, top_left)
+	if !_occluders_dirty:
+		return
+	_occluders_dirty = false
+	for child in _occluders.get_children():
+		child.queue_free()
+	var image := texture.get_image()
+	if image == null or image.is_empty():
+		return
+	var bitmap := BitMap.new()
+	bitmap.create_from_image_alpha(image, 0.5)
+	for outline in bitmap.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 1.5):
+		var occluder := LightOccluder2D.new()
+		var polygon := OccluderPolygon2D.new()
+		polygon.polygon = outline
+		polygon.cull_mode = OccluderPolygon2D.CULL_CLOCKWISE # Only the far side casts: the shape itself stays lit
+		occluder.occluder = polygon
+		_occluders.add_child(occluder)
