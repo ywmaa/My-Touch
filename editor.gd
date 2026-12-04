@@ -70,19 +70,19 @@ const MENU = [
 
 	{ menu="View/Center view", command="view_center", shortcut="C" },
 	{ menu="View/Reset zoom", command="view_reset_zoom", shortcut="Control+0" },
-	{ menu="View/Show rulers", command="toggle_rulers", shortcut="Control+Shift+R" },
-	{ menu="View/Show guides", command="toggle_guides" },
-	{ menu="View/Lock guides", command="toggle_lock_guides" },
-	{ menu="View/Snap to guides", command="toggle_snap_to_guides" },
+	{ menu="View/Show rulers", command="toggle_rulers", checked="rulers_shown", shortcut="Control+Shift+R" },
+	{ menu="View/Show guides", command="toggle_guides", checked="guides_shown" },
+	{ menu="View/Lock guides", command="toggle_lock_guides", checked="guides_locked" },
+	{ menu="View/Snap to guides", command="toggle_snap_to_guides", checked="guides_snap" },
 	{ menu="View/Clear guides", command="clear_guides" },
 	{ menu="View/-" },
-	{ menu="View/Painting mode", command="toggle_painting_mode" },
+	{ menu="View/Painting mode", command="toggle_painting_mode", checked="painting_mode_on" },
 	{ menu="View/Layouts", submenu="layouts" },
 	{ menu="View/-" },
 	{ menu="View/New floating window", command="new_window", needs_subwindows=true }, # Not on web/Android/iOS: no separate windows
 	{ menu="View/New dockable window", command="new_dock_window" },
 	{ menu="View/Shading Reference", command="new_shading_reference_window" },
-	{ menu="View/Fullscreen", command="fullscreen", shortcut="F11"},
+	{ menu="View/Fullscreen", command="fullscreen", checked="is_fullscreen", shortcut="F11"},
 
 	{ menu="Help/User manual", command="show_doc", shortcut="F1" },
 	{ menu="Help/Report a bug", command="bug_report" },
@@ -825,8 +825,10 @@ func _on_SetTheme_id_pressed(id) -> void:
 
 func create_menu_set_theme(menu) -> void:
 	menu.clear()
+	var current : String = mt_globals.config.get_value("window", "theme", "dark")
 	for t in THEMES:
-		menu.add_item(t)
+		menu.add_radio_check_item(t)
+		menu.set_item_checked(menu.item_count - 1, t.to_lower() == current)
 	if !menu.is_connected("id_pressed", _on_SetTheme_id_pressed):
 		menu.connect("id_pressed", _on_SetTheme_id_pressed)
 
@@ -1141,6 +1143,25 @@ func toggle_lock_guides() -> void:
 
 func toggle_snap_to_guides() -> void:
 	mt_globals.set_config("snap_to_guides", !mt_globals.get_config("snap_to_guides"))
+
+# The states the menu's check marks show (MENU entries with checked="...")
+func rulers_shown() -> bool:
+	return mt_globals.get_config("show_rulers")
+
+func guides_shown() -> bool:
+	return mt_globals.get_config("show_guides")
+
+func guides_locked() -> bool:
+	return mt_globals.get_config("lock_guides")
+
+func guides_snap() -> bool:
+	return mt_globals.get_config("snap_to_guides")
+
+func painting_mode_on() -> bool:
+	return ToolsManager.painting_mode
+
+func is_fullscreen() -> bool:
+	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 
 func clear_guides() -> void:
 	var project := ProjectsManager.current_project

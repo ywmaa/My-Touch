@@ -84,6 +84,11 @@ func create_menu(menu_def : Array, object : Object, menu : PopupMenu, menu_name 
 						shortcut |= OS.find_keycode_from_string(s)
 			if menu_def[i].has("toggle") and menu_def[i].toggle:
 				menu.add_check_item(menu_item_name, i, shortcut)
+			elif menu_def[i].has("checked"):
+				# An on/off option: checked="method" tells its state. Menus are rebuilt each time
+				# they open, so the check mark is always current.
+				menu.add_check_item(menu_item_name, i, shortcut)
+				menu.set_item_checked(menu.get_item_index(i), object.call(menu_def[i].checked))
 			else:
 				menu.add_item(menu_item_name, i, shortcut)
 	on_menu_about_to_popup(menu_def, object, menu_name, menu)
