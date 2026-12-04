@@ -84,6 +84,21 @@ static func register_all(r):
 		[MTCommand.param("on", "bool", "true: painting mode, false: back to the panels", true)],
 		func(a): mt_globals.main_window.set_painting_mode(a.on); return ToolsManager.painting_mode) \
 		.with_result("whether painting mode is on").with_examples(["view.painting_mode", "view.painting_mode on=false"])
+	r.register("layout.list", "The panel layouts: built-in ones (Default, Tablet, Mobile; can't be deleted) and saved ones. App-wide, not per project.",
+		[], func(_a): return {"builtin": MTLayouts.BUILTIN, "saved": Array(MTLayouts.saved())}) \
+		.with_result("{builtin: [names], saved: [names]}")
+	r.register("layout.apply", "Switches to a panel layout (ends painting mode). Same as View > Layouts.",
+		[MTCommand.param("name", "string", "a layout name from layout.list")],
+		func(a): return true if MTLayouts.apply(a.name) else MTCommand.fail("No layout named %s (see layout.list)" % a.name)) \
+		.with_examples(["layout.apply name=Tablet", "layout.apply name=\"My big canvas\""])
+	r.register("layout.save", "Saves the current panel layout under a name (replaces a saved layout with that name; built-in names can't be used).",
+		[MTCommand.param("name", "string", "the layout's name")],
+		func(a): return layout_save(a)) \
+		.writing_files().with_result("the saved name").with_examples(["layout.save name=\"Two monitors\""])
+	r.register("layout.delete", "Deletes a saved panel layout (built-in ones can't be deleted).",
+		[MTCommand.param("name", "string", "a saved layout's name")],
+		func(a): return true if MTLayouts.delete(a.name) else MTCommand.fail(("%s is built in, it can't be deleted" if MTLayouts.is_builtin(a.name) else "No saved layout named %s") % a.name)) \
+		.writing_files().with_examples(["layout.delete name=\"Two monitors\""])
 	r.register("canvas.snapshot","A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.",
 		[MTCommand.param("path", "path", "save the PNG here instead of returning it", ""),
 		MTCommand.param("layer", "layer", "only this paint (RASTER) layer", ""),
@@ -569,6 +584,10 @@ static func bucket_fill(a : Dictionary):
 		return MTCommand.fail("Nothing to fill at %d,%d (outside the canvas, or a fill is running)" % [a.x, a.y])
 	var ok : bool = await bucket.fill_done
 	return ToolsManager.get_paint_layer().name if ok else MTCommand.fail("Nothing was filled")
+
+static func layout_save(a : Dictionary):
+	var saved_name := MTLayouts.save(a.name)
+	return saved_name if saved_name != "" else MTCommand.fail("Give it a name that isn't Default, Tablet or Mobile")
 
 static func menu_command(command : String):
 	var editor = mt_globals.main_window

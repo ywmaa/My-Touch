@@ -125,6 +125,31 @@ func split_leaf_with_node(leaf: DockableLayoutPanel, node: Node, margin: int) ->
 	move_node_to_leaf(node, new_leaf, 0)
 
 
+## My Touch: docks [param node] along one side of the whole layout (a new dock on that side,
+## even where there was none), taking [param share] of the room.
+func split_root_with_node(node: Node, margin: int, share := 0.25) -> void:
+	var previous_leaf: DockableLayoutPanel = _leaf_by_node_name.get(node.name)
+	if _root == previous_leaf and previous_leaf.get_names().size() <= 1:
+		return # It's the only panel: nothing to dock next to
+	var old_root := _root
+	var new_leaf := DockableLayoutPanel.new()
+	var new_branch := DockableLayoutSplit.new()
+	if margin == MARGIN_LEFT or margin == MARGIN_RIGHT:
+		new_branch.direction = DockableLayoutSplit.Direction.HORIZONTAL
+	else:
+		new_branch.direction = DockableLayoutSplit.Direction.VERTICAL
+	if margin == MARGIN_LEFT or margin == MARGIN_TOP:
+		new_branch.first = new_leaf
+		new_branch.second = old_root
+		new_branch.percent = share
+	else:
+		new_branch.first = old_root
+		new_branch.second = new_leaf
+		new_branch.percent = 1.0 - share
+	set_root(new_branch, false)
+	move_node_to_leaf(node, new_leaf, 0)
+
+
 func add_node(node: Node) -> void:
 	var node_name := node.name
 	if _leaf_by_node_name.has(node_name):

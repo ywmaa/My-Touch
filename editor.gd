@@ -77,10 +77,7 @@ const MENU = [
 	{ menu="View/Clear guides", command="clear_guides" },
 	{ menu="View/-" },
 	{ menu="View/Painting mode", command="toggle_painting_mode" },
-	{ menu="View/Mobile Friendly Layout", command="graph_only_mode", shortcut="" },
-	{ menu="View/Tablet Friendly Layout", command="touch_mode_switch", shortcut="Control+Space" },
-	{ menu="View/Default Layout", command="default_mode_switch", shortcut="" },
-	{ menu="View/User Layout", command="user_mode_switch", shortcut="" },
+	{ menu="View/Layouts", submenu="layouts" },
 	{ menu="View/-" },
 	{ menu="View/New floating window", command="new_window", needs_subwindows=true }, # Not on web/Android/iOS: no separate windows
 	{ menu="View/New dockable window", command="new_dock_window" },
@@ -709,8 +706,7 @@ func quit() -> void:
 	mt_globals.config.set_value("window", "position", DisplayServer.window_get_position())
 	mt_globals.config.set_value("window", "size", DisplayServer.window_get_size())
 	#Save Layout
-	# In painting mode the panels are hidden: the layout from before is the user's
-	var layout_to_save : DockableLayout = _layout_before_painting if ToolsManager.painting_mode and _layout_before_painting else layout.layout
+	var layout_to_save := get_layout_to_save()
 	if layout_to_save.resource_name != "default_layout" and layout_to_save.resource_name != "touch_layout":
 		ResourceSaver.save(layout_to_save, SAVED_LAYOUT_PATH)
 	ProjectsManager.save_pending_drafts()
@@ -932,13 +928,56 @@ func default_mode_switch() -> void:
 	else:
 		print("Error: Can't Load Layout")
 	view_center()
-func user_mode_switch() -> void:
-	set_painting_mode(false)
-	var saved_layout : DockableLayout = ResourceLoader.load(SAVED_LAYOUT_PATH)
-	if saved_layout:
-		layout.set_layout(saved_layout.clone())
-	else:
-		print("Error: Can't Load Layout")
+## The layout the user arranged: in painting mode the panels are hidden, so the one from before.
+func get_layout_to_save() -> DockableLayout:
+	return _layout_before_painting if ToolsManager.painting_mode and _layout_before_painting else layout.layout
+
+# View > Layouts: the built-in and saved layouts (MTLayouts), save the current one, delete one.
+const LAYOUT_MENU_SAVE := 1000
+const LAYOUT_MENU_DELETE := 2000
+
+func create_menu_layouts(menu : PopupMenu) -> void:
+	menu.clear()
+	for child in menu.get_children(): # The delete submenu from last time
+		child.free()
+	var names := MTLayouts.list()
+	for i in names.size():
+		if i == MTLayouts.BUILTIN.size():
+			menu.add_separator()
+		menu.add_item(names[i], i)
+	menu.add_separator()
+	menu.add_item("Save current layout as...", LAYOUT_MENU_SAVE)
+	var saved := MTLayouts.saved()
+	var delete_menu := PopupMenu.new()
+	for i in saved.size():
+		delete_menu.add_item(saved[i], LAYOUT_MENU_DELETE + i)
+	delete_menu.id_pressed.connect(func(id): _delete_layout(saved[id - LAYOUT_MENU_DELETE]))
+	menu.add_submenu_node_item("Delete a saved layout", delete_menu)
+	menu.set_item_disabled(menu.item_count - 1, saved.is_empty())
+	if !menu.id_pressed.is_connected(_on_layouts_menu_id_pressed):
+		menu.id_pressed.connect(_on_layouts_menu_id_pressed)
+
+func _on_layouts_menu_id_pressed(id : int) -> void:
+	if id == LAYOUT_MENU_SAVE:
+		var dialog = load("res://UI/windows/line_dialog/line_dialog.tscn").instantiate()
+		add_child(dialog)
+		var result : Dictionary = await dialog.enter_text("Save Layout", "Layout name:", "")
+		if result.get("ok", false):
+			var saved_name := MTLayouts.save(result.text)
+			$MessageLabel.show_message("Layout saved: " + saved_name if saved_name != "" else "Not saved: give it a name that isn't Default, Tablet or Mobile")
+	elif id < LAYOUT_MENU_SAVE:
+		var names := MTLayouts.list()
+		if id < names.size():
+			MTLayouts.apply(names[id])
+
+func _delete_layout(layout_name : String) -> void:
+	var dialog = preload("res://UI/windows/accept_dialog/accept_dialog.tscn").instantiate()
+	dialog.dialog_text = "Delete the layout \"%s\"?" % layout_name
+	dialog.get_ok_button().text = "Delete"
+	dialog.add_cancel_button("Cancel")
+	add_child(dialog)
+	if await dialog.ask() == "ok":
+		MTLayouts.delete(layout_name)
 
 var window_packed_scene = preload("res://UI/windows/undocked_window/undocked_window.tscn")
 func new_window():

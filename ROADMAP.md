@@ -355,11 +355,15 @@ Touch:
   right click (project setting): on the canvas that only cancels the stroke, so they agree.
 
 Layouts and panels:
-- ⬜ **Layouts as files** (app-wide, not per project): save the current layout under a name, pick
-  any layout from the View menu. Default, Tablet and Mobile are built-in layouts in the same
-  list (can't be deleted); replaces today's fixed layout items and "user layout".
-- ⬜ **Drag and drop panels anywhere,** including sides that have no panel yet (e.g. no left
-  dock), with a preview of where the panel will land before dropping.
+- ✅ **Layouts as files** (app-wide, not per project): View > Layouts lists Default, Tablet and
+  Mobile (built in, can't be deleted or replaced) and the saved layouts (`layouts/<name>.tres` in
+  the app data), with "Save current layout as..." and "Delete a saved layout"; commands
+  `layout.list / apply / save / delete`. Replaces the fixed layout items and "User Layout" (the
+  layout in use at closing still comes back at the next start).
+- ✅ **Drag and drop panels anywhere,** including sides that have no panel yet (e.g. no left
+  dock), with a preview of where the panel will land before dropping: dragging a panel's tab
+  over a panel splits it (as before), near the outer edge of the window it docks along that whole
+  side (a quarter of the room).
 - ✅ **Bigger layer rows** in the layers tree: roomy rows with a live thumbnail (paint and image
   layers; others show their type icon in a box of the same size), like other photo apps.
   The list now shows the top layer first (it showed the bottom one first); Up / Down and

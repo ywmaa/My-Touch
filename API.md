@@ -585,6 +585,57 @@ layer.set layer=sky hidden=true
 layer.set layer=sky name=clouds
 ```
 
+### layout
+
+#### `layout.apply`
+
+Switches to a panel layout (ends painting mode). Same as View > Layouts.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | a layout name from layout.list |
+
+```
+layout.apply name=Tablet
+layout.apply name="My big canvas"
+```
+
+#### `layout.delete`
+
+Deletes a saved panel layout (built-in ones can't be deleted).
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | a saved layout's name |
+
+```
+layout.delete name="Two monitors"
+```
+
+#### `layout.list`
+
+The panel layouts: built-in ones (Default, Tablet, Mobile; can't be deleted) and saved ones. App-wide, not per project.
+
+Returns: {builtin: [names], saved: [names]}
+
+#### `layout.save`
+
+Saves the current panel layout under a name (replaces a saved layout with that name; built-in names can't be used).
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | required | the layout's name |
+
+Returns: the saved name
+
+```
+layout.save name="Two monitors"
+```
+
 ### live_server
 
 #### `live_server.status`
@@ -634,12 +685,6 @@ _opens a dialog_
 #### `menu.create_add_resource_context_menu`
 
 Menu File > New Resource.
-
-_opens a dialog_
-
-#### `menu.default_mode_switch`
-
-Menu View > Default Layout.
 
 _opens a dialog_
 
@@ -718,12 +763,6 @@ _opens a dialog_
 #### `menu.fullscreen`
 
 Menu View > Fullscreen.
-
-_opens a dialog_
-
-#### `menu.graph_only_mode`
-
-Menu View > Mobile Friendly Layout.
 
 _opens a dialog_
 
@@ -838,18 +877,6 @@ _opens a dialog_
 #### `menu.toggle_snap_to_guides`
 
 Menu View > Snap to guides.
-
-_opens a dialog_
-
-#### `menu.touch_mode_switch`
-
-Menu View > Tablet Friendly Layout.
-
-_opens a dialog_
-
-#### `menu.user_mode_switch`
-
-Menu View > User Layout.
 
 _opens a dialog_
 

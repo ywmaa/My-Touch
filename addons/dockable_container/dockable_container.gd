@@ -91,6 +91,8 @@ func _notification(what: int) -> void:
 		set_process_input(true)
 	elif what == NOTIFICATION_DRAG_END:
 		_drag_n_drop_panel.set_enabled(false)
+		_drag_n_drop_panel.set_forced_full(false)
+		_drag_edge = MARGIN_NONE
 		set_process_input(false)
 
 
@@ -98,6 +100,14 @@ func _input(event: InputEvent) -> void:
 	assert(get_viewport().gui_is_dragging(), "FIXME: should only be called when dragging")
 	if event is InputEventMouseMotion:
 		var local_position := get_local_mouse_position()
+		# My Touch: near the outer edge, the panel docks along that whole side (a new dock)
+		_drag_edge = _edge_at(local_position)
+		if _drag_edge != MARGIN_NONE:
+			_drag_panel = null
+			_drag_n_drop_panel.set_forced_full(true)
+			fit_child_in_rect(_drag_n_drop_panel, _edge_rect(_drag_edge))
+			return
+		_drag_n_drop_panel.set_forced_full(false)
 		var panel: DockablePanel
 		for i in range(1, _panel_container.get_child_count()):
 			var p := _panel_container.get_child(i) as DockablePanel
@@ -139,12 +149,50 @@ func _drop_data(_position: Vector2, data) -> void:
 		moved_tab.get_parent().remove_child(moved_tab)
 		add_child(moved_tab)
 
-	if _drag_panel != null:
+	if _drag_edge != MARGIN_NONE:
+		_layout.split_root_with_node(moved_tab, _drag_edge, EDGE_DOCK_SHARE)
+	elif _drag_panel != null:
 		var margin := _drag_n_drop_panel.get_hover_margin()
 		_layout.split_leaf_with_node(_drag_panel.leaf, moved_tab, margin)
 
 	_layout_dirty = true
 	queue_sort()
+
+
+## My Touch: how close (pixels) to the container's edge a dragged tab docks along that side.
+const EDGE_DOCK_DISTANCE := 28.0
+## How much of the room a panel docked along a side takes.
+const EDGE_DOCK_SHARE := 0.25
+enum { MARGIN_LEFT, MARGIN_RIGHT, MARGIN_TOP, MARGIN_BOTTOM }
+const MARGIN_NONE := -1
+var _drag_edge := MARGIN_NONE
+
+
+func _edge_at(point: Vector2) -> int:
+	if _layout.root.is_empty() or not Rect2(Vector2.ZERO, size).has_point(point):
+		return MARGIN_NONE
+	var distance := EDGE_DOCK_DISTANCE * (2.0 if DisplayServer.is_touchscreen_available() else 1.0)
+	if point.x < distance:
+		return MARGIN_LEFT
+	if point.x > size.x - distance:
+		return MARGIN_RIGHT
+	if point.y < distance:
+		return MARGIN_TOP
+	if point.y > size.y - distance:
+		return MARGIN_BOTTOM
+	return MARGIN_NONE
+
+
+## Where a panel docked along that side would go (the drop preview).
+func _edge_rect(edge: int) -> Rect2:
+	match edge:
+		MARGIN_LEFT:
+			return Rect2(0, 0, size.x * EDGE_DOCK_SHARE, size.y)
+		MARGIN_RIGHT:
+			return Rect2(size.x * (1.0 - EDGE_DOCK_SHARE), 0, size.x * EDGE_DOCK_SHARE, size.y)
+		MARGIN_TOP:
+			return Rect2(0, 0, size.x, size.y * EDGE_DOCK_SHARE)
+	return Rect2(0, size.y * (1.0 - EDGE_DOCK_SHARE), size.x, size.y * EDGE_DOCK_SHARE)
 
 
 func set_control_as_current_tab(control: Control) -> void:

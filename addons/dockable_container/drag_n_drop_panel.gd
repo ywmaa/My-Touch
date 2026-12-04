@@ -9,9 +9,13 @@ const MARGIN_NONE := -1
 
 var _draw_margin := DRAW_NOTHING
 var _should_split := false
+## My Touch: draws the whole rect (docking along a side of the layout), whatever the mouse does.
+var _forced_full := false
 
 
 func _notification(what: int) -> void:
+	if _forced_full:
+		return
 	if what == NOTIFICATION_MOUSE_EXIT:
 		_draw_margin = DRAW_NOTHING
 		queue_redraw()
@@ -21,6 +25,8 @@ func _notification(what: int) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _forced_full:
+		return
 	if _should_split and event is InputEventMouseMotion:
 		_draw_margin = _find_hover_margin(event.position)
 		queue_redraw()
@@ -44,6 +50,14 @@ func _draw() -> void:
 		rect = Rect2(0, half_height, size.x, half_height)
 	var stylebox := get_theme_stylebox("panel", "TooltipPanel")
 	draw_style_box(stylebox, rect)
+
+
+func set_forced_full(forced: bool) -> void:
+	if forced == _forced_full:
+		return
+	_forced_full = forced
+	_draw_margin = DRAW_CENTERED if forced else DRAW_NOTHING
+	queue_redraw()
 
 
 func set_enabled(enabled: bool, should_split: bool = true) -> void:
