@@ -816,7 +816,7 @@ func get_inspector_properties() -> Array:
 	return view
 
 func get_property_descriptions() -> Dictionary:
-	return {"normal_map": NORMAL_MAP_DESCRIPTION}
+	return {"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION}
 
 ## The pixels themselves (a live texture: the layers list follows painting).
 func get_thumbnail() -> Texture2D:

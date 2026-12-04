@@ -74,7 +74,7 @@ func get_inspector_properties() -> Array:
 	return view
 
 func get_property_descriptions() -> Dictionary:
-	return {"normal_map": NORMAL_MAP_DESCRIPTION}
+	return {"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION}
 
 ## The image casts the fake shadow (see base_layer.update_shadow).
 func get_shadow_source() -> Array:

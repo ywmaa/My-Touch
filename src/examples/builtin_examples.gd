@@ -32,6 +32,34 @@ layer.set layer=color normal_map=1
 layer.select layer=color
 """
 
+const HEIGHT_MAP := """
+# title: Height map: painted bumps
+# description: A flat gray panel shaded by a height map: soft white strokes on a hidden paint layer are read as height (Lighting > Normal map kind: Brightness), so the light rakes across a raised wave and two domes. Paint more white on "height (hidden)" (show it first, or paint blind) to add relief, black or the eraser to lower it.
+project.new width=800 height=500 name="Example - Height map"
+
+# The height: white is high, transparent is the lowest (hidden, it's only data)
+layer.add type=RASTER name="height (hidden)"
+brush.set brush_type=Draw brush_shape=Circle brushsize=40 hardness=0 drawing_color1=#ffffff opacity=1 flow=1 spacing=0.1 correct_geometry=Off
+brush.stroke points="150,250 250,170 350,250 450,330 550,250 650,170"
+brush.set brushsize=140
+brush.stroke points="200,390 200.5,390"
+brush.stroke points="600,390 600.5,390"
+layer.set layer="height (hidden)" hidden=true
+
+# The flat panel
+layer.add type=RASTER name=color
+selection.rect x=60 y=60 width=680 height=380
+selection.fill color=#b0aca4
+selection.none
+
+# A light low on the top left, and a dark ambient
+layer.add type=LIGHT name=lamp
+layer.set layer=lamp position=60,60 light_range=1400 energy=1.2 light_height=80 cast_shadows=false ambient_color=#2a2a32
+
+layer.set layer=color normal_map="height (hidden)" normal_map_kind="Brightness (height map)" height_strength=10
+layer.select layer=color
+"""
+
 const FAKE_SHADOWS := """
 # title: Fake shadows
 # description: Shapes casting shadows on the ground without any light layer: each layer's silhouette is laid on the ground from where it touches it. The pillar and the ball use the 2D effect (direction and length), the figure the 3D effect (a light's direction, sharp at the feet, softer far away). Select a shape layer and open Shadow in the Layer Inspector.
@@ -116,7 +144,7 @@ end
 selection.none
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, FAKE_SHADOWS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")

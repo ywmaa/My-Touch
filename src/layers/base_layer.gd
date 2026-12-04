@@ -485,6 +485,8 @@ func _shadow_ground_transform() -> Transform2D:
 #    (paint and image layers: see supports_normal_map)
 # -----------------------------------------------------------------------
 
+const NORMAL_MAP_KIND_DESCRIPTION := "how the normal map layer is read: Colors are surface directions (a normal map), Brightness is height (a height map: paint white for high, its slopes shade)"
+const HEIGHT_STRENGTH_DESCRIPTION := "with a height map: how steep its slopes look"
 const NORMAL_MAP_DESCRIPTION := "another paint layer (painted with the normal map brush) or image layer (an imported normal map) whose colors are this layer's surface directions: light layers shade it. It's placed where that layer is on the canvas; usually hide it"
 
 ## The name of the paint or image layer used as this layer's normal map ("" for none). Paint it
@@ -493,6 +495,22 @@ const NORMAL_MAP_DESCRIPTION := "another paint layer (painted with the normal ma
 	set(v):
 		normal_map_layer = v
 		_follow_normal_map_source()
+		_apply_normal_map()
+		emit_changed()
+
+## How the normal map layer is read. Only append: saved projects store the index.
+enum E_NORMAL_KIND { COLORS, HEIGHT }
+## COLORS: a normal map (painted with the normal map brush, or an imported one); HEIGHT: a height
+## map, its brightness is how high the surface is (paint white for high), its slopes shade.
+@export var normal_map_kind : E_NORMAL_KIND = E_NORMAL_KIND.COLORS:
+	set(v):
+		normal_map_kind = v
+		_apply_normal_map()
+		emit_changed()
+## How steep a height map's slopes look.
+@export var height_strength : float = 8.0:
+	set(v):
+		height_strength = v
 		_apply_normal_map()
 		emit_changed()
 
@@ -566,6 +584,8 @@ func _set_normal_uniforms(material : ShaderMaterial, source : base_layer) -> voi
 		return
 	material.set_shader_parameter("normal_texture", source.get_normal_source_texture())
 	material.set_shader_parameter("normal_premultiplied", source.normal_source_premultiplied())
+	material.set_shader_parameter("normal_from_height", normal_map_kind == E_NORMAL_KIND.HEIGHT)
+	material.set_shader_parameter("height_strength", height_strength)
 	var to_source := source.uv_to_canvas().affine_inverse() * uv_to_canvas()
 	material.set_shader_parameter("normal_uv_x", to_source.x)
 	material.set_shader_parameter("normal_uv_y", to_source.y)
@@ -577,3 +597,7 @@ func _normal_inspector_properties(view : Array) -> void:
 		return
 	view[0].append("Lighting")
 	view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"
+	if normal_map_layer != "":
+		view[1]["normal_map_kind,Colors (normal map),Brightness (height map)"] = "Lighting"
+		if normal_map_kind == E_NORMAL_KIND.HEIGHT:
+			view[1]["height_strength:minvalue:0.5:maxvalue:64.0:step:0.5"] = "Lighting"
