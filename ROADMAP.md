@@ -479,3 +479,18 @@ Decisions taken while you were away, and things to ask. Answer whenever; nothing
 2. **Snap to guides is off in your settings** (View > Snap to guides). Brush and move snapping
    only work with it on. Keep one toggle for everything, or a separate one for brush strokes
    (snapping strokes can surprise when sketching near a guide)?
+3. **Vector strokes and the selection:** each stroke keeps the selection it was drawn in (like
+   paint layers, where the pixels outside are simply never painted). The other way would be
+   vector layers clipped live by whatever is selected now. Keep it per stroke?
+4. **Paint layers growing:** they grow by 256 px past where you paint (up to 16384 px a side)
+   and never shrink. Want a "Trim to content" command to shrink a layer back to its pixels?
+5. **Normal maps, height maps and light cookies pick their layer by name:** renaming that layer
+   unlinks it (as it already did for paint layer normal maps). Should renames carry over?
+6. **Light shapes:** the Spot cone is fixed at 60 degrees. Want a cone angle setting (and a
+   softness one for Hard)? Cookies work on point lights only (Godot's directional lights take no
+   texture).
+7. **Hold to snap** is on by default (half a second still, while correct geometry is on). Keep
+   it on, change the delay, or off by default?
+8. **Wayland color picker:** on niri, "Pick from screen" (Shift+I) should now hand over to niri's
+   own picker. I couldn't try the real click (it takes over the screen until someone clicks):
+   does it work for you?
