@@ -601,6 +601,7 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 		return
 	# The animation plays on a copy over the layer, the pixels change when it's done
 	var overlay := _fill_node(texture, placement, color, grow)
+	overlay.transform = Transform2D(0.0, Vector2(_origin())) * placement # In the layer's node, not its pixels
 	holder.add_child(overlay)
 	var material := overlay.material as ShaderMaterial
 	var max_radius := 1.0
