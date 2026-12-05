@@ -127,9 +127,12 @@ jobs:
     run: |
      mkdir -p ./exports
      ./godot --headless --path ./ --export-release "Android" ./exports/${{ env.PROJECT_NAME }}.apk
-     # Fails the build if the APK came out unsigned (Android won't install it)
-     APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
-     "$APKSIGNER" verify --print-certs ./exports/${{ env.PROJECT_NAME }}.apk | grep "Signer #1 certificate DN"
+     # Fails the build if the APK came out unsigned or broken (apksigner exits with an error then;
+     # Android wouldn't install it). Its output (schemes, signer) is kept in the log.
+     APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+     echo "Checking the signature with $APKSIGNER"
+     "$APKSIGNER" verify --verbose --print-certs ./exports/${{ env.PROJECT_NAME }}.apk 2>&1 | grep -v "digest:" || true
+     "$APKSIGNER" verify ./exports/${{ env.PROJECT_NAME }}.apk
 
   - name: Export Web
     run: |
