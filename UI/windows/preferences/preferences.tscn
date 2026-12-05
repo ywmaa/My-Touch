@@ -93,6 +93,11 @@ layout_mode = 2
 text = "Animate the bucket fill"
 config_variable = "animate_fill"
 
+[node name="ShowPaintLayerBorders" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Show the borders of paint layers"
+config_variable = "show_paint_layer_borders"
+
 [node name="KeepDrafts" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2
 text = "Keep unsaved projects as drafts (File > Projects)"

@@ -69,6 +69,7 @@ const DEFAULT_CONFIG = {
 	idle_fps_limit = 20,
 	ui_scale = 0,
 	saved_undo_steps = 100,
+	show_paint_layer_borders = false,
 }
 
 

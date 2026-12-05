@@ -58,6 +58,8 @@ func draw_selection_highlight():
 		draw_layer_outline(active, ToolsManager.active_layer_color, 2.5 * pixel)
 
 func draw_layer_outline(layer: base_layer, color: Color, width: float):
+	if ToolsManager.is_paintable(layer) and !mt_globals.get_config("show_paint_layer_borders"):
+		return # Paint layers usually cover the whole canvas: their border is just the canvas edge
 	var node := layer.main_object as CanvasItem
 	if node == null or !node.is_inside_tree() or !node.is_visible_in_tree():
 		return
