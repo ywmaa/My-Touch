@@ -14,3 +14,5 @@ exports/*
 
 # android build template not needed
 android/build/
+# Release signing keys stay local (CI gets the key from secrets)
+android/*release*.keystore
