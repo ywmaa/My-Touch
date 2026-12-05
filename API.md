@@ -1091,37 +1091,6 @@ Returns: {ok, results: [...], error, line}
 script.run text="layer.add type=RASTER name=sky; selection.all; selection.fill color=#88ccff"
 ```
 
-### select
-
-#### `select.deselect`
-
-Select Tool: Deselect.
-
-#### `select.erase`
-
-Select Tool: Erase.
-
-#### `select.get`
-
-The Select Tool settings and their values.
-
-Returns: {setting: value}
-
-#### `select.invert`
-
-Select Tool: Invert.
-
-#### `select.set`
-
-Changes Select Tool settings (the ones in the tool settings panel).
-
-_accepts other parameters_
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `operation` | enum: Replace / Add (Ctrl) / Subtract (Right-click) / Intersection / Invert |  | Operation |
-| `dragging_mode` | enum: Transparent BG / Secondary Color BG / Move Selection Only / Never Drag |  | Dragging Mode |
-
 ### selection
 
 #### `selection.all`
@@ -1147,6 +1116,10 @@ Selects an ellipse inside a rectangle.
 | `width` | float | required | width |
 | `height` | float | required | height |
 | `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+#### `selection.erase`
+
+Selection Tool: Erase.
 
 #### `selection.fill`
 

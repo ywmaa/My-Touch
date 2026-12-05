@@ -288,7 +288,7 @@ static func register_automatic(r):
 			if r._commands.has(id + "." + action.name): # A written command does it better (e.g. awaits)
 				continue
 			r.register(id + "." + action.name, "%s: %s." % [tool.tool_name, action.name.capitalize()], [],
-				func(_a): tool.get(action.property).call(); tool.changed.emit(); return true, id)
+				func(_a): await tool.get(action.property).call(); tool.changed.emit(); return true, id) # (await: some take frames, e.g. erasing pixels)
 	var editor = mt_globals.main_window
 	for item in editor.MENU:
 		if !item.has("command"):

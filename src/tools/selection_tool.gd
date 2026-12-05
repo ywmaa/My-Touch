@@ -14,6 +14,8 @@ var contiguous : bool = true
 var all_function : Callable = func(): _selection().select_all()
 var none_function : Callable = func(): _selection().select_none()
 var invert_function : Callable = func(): _selection().invert()
+## Erases the selected pixels of the active paint layer (a button: phones have no Delete key).
+var erase_function : Callable = func(): await _erase_selected()
 
 var _start : Vector2
 var _end : Vector2
@@ -36,6 +38,7 @@ func get_inspector_properties():
 	PropertiesToShow["all_function"] = "Selection"
 	PropertiesToShow["none_function"] = "Selection"
 	PropertiesToShow["invert_function"] = "Selection"
+	PropertiesToShow["erase_function"] = "Selection"
 	return [["Settings", "Selection"] as Array[String], PropertiesToShow]
 
 func get_property_descriptions() -> Dictionary:
@@ -48,6 +51,11 @@ func get_property_descriptions() -> Dictionary:
 
 func _selection() -> PixelSelection:
 	return ToolsManager.current_project.selection
+
+func _erase_selected() -> void:
+	var layer = ToolsManager.current_project.layers_container.get_active_layer()
+	if layer is raster_layer:
+		await layer.clear_selected()
 
 func _mode() -> PixelSelection.MODE:
 	var shift := Input.is_key_pressed(KEY_SHIFT)

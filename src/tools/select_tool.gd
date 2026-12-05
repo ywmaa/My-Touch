@@ -1,25 +1,6 @@
 extends ToolBase
 
-enum {
-	DRAG_LEAVE_TRANSPARENT,
-	DRAG_LEAVE_SECONDARY,
-	DRAG_SELECTION_ONLY,
-	DRAG_NONE,
-}
-
-var operation := 0
-var dragging_mode := DRAG_LEAVE_TRANSPARENT
-var deselect_function : Callable = deselect
-var erase_function : Callable = erase
-var invert_function : Callable = invert
-
-
 var mouse_down := false
-var selection_dragging := false
-var image : Image
-var draw_start := Vector2i()
-var draw_end := Vector2i()
-var image_size := Vector2i()
 
 func _init():
 	tool_name = "Select Tool"
@@ -28,26 +9,9 @@ func _init():
 	tool_icon = get_icon_from_project_folder("select")
 	selects_on_click = true
 
-func deselect():
-	print("test")
-func erase():
-	print("test")
-func invert():
-	print("test")
-
+## No settings: selecting pixels (and their buttons) is the Selection Tool's job.
 func get_inspector_properties():
-	var PropertiesView : Array = []
-	var PropertiesGroups : Array[String] = []
-	PropertiesGroups.append("Settings")
-	var PropertiesToShow : Dictionary = {}
-	PropertiesToShow["operation,Replace,Add (Ctrl),Subtract (Right-click),Intersection,Invert"] = "Settings"
-	PropertiesToShow["dragging_mode,Transparent BG,Secondary Color BG,Move Selection Only,Never Drag"] = "Settings"
-	PropertiesToShow["deselect_function"] = "Settings"
-	PropertiesToShow["erase_function"] = "Settings"
-	PropertiesToShow["invert_function"] = "Settings"
-	PropertiesView.append(PropertiesGroups)
-	PropertiesView.append(PropertiesToShow)
-	return PropertiesView
+	return [[] as Array[String], {}]
 
 
 
@@ -72,12 +36,7 @@ func mouse_pressed(
 
 
 func get_affected_rect() -> Rect2i:
-	if selection_dragging:
-		# Can be anything!
-		return Rect2i(Vector2i.ZERO, image_size)
-
-	else:
-		return Rect2()
+	return Rect2i()
 
 
 func mouse_moved(_event : InputEventMouseMotion):
