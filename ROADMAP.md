@@ -275,6 +275,10 @@ Every layer gets an **Effect type**: 2D or 3D.
   small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop
   target for the color dragging above. Hidden for tools without colors.
 
+- ⬜ **Text layer settings** (requested 2026-12-05): **Color**, **Font** and **Font size** as
+  ordinary inspector settings (and `layer.set`). Today only the font is a setting; color and size
+  can only be written into the text as BBCode (`[color=...]`, `[font_size=...]`).
+
 ## Phase 7: terminal commands and AI support (MCP-like)
 
 Goal: everything the app can do (tools, menu commands, export, render) is also a command that
@@ -378,6 +382,13 @@ Backlog:
   a software fallback or a limited command set. Not planned now. Meanwhile a command that waits
   for a drawn frame fails after 10 s in --headless runs ("needs the GPU, run with a display")
   instead of hanging forever; commands that don't draw (project, layers, settings, api) work.
+
+- 🚧 **Render and pack commands** (requested 2026-12-05):
+  - ✅ Render the image: `project.export_png path=...` already saves the whole canvas as a PNG.
+    To add if needed: a scale or size option.
+  - ⬜ **Pack the project into a zip**: the project file and its data folder (paint layers,
+    images, history pictures) in one zip, to move or share it. A command (`project.pack
+    path=...zip`) and a "File > Pack Project..." menu item.
 
 ## Phase 8: painting mode, touch, layouts and projects
 
@@ -485,6 +496,30 @@ Canvas:
   open (their `unnamed` paths get reused). Also fixed: layouts loaded from files kept the name
   "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
 
+## Phase 9: post-processing and nodes (requested 2026-12-05)
+
+- ⬜ **Post-processing: color correction per layer or for the whole canvas.**
+  - Edited mainly through **nodes**: every layer has its own node graph, similar to Blender's
+    shader nodes. The **post-process layer** is only a quick way to add an effect.
+  - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.
+  - Adding an effect (e.g. Saturation) drops the node in and connects its inputs to the layer's
+    **input node** (the inputs of the whole layer), which shows them in the Layer Inspector as
+    ordinary settings. Editing the graph is for going further.
+  - Notes for the build:
+    - Effects are canvas shaders on the layer's pixels (Compatibility renderer: no compute
+      shaders, see Running Godot).
+    - Curves: a small lookup texture made from the curve points.
+    - Blur: separable passes (horizontal, then vertical) for big radii.
+    - Effect settings are layer properties, so the inspector, `layer.set`, undo and saving work
+      as for other settings.
+- ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
+  its properties connected to the layer's input node, so the inspector looks the same as today:
+  - a paint layer is a PNG image node, with its position and transform as inputs;
+  - a text layer is a Text node whose inputs are the layer's inputs;
+  - and so on for the other kinds.
+  A redesign of the program's internals: after the post-processing nodes work.
+
+
 ---
 
 ## Order
@@ -499,6 +534,9 @@ Canvas:
 7. Phase 8: requested by the user (2026-12-04). Small ones first (color circles, layer rows,
    + button, wheel scrolling, saved thumbnails), then painting mode, touch gestures, the
    projects view, layouts, and the saved history last (the biggest change)
+8. Phase 9 (requested 2026-12-05): the post-processing nodes first (the six effects, the
+   input node and the inspector), nodes behind every layer later. The text layer settings
+   and the pack command are small: they can come before it
 
 ## Questions for when you're back
 
