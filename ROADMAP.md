@@ -536,7 +536,16 @@ Canvas:
     it off to remove it, Reset) or as text (`layer.effect_add layer=sky type=curves value="rgb
     0,0 0.25,0.2 0.75,0.85 1,1 | b 0,0.05 1,0.95"`). Smooth curves that don't overshoot their
     points (monotone cubic), drawn through a 256 x 1 lookup texture. Example: "Layer effects".
-  - ⬜ The post-process layer (effects on everything below it), the node graph.
+  - ✅ **Post-process layer** (2026-12-06): Add layer > Post-process Layer (or `layer.add
+    type=POST_PROCESS`), then its effects as on any layer; they change everything drawn below it,
+    not the layers above. Opacity is how strongly they apply. Lights still light the layers below
+    and those keep their own effects; several post-process layers chain. How: the layers below draw
+    into its own viewport (the canvas's World2D shared, chosen by visibility bits), shown through
+    its effect group. Back buffer copies were simpler but lose the alpha on the Mobile renderer
+    (transparent canvas turned black). Limits: at the top of the layers tree only (inside another
+    layer it does nothing yet), 17 at most; a new one shows the layers unprocessed for its first
+    frame. In the "Layer effects" example.
+  - ⬜ The node graph.
   - Edited mainly through **nodes**: every layer has its own node graph, similar to Blender's
     shader nodes. The **post-process layer** is only a quick way to add an effect.
   - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.

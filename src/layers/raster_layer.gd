@@ -855,6 +855,8 @@ func normal_source_premultiplied() -> bool:
 	return true
 
 func _apply_normal_map():
+	if !is_instance_valid(display): # (A queued update can come after the app freed its nodes, on quit)
+		return
 	_set_normal_uniforms(display.material, _normal_map_source())
 
 func get_inspector_properties() -> Array:

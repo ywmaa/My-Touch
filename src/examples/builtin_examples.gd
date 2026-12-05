@@ -176,7 +176,7 @@ selection.none
 
 const LAYER_EFFECTS := """
 # title: Layer effects: curves, saturation, blur
-# description: The same little picture four times, each on its own paint layer with different effects: none, Curves (more contrast, cooler shadows), Saturation and Curves together (an old photo), and Blur. Effects change how a layer looks, not its pixels. Select a layer and open its Effect groups at the bottom of the Properties panel: drag the curve's points, switch an effect off, or use Add Effect.
+# description: The same little picture four times, each on its own paint layer with different effects: none, Curves (more contrast, cooler shadows), Saturation and Curves together (an old photo), and Blur. Effects change how a layer looks, not its pixels. Above them, a hidden post-process layer: show it and its effects change all four pictures at once (but not the labels above it). Select a layer and open its Effect groups at the bottom of the Properties panel: drag the curve's points, switch an effect off, or use Add Effect.
 project.new width=800 height=520 name="Example - Layer effects"
 
 # Four copies of one picture: sky, sun, hill, a white cloud
@@ -206,6 +206,13 @@ layer.effect_add layer=curves type=curves value="rgb 0,0 0.25,0.17 0.75,0.85 1,1
 layer.effect_add layer="old photo" type=saturation value=0
 layer.effect_add layer="old photo" type=curves value="rgb 0,0 0.3,0.2 0.7,0.85 1,1 | r 0,0.06 1,1 | g 0,0.03 1,0.94 | b 0,0 1,0.78"
 layer.effect_add layer=blur type=blur value=6
+
+# A post-process layer: effects on everything below it (the four pictures, not the labels above).
+# Hidden: show it to warm up the whole picture
+layer.add type=POST_PROCESS name="warm everything (show me)"
+layer.effect_add layer="warm everything (show me)" type=curves value="r 0,0.04 0.5,0.56 1,1 | b 0,0 0.5,0.42 1,0.9"
+layer.effect_add layer="warm everything (show me)" type=saturation value=1.15
+layer.set layer="warm everything (show me)" hidden=true
 
 # Labels
 layer.add type=TEXT name=labels

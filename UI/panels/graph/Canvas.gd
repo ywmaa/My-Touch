@@ -28,9 +28,54 @@ var _placed : Array[Node] = []
 
 func rerender():
 	remove_children(self)
+	_group_bits.clear()
+	var layers : Array[base_layer] = []
+	if current_project:
+		layers = current_project.layers_container.layers
+	# Post-process layers no longer at the top of the shown project give their viewport back
+	var posts := layers.filter(func(layer): return layer is post_process_layer)
+	for layer in _post_layers:
+		if !posts.has(layer):
+			layer.release()
+	_post_layers = posts
 	if current_project == null:
 		return
-	render(self, current_project.layers_container.layers)
+	var working := post_process_layer.pick_working(self, layers) # Before placing: their nodes depend on it
+	render(self, layers)
+	_group_bits = post_process_layer.assign_groups(self, layers, working)
+	_draw_others_in_canvas()
+	_post_state = _post_process_state()
+
+## The top-level post-process layers of the last render.
+var _post_layers : Array = []
+## Which canvas render or post-process layer each top-level node draws into (its visibility bit).
+var _group_bits := {}
+## Which post-process layers could work at the last render: a change places the layers again.
+var _post_state : Array = []
+
+func _post_process_state() -> Array:
+	var state := []
+	for layer in current_project.layers_container.layers:
+		if layer is post_process_layer:
+			state.append(layer.can_work())
+	return state
+
+## Every frame: post-process layers follow the canvas, and nodes put on the canvas by others since
+## the last render draw straight into it (not into the post-process layers' renders too).
+func _update_post_processing() -> void:
+	if _post_process_state() != _post_state:
+		rerender()
+	for layer in current_project.layers_container.layers:
+		if layer is post_process_layer:
+			layer.sync(self)
+	_draw_others_in_canvas()
+
+## Nodes on the canvas that aren't layers (put there by others: backgrounds, guides...) draw
+## straight into the canvas render, not into the post-process layers' renders too.
+func _draw_others_in_canvas() -> void:
+	for child in get_children():
+		if child is CanvasItem and !_group_bits.has(child) and child.visibility_layer & 1:
+			child.visibility_layer = post_process_layer.MAIN_BIT
 
 ## Takes off the layer nodes (and whatever else sits directly on the canvas), but not what's inside
 ## a layer's node: its light occluders, shadow sprite, display... stay with it.
@@ -54,6 +99,8 @@ func _process(_delta):
 	if current_project and current_project.layers_container.layers.size() != get_child_count():
 		rerender()
 	ReceivedShadows.update(self, current_project)
+	if current_project:
+		_update_post_processing()
 	queue_redraw()
 	
 	if !ProjectsManager.current_project:
@@ -66,6 +113,12 @@ func render(p:Node, layers_array:Array[base_layer], _parent_layer:base_layer=nul
 	for layer in layers_array:
 		var instance = layer.get_canvas_node()
 		var placed = layer.get_render_node() # The node, or the effect groups holding it
+		# Bit 1, drawn by every render: a node that was on the canvas may be inside another one now
+		# (an effect group, a parent layer). Top-level ones get their group's bit after (see
+		# post_process_layer.assign_groups)
+		for item in [instance, placed]:
+			if item is CanvasItem:
+				item.visibility_layer = 1
 		if placed.get_parent():
 			placed.get_parent().remove_child(placed)
 		p.add_child(placed)

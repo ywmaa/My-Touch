@@ -532,7 +532,7 @@ Adds a layer on top and makes it the active one.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT |
+| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it |
 | `name` | string |  | layer name (empty: a free one) |
 
 Returns: the new layer's name

@@ -18,7 +18,8 @@ var need_update : bool = false
 var view_render : SubViewport
 
 func _setup_view_render() -> void:
-	app_render.canvas_cull_mask = 0xFFFFFFFF & ~reference_layer.RENDER_LAYER
+	# (Neither draws the layers under post-process layers: those show them, see post_process_layer)
+	app_render.canvas_cull_mask = 0xFFFFFFFF & ~reference_layer.RENDER_LAYER & ~post_process_layer.ALL_POST_BITS
 	view_render = SubViewport.new()
 	view_render.name = "ViewRender"
 	view_render.disable_3d = true
@@ -26,6 +27,7 @@ func _setup_view_render() -> void:
 	view_render.snap_2d_transforms_to_pixel = app_render.snap_2d_transforms_to_pixel
 	view_render.snap_2d_vertices_to_pixel = app_render.snap_2d_vertices_to_pixel
 	view_render.world_2d = app_render.world_2d
+	view_render.canvas_cull_mask = 0xFFFFFFFF & ~post_process_layer.ALL_POST_BITS
 	view_render.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	app_render.add_child(view_render) # Inside, like the paint layers' viewports
 
@@ -295,6 +297,7 @@ func create_add_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.add_item("Vector Brush Layer", 3)
 	context_menu.add_item("Gradient Layer", 7)
 	context_menu.add_item("Light Layer", 9)
+	context_menu.add_item("Post-process Layer (effects on the layers below)", 10)
 	context_menu.add_separator()
 	context_menu.add_item("Text Layer", 5)
 	context_menu.add_item("Selection Layer", 6)
@@ -361,6 +364,10 @@ func _add_layer_from_menu(id: int):
 			if !ProjectsManager.current_project:
 				return
 			raster_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+		10: # post-process layer (effects on what's below)
+			if !ProjectsManager.current_project:
+				return
+			post_process_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 
 func create_add_resource_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.clear()

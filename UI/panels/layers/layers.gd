@@ -49,7 +49,7 @@ func _on_Add_pressed():
 	var container : layers_manager = project.layers_container
 	var selected : base_layer = container.get_active_layer()
 	var layer_script : Script = raster_layer
-	if selected and selected.get_script() in [raster_layer, paint_layer, gradient_layer, light_layer, text_layer]:
+	if selected and selected.get_script() in [raster_layer, paint_layer, gradient_layer, light_layer, text_layer, post_process_layer]:
 		layer_script = selected.get_script()
 	var layer : base_layer = layer_script.new()
 	layer.init(container.get_unused_layer_name(), project)

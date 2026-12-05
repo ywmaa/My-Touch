@@ -38,6 +38,9 @@ var layer : base_layer
 ## The group holding the layer's node while it has effects (the canvas places it instead).
 var group : CanvasGroup
 var _code := "" # The shader the group has
+## Post mode (post_process_layer: the node shows the layers below it): the effects can be mixed with
+## the picture as it was (set_amount).
+var post := false
 
 func _init(owner_layer : base_layer) -> void:
 	layer = owner_layer
@@ -133,6 +136,11 @@ func update() -> void:
 	group.fit_margin = 10.0 + radius # Blur spreads past the layer's edges
 	group.clear_margin = 10.0 + radius
 
+## Post mode: how much of the effects shows (0 the picture as it was, 1 fully).
+func set_amount(amount : float) -> void:
+	if group:
+		(group.material as ShaderMaterial).set_shader_parameter("amount", amount)
+
 var _luts := {} # Color op slot -> [curves, ImageTexture]: remade only when its curves change
 
 ## The lookup texture for the curves in color op slot j.
@@ -160,6 +168,7 @@ static func _shader(code : String) -> Shader:
 
 ## The group's shader. Its picture has premultiplied colors: blurred as they are (transparent
 ## pixels don't darken the edges), straightened for the color effects.
+## In post mode the result is mixed with the picture as it was by "amount".
 func _shader_code(ops : Array, blur : bool) -> String:
 	var effects : Array = layer.effects
 	var lines := PackedStringArray([
@@ -193,6 +202,8 @@ func _shader_code(ops : Array, blur : bool) -> String:
 			"	return sum / total;",
 			"}",
 		])
+	if post:
+		lines.append("uniform float amount = 1.0;")
 	lines.append("void fragment() {")
 	if blur:
 		lines.append("	vec4 c = blurred(SCREEN_UV, SCREEN_PIXEL_SIZE);")
@@ -205,6 +216,10 @@ func _shader_code(ops : Array, blur : bool) -> String:
 			lines.append("	{ %s }" % glsl.replace("LUT", "v%d" % j))
 		else:
 			lines.append("	{ float v = v%d; %s }" % [j, glsl])
-	lines.append("	COLOR = vec4(clamp(rgb, 0.0, 1.0), c.a);")
+	if post:
+		lines.append("	vec4 p = mix(textureLod(screen_texture, SCREEN_UV, 0.0), vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a), amount);")
+		lines.append("	COLOR = vec4(p.a > 0.0001 ? p.rgb / p.a : vec3(0.0), p.a);")
+	else:
+		lines.append("	COLOR = vec4(clamp(rgb, 0.0, 1.0), c.a);")
 	lines.append("}")
 	return "\n".join(lines)
