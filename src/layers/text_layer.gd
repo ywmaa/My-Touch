@@ -1,7 +1,7 @@
 extends base_layer
 class_name text_layer
 
-## Text on the canvas (BBCode: [font_size=..], [color=..], [b]...). Its font can be any font
+## Text on the canvas, in one color and size (settings), with BBCode for parts ([font_size=..], [color=..], [b]...). Its font can be any font
 ## installed on the computer (by name) or a font file.
 
 var text_label : RichTextLabel = RichTextLabel.new()
@@ -26,11 +26,27 @@ var text_label : RichTextLabel = RichTextLabel.new()
 		_apply_font()
 		emit_changed()
 
+## The text's color ([color=...] in the text still wins). White: what texts had before it was a setting.
+@export var color : Color = Color.WHITE:
+	set(v):
+		color = v
+		text_label.add_theme_color_override("default_color", v)
+		emit_changed()
+## The text's size in pixels ([font_size=...] in the text still wins). 16: what texts had before.
+@export var font_size : int = 16:
+	set(v):
+		font_size = maxi(v, 1)
+		for slot in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+			text_label.add_theme_font_size_override(slot, font_size)
+		emit_changed()
+
 func get_inspector_properties() -> Array:
 	var PropertiesView : Array = super.get_inspector_properties()
 	PropertiesView[0].append("Text Properties")
 	var PropertiesToShow : Dictionary = {}
 	PropertiesToShow["text"] = "Text Properties"
+	PropertiesToShow["color"] = "Text Properties"
+	PropertiesToShow["font_size:minvalue:1:maxvalue:1000:step:1"] = "Text Properties"
 	PropertiesToShow["font"] = "Text Properties"
 	PropertiesToShow["font_weight:minvalue:100:maxvalue:900:step:100"] = "Text Properties"
 	PropertiesView[1].merge(PropertiesToShow)
@@ -38,7 +54,9 @@ func get_inspector_properties() -> Array:
 
 func get_property_descriptions() -> Dictionary:
 	return {
-		"text": "the text, with BBCode: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]",
+		"text": "the text, with BBCode for parts of it: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]",
+		"color": "the text's color (BBCode [color=...] overrides it for a part)",
+		"font_size": "the text's size in pixels (BBCode [font_size=...] overrides it for a part)",
 		"font": "an installed font's name (see font.list) or a font file path; empty: the app's font. Letters the font lacks come from other installed fonts",
 		"font_weight": "100 thin, 400 regular, 700 bold, 900 black ([b] adds 300)",
 	}
@@ -56,6 +74,8 @@ func _init():
 	text_label.fit_content = true
 	text_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	text_label.bbcode_enabled = true
+	color = color # Set the label's color and size even when a project doesn't change them
+	font_size = font_size
 
 func get_canvas_node() -> Node:
 	if text_label == null:
@@ -118,7 +138,7 @@ func uses_shape_snapshot() -> bool:
 	return true
 
 func get_shape_signature():
-	return [text, font, font_weight]
+	return [text, font, font_weight, font_size]
 
 func get_rect() -> Rect2:
 	var text_size = Vector2(text_label.get_content_width(),text_label.get_content_height())

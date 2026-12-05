@@ -275,9 +275,10 @@ Every layer gets an **Effect type**: 2D or 3D.
   small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop
   target for the color dragging above. Hidden for tools without colors.
 
-- ⬜ **Text layer settings** (requested 2026-12-05): **Color**, **Font** and **Font size** as
-  ordinary inspector settings (and `layer.set`). Today only the font is a setting; color and size
-  can only be written into the text as BBCode (`[color=...]`, `[font_size=...]`).
+- ✅ **Text layer settings** (requested 2026-12-05): **Color**, **Font** and **Font size** are
+  ordinary inspector settings (and `layer.set color=... font_size=...`). BBCode in the text
+  (`[color=...]`, `[font_size=...]`) still changes parts of it. Older projects keep their look
+  (white, 16 px).
 
 ## Phase 7: terminal commands and AI support (MCP-like)
 
