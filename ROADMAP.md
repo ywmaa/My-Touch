@@ -34,6 +34,11 @@ Constraints that shape every phase:
     freeze, but a one-second wait); reading the canvas ~10-17 ms, applying the fill ~50 ms.
   - Drafts save 2 s after the last change on the main thread (PNG encoding of the layers): one
     frame of **~350-400 ms** right when the user pauses. Idle frames stay under 25 ms.
+    ✅ Fixed: automatic saves encode and write their PNGs on worker threads
+    (`src/projects/background_saver.gd`); the worst frame went from ~240 to ~60-80 ms on the
+    phone (what's left is reading each paint layer's pixels back from the GPU).
+  - Fixed too: the camera-cutout margin was multiplied by the UI scale (a 104 px cutout left a
+    156 px band) and didn't follow rotation.
   - Found and fixed: the Android build lacked the INTERNET permission, so the live server's local
     port could never open.
 - ⬜ Only if profiling shows it: move `ImageFillTools.fill_mask` to a C++ GDExtension
