@@ -21,6 +21,7 @@ var step := -1
 var _start : Dictionary
 var _done_at := -1.0
 var _time := 0.0
+var _step_started := 0.0
 
 var _shade : Control
 var _bubble : PanelContainer
@@ -118,6 +119,7 @@ func _next_step() -> void:
 		_finish()
 		return
 	_start = Tutorials.state()
+	_step_started = _time
 	var shown : Dictionary = steps[step]
 	_task.text = shown.task_touch if TouchUI.is_touch_device() and shown.has("task_touch") else shown.task
 	_count.text = "%s  %d / %d" % [tutorial.title, step + 1, steps.size()]
@@ -185,6 +187,47 @@ func _draw_shade() -> void:
 		var color := OUTLINE_DONE if done else OUTLINE
 		color.a = 1.0 if done else lerpf(0.5, 1.0, pulse)
 		_shade.draw_rect(hole.grow(0.0 if done else pulse * 3.0), color, false, 3.0)
+		if !done:
+			var points := _gesture_points(rect)
+			TutorialPointer.draw(_shade, _gesture(), points[0], points[1], _time - _step_started)
+
+## The gesture the step's hint acts out (see TutorialPointer): its own, else a drag on the canvas
+## and a tap anywhere else.
+func _gesture() -> String:
+	var shown : Dictionary = steps[step]
+	if TouchUI.is_touch_device() and shown.has("gesture_touch"):
+		return shown.gesture_touch
+	if shown.has("gesture"):
+		return shown.gesture
+	return "drag" if shown.target == "canvas" else "tap"
+
+## Where the hint starts and (for drags) ends, in the window: the color circle the step names
+## (its "point": primary, secondary or swap), else the middle of the highlighted part.
+func _gesture_points(rect : Rect2) -> Array:
+	var shown : Dictionary = steps[step]
+	var at := rect.get_center()
+	var graph : Control = null
+	for view in ToolsManager.canvas_views:
+		if is_instance_valid(view) and view.is_visible_in_tree():
+			graph = view
+			break
+	if shown.target == "colors" and graph:
+		var colors : ToolColors = graph.tool_bar._tool_colors
+		var local : Vector2 = colors._primary_center()
+		match shown.get("point", "primary"):
+			"secondary": local = colors._secondary_center()
+			"swap": local = colors._swap_center()
+		at = colors.get_global_transform() * local
+	var to := at
+	match _gesture():
+		"drag":
+			at -= Vector2(70, 20)
+			to = at + Vector2(140, 40)
+		"hold_drag":
+			to = graph.get_global_rect().get_center() if graph else at + Vector2(150, 0)
+		"two_drag":
+			to = at + Vector2(70, 35)
+	return [at, to]
 
 func _on_canvas() -> bool:
 	return step >= 0 and step < steps.size() and steps[step].target == "canvas"
