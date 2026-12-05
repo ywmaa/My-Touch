@@ -136,6 +136,10 @@ static func register_all(r):
 	r.register("layer.convert_to_raster", "Turns a layer (e.g. a vector brush layer) into a paint (RASTER) layer with the same look, name and place. Undoable.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return await layer_convert(a)) \
 		.with_examples(["layer.convert_to_raster layer=sketch"])
+	r.register("layer.trim", "Shrinks a paint (RASTER) layer's pixels to what's painted. They grow when painted past the edge and otherwise never shrink; never smaller than the canvas. Nothing visible changes.",
+		[MTCommand.param("layer", "layer", "the layer's name (empty: the active one)", "")], func(a): return await layer_trim(a)) \
+		.with_result("the pixels' area in the layer's own space: [x, y, width, height]") \
+		.with_examples(["layer.trim layer=sky"])
 	r.register("layer.get", "A layer's properties (as in the inspector) with their values.", [MTCommand.param("layer", "layer", "the layer's name")],
 		func(a): return layer_get(a)).with_result("{property: value}")
 	var layer_set : MTCommand = r.register("layer.set", "Sets layer properties (any shown by layer.get, e.g. opacity, hidden, position). Undoable.",
@@ -628,6 +632,13 @@ static func color_pick(a : Dictionary):
 	await RenderingServer.frame_post_draw # Pick what the canvas shows now
 	var color := ToolsManager.pick_color(Vector2(a.x, a.y), tool, a.from_layer, "drawing_color2" if a.secondary else "drawing_color1")
 	return color if color.a > 0.0 else MTCommand.fail("Nothing at %d,%d to pick" % [a.x, a.y])
+
+static func layer_trim(a : Dictionary):
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else (ToolsManager.current_project.layers_container.get_active_layer() if ToolsManager.current_project else null)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer if a.layer != "" else "No active layer")
+	if !(layer is raster_layer): return MTCommand.fail("\"%s\" isn't a paint (RASTER) layer" % layer.name)
+	var area : Rect2i = await layer.trim_to_content()
+	return [area.position.x, area.position.y, area.size.x, area.size.y]
 
 static func layer_convert(a : Dictionary):
 	var layer := find_layer(a.layer)

@@ -89,6 +89,7 @@ const MENU = [
 	{ menu="Edit/Select None", command="edit_select_none", shortcut="Alt+A" },
 	{ menu="Edit/Invert Selection", command="edit_select_invert", shortcut="Control+I" },
 	{ menu="Edit/Parent Layer", command="parent_layer", shortcut="Control+P" },
+	{ menu="Edit/Trim Paint Layer", command="trim_paint_layer" },
 	{ menu="Edit/-" },
 	{ menu="Edit/Load Selection", command="edit_load_selection" },
 	{ menu="Edit/Save Selection", command="edit_save_selection" },
@@ -1234,6 +1235,13 @@ func painting_mode_on() -> bool:
 
 func is_fullscreen() -> bool:
 	return DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+
+## Shrinks the active paint layer's pixels back to what's painted (they grow when painted past
+## the edge, see raster_layer.trim_to_content).
+func trim_paint_layer() -> void:
+	var layer = ProjectsManager.current_project.layers_container.get_active_layer() if ProjectsManager.current_project else null
+	if layer is raster_layer:
+		await layer.trim_to_content()
 
 func clear_guides() -> void:
 	var project := ProjectsManager.current_project

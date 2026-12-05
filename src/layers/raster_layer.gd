@@ -264,6 +264,10 @@ static func _finish_region_read(viewport : SubViewport) -> Image:
 ## Puts back pixels saved by undo/redo. at: in the layer's own space (not the pixels', which
 ## move when they grow), so steps recorded before a growth still land in the right place.
 func write_region(image : Image, at : Vector2i):
+	# Pixels put back where the layer was trimmed (see trim_to_content): it grows again first
+	var needed := Rect2i(at, image.get_size())
+	if !get_pixel_area().encloses(needed):
+		_request_growth(needed)
 	while _growing:
 		await RenderingServer.frame_post_draw
 	await _draw_once([_copy_node(image, at - _origin())])
@@ -469,6 +473,27 @@ func _request_growth(area : Rect2i) -> void:
 			_resize_to(wanted)
 			return
 	# Too big: what's past the edge isn't painted
+
+## Shrinks the pixels to what's painted, but never smaller than the canvas (back to following it
+## when nothing is painted outside). Nothing visible changes. Returns the new area in the layer's
+## own space.
+func trim_to_content() -> Rect2i:
+	while _growing or _pending_draws > 0 or _undo_busy or _stroke_active:
+		await RenderingServer.frame_post_draw
+	var canvas_area := Rect2i(Vector2i.ZERO, get_canvas_size())
+	if !pixel_rect.has_area():
+		return canvas_area # Already the canvas
+	var used := get_image().get_used_rect()
+	var wanted := canvas_area
+	if used.has_area():
+		wanted = wanted.merge(Rect2i(used.position + _origin(), used.size))
+	if wanted != get_pixel_area():
+		_resize_to(wanted)
+		while _growing:
+			await RenderingServer.frame_post_draw
+	if pixel_rect == canvas_area:
+		pixel_rect = Rect2i() # Follows the canvas again
+	return get_pixel_area()
 
 ## Makes the pixels cover exactly this area (in the layer's own space), keeping them where they are.
 func _resize_to(area : Rect2i) -> void:

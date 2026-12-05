@@ -86,7 +86,8 @@ Design:
   resized and the copies drawn back at their new place, while the stroke keeps going. Grown
   layers grow with the canvas but never shrink. Undo steps place pixels in the layer's own space,
   so they stay right after a growth (saved histories too). Fills on moved layers grow it as well,
-  normal map layers line up whatever their areas.
+  normal map layers line up whatever their areas. "Edit > Trim Paint Layer" / `layer.trim` shrinks the
+  pixels back to what's painted (never below the canvas; undo steps outside grow it again).
 
 ## Phase 3: brushes
 

@@ -594,6 +594,20 @@ layer.set layer=sky hidden=true
 layer.set layer=sky name=clouds
 ```
 
+#### `layer.trim`
+
+Shrinks a paint (RASTER) layer's pixels to what's painted. They grow when painted past the edge and otherwise never shrink; never smaller than the canvas. Nothing visible changes.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the layer's name (empty: the active one) |
+
+Returns: the pixels' area in the layer's own space: [x, y, width, height]
+
+```
+layer.trim layer=sky
+```
+
 ### layout
 
 #### `layout.apply`
@@ -887,6 +901,12 @@ _opens a dialog_
 #### `menu.toggle_snap_to_guides`
 
 Menu View > Snap to guides.
+
+_opens a dialog_
+
+#### `menu.trim_paint_layer`
+
+Menu Edit > Trim Paint Layer.
 
 _opens a dialog_
 
