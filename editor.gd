@@ -52,7 +52,7 @@ const IDLE_FPS_LIMIT_MAX = 100
 
 const RECENT_FILES_COUNT = 15
 
-const THEMES = [ "Dark", "Blue", "Light" ]
+const THEMES = [ "Dark", "Blue", "Light", "OLED" ]
 const EXPORT_TYPES = [ "png", "jpeg"]
 
 const MENU = [
