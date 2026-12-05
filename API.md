@@ -832,6 +832,12 @@ Menu File > Open File Location.
 
 _opens a dialog_
 
+#### `menu.pack_project`
+
+Menu File > Pack project....
+
+_opens a dialog_
+
 #### `menu.parent_layer`
 
 Menu Edit > Parent Layer.
@@ -983,6 +989,22 @@ Opens a project file (or a draft) and makes it current.
 
 ```
 project.open path="/home/me/art/sketch.mt.tres"
+```
+
+#### `project.pack`
+
+Saves the current project and packs it with its data folder (paint layers, images, undo history pictures) into one zip, to move or share it. project.open or File > Open takes the zip back (it's unpacked next to it, or into the projects folder on phones and the web).
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the zip file to write (.zip) |
+
+Returns: the written path
+
+```
+project.pack path=/home/me/art/sketch.zip
 ```
 
 #### `project.save`

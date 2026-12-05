@@ -158,6 +158,29 @@ func save_project(background := false) -> bool:
 	return false
 
 
+## Saves the project, then packs it with its data folder (paint layers, images, undo history
+## pictures) into one zip at [param zip_path], to move or share it (File > Open takes it back).
+func pack(zip_path : String) -> bool:
+	var unsaved := need_save
+	if !save_project():
+		return false
+	if MTStorage.is_temp_path(save_path):
+		need_save = unsaved # Saved only in the app's folder: still not where the user wants it
+	var files := get_data_files()
+	for reference in reference_images: # (Their files aren't layer images)
+		if reference is Dictionary and reference.has("file") and !files.has(str(reference.file)):
+			files.append(str(reference.file))
+	var bytes := MTStorage.pack_project(save_path, files)
+	if bytes.is_empty():
+		return false
+	var file := FileAccess.open(zip_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_buffer(bytes)
+	file.close()
+	MTStorage.sync_web_storage()
+	return true
+
 static func project_exists(path:String) -> bool:
 	return MTStorage.resource_exists(path)
 

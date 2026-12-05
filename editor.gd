@@ -68,6 +68,7 @@ const MENU = [
 	{ menu="File/Save", command="save_project", shortcut="Control+S" },
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
 	{ menu="File/Save all...", command="save_all_projects", config="project_tabs" }, # Only with several projects open
+	{ menu="File/Pack project...", command="pack_project" }, # One zip with the project's data, to move or share it
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },
 	{ menu="File/-" },
@@ -642,6 +643,36 @@ func save_project_as() -> bool:
 func save_all_projects() -> void:
 	for project in ProjectsManager.projects:
 		project.save_project()
+
+## Saves the current project and packs it with its data folder into a zip the user picks (the
+## web downloads it). File > Open takes it back.
+func pack_project() -> void:
+	var project : Project = ProjectsManager.current_project
+	if !project:
+		return
+	var zip_name := MTStorage.display_name(project.save_path).trim_suffix(MTStorage.PROJECT_EXTENSION) + ".zip"
+	if MTStorage.is_web():
+		var temp := "user://_pack_download.zip"
+		if project.pack(temp):
+			MTStorage.web_download(FileAccess.get_file_as_bytes(temp), zip_name)
+		DirAccess.remove_absolute(temp)
+		return
+	var dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
+	dialog.min_size = Vector2(500, 500)
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	dialog.add_filter("*.zip;Packed My Touch project")
+	add_child(dialog)
+	dialog.current_dir = ProjectsManager.get_last_project_dir()
+	dialog.current_file = zip_name
+	var files = await dialog.select_files()
+	if files.size() != 1:
+		return
+	var path : String = files[0]
+	if !path.to_lower().ends_with(".zip") and !MTStorage.is_saf(path):
+		path += ".zip"
+	if !project.pack(path):
+		push_error("Couldn't pack the project into " + path)
 
 
 

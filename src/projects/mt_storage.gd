@@ -400,7 +400,9 @@ const PROJECT_EXTENSION := ".mt.tres"
 const DATA_FOLDER_SUFFIX := " Project Data"
 
 ## Packs a saved project and its data folder into a zip, for downloading or sharing.
-static func pack_project(project_path: String) -> PackedByteArray:
+## [param known_files]: the data files to take when the folder can't be listed (a folder shared
+## through the system picker); its undo history pictures are found by trying their names.
+static func pack_project(project_path: String, known_files := PackedStringArray()) -> PackedByteArray:
 	var project_name := display_name(project_path)
 	var data_folder := project_path + DATA_FOLDER_SUFFIX
 	var temp := "user://_project_package.zip"
@@ -410,15 +412,34 @@ static func pack_project(project_path: String) -> PackedByteArray:
 	packer.start_file(project_name)
 	packer.write_file(FileAccess.get_file_as_bytes(project_path))
 	packer.close_file()
-	if dir_exists(data_folder):
-		for file in DirAccess.get_files_at(data_folder):
-			packer.start_file(project_name + DATA_FOLDER_SUFFIX + "/" + file)
-			packer.write_file(FileAccess.get_file_as_bytes(data_folder.path_join(file)))
-			packer.close_file()
+	var files := DirAccess.get_files_at(data_folder) if dir_exists(data_folder) else _known_data_files(data_folder, known_files)
+	for file in files:
+		packer.start_file(project_name + DATA_FOLDER_SUFFIX + "/" + file)
+		packer.write_file(FileAccess.get_file_as_bytes(data_folder.path_join(file)))
+		packer.close_file()
 	packer.close()
 	var bytes := FileAccess.get_file_as_bytes(temp)
 	DirAccess.remove_absolute(temp)
 	return bytes
+
+## The files of [param data_folder] among [param known_files] and the undo history pictures
+## ("history N.png", tried until 20 names in a row are missing).
+static func _known_data_files(data_folder: String, known_files: PackedStringArray) -> PackedStringArray:
+	var files := PackedStringArray()
+	for file in known_files:
+		if FileAccess.file_exists(data_folder.path_join(file)):
+			files.append(file)
+	var missing := 0
+	var index := 1
+	while missing < 20:
+		var file := "%s%d.png" % [ProjectHistory.IMAGE_PREFIX, index]
+		if FileAccess.file_exists(data_folder.path_join(file)):
+			files.append(file)
+			missing = 0
+		else:
+			missing += 1
+		index += 1
+	return files
 
 ## Extracts a project package into [param dest_dir], renaming it if a project with that name exists.
 ## Returns the extracted project path, or "" if the zip has no project.

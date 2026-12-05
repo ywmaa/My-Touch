@@ -384,12 +384,15 @@ Backlog:
   for a drawn frame fails after 10 s in --headless runs ("needs the GPU, run with a display")
   instead of hanging forever; commands that don't draw (project, layers, settings, api) work.
 
-- 🚧 **Render and pack commands** (requested 2026-12-05):
+- ✅ **Render and pack commands** (requested 2026-12-05):
   - ✅ Render the image: `project.export_png path=...` already saves the whole canvas as a PNG.
     To add if needed: a scale or size option.
-  - ⬜ **Pack the project into a zip**: the project file and its data folder (paint layers,
-    images, history pictures) in one zip, to move or share it. A command (`project.pack
-    path=...zip`) and a "File > Pack Project..." menu item.
+  - ✅ **Pack the project into a zip**: saves it, then puts the project file and its data folder
+    (paint layers, images, reference images, history pictures) in one zip, to move or share it:
+    `project.pack path=...zip` and File > Pack project... (the web downloads it). Opening the
+    zip (File > Open, `project.open`) unpacks it next to it (into the projects folder on phones
+    and the web). Projects in folders shared through the Android picker, which can't be listed,
+    are packed from the files they use.
 
 ## Phase 8: painting mode, touch, layouts and projects
 

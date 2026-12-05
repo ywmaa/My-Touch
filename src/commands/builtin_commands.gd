@@ -54,6 +54,10 @@ static func register_all(r):
 		[MTCommand.param("path", "path", "where to save (.mt.tres), empty: where it is", "")],
 		func(a): return project_save(a)).writing_files().with_result("the saved path") \
 		.with_examples(["project.save", "project.save path=/home/me/art/sketch.mt.tres"])
+	r.register("project.pack", "Saves the current project and packs it with its data folder (paint layers, images, undo history pictures) into one zip, to move or share it. project.open or File > Open takes the zip back (it's unpacked next to it, or into the projects folder on phones and the web).",
+		[MTCommand.param("path", "path", "the zip file to write (.zip)")],
+		func(a): return project_pack(a)).writing_files().with_result("the written path") \
+		.with_examples(["project.pack path=/home/me/art/sketch.zip"])
 	r.register("project.open", "Opens a project file (or a draft) and makes it current.",
 		[MTCommand.param("path", "path", "the .mt.tres file (see project.list)")],
 		func(a): return project_open(a)).with_examples(["project.open path=\"/home/me/art/sketch.mt.tres\""])
@@ -468,6 +472,13 @@ static func project_save(a : Dictionary):
 	if a.path != "":
 		project.save_path = a.path
 	return project.save_path if project.save_project() else MTCommand.fail("Couldn't save to " + project.save_path)
+
+static func project_pack(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var path : String = a.path
+	if !path.to_lower().ends_with(".zip") and !MTStorage.is_saf(path):
+		path += ".zip"
+	return path if ToolsManager.current_project.pack(path) else MTCommand.fail("Couldn't pack the project into " + path)
 
 static func canvas_snapshot(a : Dictionary):
 	if _needs_project(): return _needs_project()
