@@ -221,7 +221,8 @@ static func register_all(r):
 	r.register("brush.stroke", "Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one).",
 		[MTCommand.param("points", "points", "the path, canvas pixels"),
 		MTCommand.param("pressures", "floats", "pen pressure per point, 0 to 1 (empty: full)", ""),
-		MTCommand.param("layer", "layer", "paint on this layer instead of the active one", "")],
+		MTCommand.param("layer", "layer", "paint on this layer instead of the active one", ""),
+		MTCommand.param("tilts", "points", "pen tilt per point, x,y from -1 to 1 (right, toward the user); for the normal map brush's Pen tilt mode (empty: upright)", "")],
 		func(a): return await brush_stroke(a)) \
 		.with_examples(["brush.set brushsize=12 drawing_color1=#202020; brush.stroke points=\"10,10 200,80 300,60\"",
 			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\""])
@@ -585,7 +586,8 @@ static func brush_stroke(a : Dictionary):
 	var pressures : PackedFloat32Array = a.pressures if a.pressures is PackedFloat32Array else PackedFloat32Array()
 	var brush = find_tool("brush")
 	await RenderingServer.frame_post_draw # The canvas shows the latest changes (clone copies it)
-	await brush.paint_stroke(points, pressures)
+	var tilts : PackedVector2Array = a.tilts if a.tilts is PackedVector2Array else PackedVector2Array()
+	await brush.paint_stroke(points, pressures, tilts)
 	return ToolsManager.get_paint_layer().name
 
 static func bucket_fill(a : Dictionary):

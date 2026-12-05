@@ -104,7 +104,9 @@ Design:
 - ✅ **Normal map brush:** brush type "Normal map" on paint layers, normals encoded as RGB
   (OpenGL style, or DirectX with "flip green"). Modes: Direction (across the stroke, ridges),
   Fixed angle, Dome (round bumps, per pixel), Flat (reset). Tilt setting. Feeds the lighting
-  system (phase 5). ⬜ From pen tilt (needs tilt input).
+  system (phase 5). Pen tilt mode: the surface leans the way the pen leans (up to the tilt
+  setting; mice and upright pens paint flat), `brush.stroke tilts=` for scripts. Not tried with
+  a real tilting pen yet.
 - ✅ **Height maps:** a layer's normal map can be read as height instead ("Normal map kind:
   Brightness"): paint white for high on any paint layer (or import a height map image), the
   shader turns its slopes into normals (Sobel), "Height strength" sets how steep. Example:

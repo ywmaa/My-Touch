@@ -105,7 +105,7 @@ func get_inspector_properties():
 		PropertiesToShow["clone_aligned"] = "Clone"
 	if brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP:
 		PropertiesGroups.insert(1, "Normal map")
-		PropertiesToShow["normal_mode,Direction,Fixed angle,Dome,Flat"] = "Normal map"
+		PropertiesToShow["normal_mode,Direction,Fixed angle,Dome,Flat,Pen tilt"] = "Normal map"
 		if normal_mode == E_NORMAL_MODE.FIXED:
 			PropertiesToShow["normal_angle:minvalue:-180:maxvalue:180:step:1"] = "Normal map"
 		if normal_mode != E_NORMAL_MODE.FLAT:
@@ -383,6 +383,7 @@ func _clip_to_selection(stroke : Stroke) -> void:
 func mouse_moved(event : InputEventMouseMotion):
 	if !tool_active:
 		return
+	_pen_tilt = event.tilt
 	if _snapped: # Held still: moving turns and resizes the snapped shape instead of drawing on
 		_reshape_snapped(ToolsManager.current_mouse_position)
 		return
@@ -515,7 +516,7 @@ func draw_adjust_preview(image_view : CanvasItem):
 
 ## Paints a whole stroke along the points (brush.stroke command, scripts). Returns when the
 ## stroke is in the layer.
-func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = PackedFloat32Array()):
+func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = PackedFloat32Array(), tilts : PackedVector2Array = PackedVector2Array()):
 	if points.is_empty():
 		return
 	ToolsManager.current_mouse_position = points[0]
@@ -533,6 +534,8 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 			motion.relative = at - ToolsManager.current_mouse_position
 			var pressure_from : float = pressures[i - 1] if i - 1 < pressures.size() else 1.0
 			motion.pressure = lerpf(pressure_from, pressures[i] if i < pressures.size() else 1.0, t)
+			var tilt_from : Vector2 = tilts[i - 1] if i - 1 < tilts.size() else Vector2.ZERO
+			motion.tilt = tilt_from.lerp(tilts[i] if i < tilts.size() else Vector2.ZERO, t)
 			ToolsManager.current_mouse_position = at
 			mouse_moved(motion)
 	var layer = edited_object
@@ -558,7 +561,7 @@ func get_property_descriptions() -> Dictionary:
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
 		"geometry_tolerance": "how far from a perfect line or circle the drawing may be and still snap to it",
 		"hold_to_snap": "with correct geometry on: hold the pen still for half a second while drawing to snap the stroke right away, then move to turn and resize the shape before letting go",
-		"normal_mode": "normal map brush: Direction tilts the surface across the stroke (ridges), Fixed angle tilts it one way, Dome paints round bumps, Flat resets to a flat surface",
+		"normal_mode": "normal map brush: Direction tilts the surface across the stroke (ridges), Fixed angle tilts it one way, Dome paints round bumps, Flat resets to a flat surface, Pen tilt leans it the way the pen leans (tablets that report tilt; brush.stroke tilts=)",
 		"normal_angle": "normal map brush, fixed angle: which way the surface faces, degrees (0 right, 90 down)",
 		"normal_tilt": "normal map brush: how far the surface leans, degrees (negative: the other way)",
 		"normal_flip_green": "normal map brush: green for DirectX-style normal maps (off: OpenGL style, used by Godot)",
@@ -784,13 +787,15 @@ func _replace_stroke(points : PackedVector2Array, pressures : PackedFloat32Array
 #      Normal map brush: paints surface directions encoded as colors
 # -----------------------------------------------------------------------
 
-enum E_NORMAL_MODE { DIRECTION, FIXED, DOME, FLAT }
+enum E_NORMAL_MODE { DIRECTION, FIXED, DOME, FLAT, PEN_TILT } # Only append
 var normal_mode : E_NORMAL_MODE = E_NORMAL_MODE.DIRECTION
 var normal_angle : float = 0.0
 var normal_tilt : float = 45.0
 var normal_flip_green : bool = false
 var _last_dab_position := Vector2.INF
 var _normal_direction := Vector2.RIGHT
+## The pen's tilt from the last motion (-1 to 1 per axis: right, toward the user), for PEN_TILT.
+var _pen_tilt := Vector2.ZERO
 
 ## The color of a surface normal: xyz from -1..1 to rgb 0..1. Godot (OpenGL style) has green up,
 ## the canvas has y down, so y is flipped unless flip_green (DirectX style).
@@ -808,6 +813,13 @@ func _normal_dab_color(at : Vector2) -> Color:
 		E_NORMAL_MODE.FIXED:
 			var direction := Vector2.from_angle(deg_to_rad(normal_angle))
 			return encode_normal(Vector3(direction.x * sin(tilt), direction.y * sin(tilt), cos(tilt)))
+		E_NORMAL_MODE.PEN_TILT: # The surface leans the way the pen leans, up to the tilt setting
+			var lean := _pen_tilt.limit_length(1.0)
+			if lean.length() < 0.01: # Upright pen, or a mouse (no tilt): flat
+				return encode_normal(Vector3(0, 0, 1))
+			var angle := tilt * lean.length()
+			var toward := lean.normalized()
+			return encode_normal(Vector3(toward.x * sin(angle), toward.y * sin(angle), cos(angle)))
 		_: # Across the stroke, to its left
 			if _last_dab_position != Vector2.INF and _last_dab_position.distance_to(at) > 0.01:
 				_normal_direction = (at - _last_dab_position).normalized()

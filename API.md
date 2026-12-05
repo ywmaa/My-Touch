@@ -194,6 +194,7 @@ Paints a stroke with the brush settings (brush.set) along the points, on the act
 | `points` | points | required | the path, canvas pixels |
 | `pressures` | floats |  | pen pressure per point, 0 to 1 (empty: full) |
 | `layer` | layer |  | paint on this layer instead of the active one |
+| `tilts` | points |  | pen tilt per point, x,y from -1 to 1 (right, toward the user); for the normal map brush's Pen tilt mode (empty: upright) |
 
 ```
 brush.set brushsize=12 drawing_color1=#202020; brush.stroke points="10,10 200,80 300,60"
