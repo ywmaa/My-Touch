@@ -22,6 +22,11 @@ const HOLD_MSEC := 450
 ## A pinch that grows (or shrinks) this much within QUICK_PINCH_MSEC fits the canvas.
 const QUICK_PINCH_RATIO := 1.5
 const QUICK_PINCH_MSEC := 500
+## A quick pinch lifts while the fingers still move: ones that held their spread this long before
+## lifting were zooming.
+const QUICK_PINCH_HOLD_MSEC := 100
+## How much the spread changes (ratio) to count as the fingers still moving.
+const QUICK_PINCH_MOVING := 0.03
 ## The fingers turn this much (radians) before the view starts rotating, so pinches don't tilt it.
 const ROTATE_START := deg_to_rad(12.0)
 ## Rotations this close to a straight angle (0, 90, 180, 270 degrees) stick to it.
@@ -42,6 +47,9 @@ var _pinch_start_msec : int = 0
 ## How far apart the two fingers got, at most and at least, compared to the start.
 var _pinch_widest : float = 1.0
 var _pinch_narrowest : float = 1.0
+## The spread when it last changed noticeably, and when.
+var _pinch_moving_ratio : float = 1.0
+var _pinch_moving_msec : int = 0
 ## How far the fingers turned since the second one landed, and whether the view rotates with them.
 var _turned : float = 0.0
 var _rotating : bool = false
@@ -87,6 +95,8 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int, canceled :=
 			_pinch_widest = 1.0
 			_pinch_narrowest = 1.0
 			_turned = 0.0
+			_pinch_moving_ratio = 1.0
+			_pinch_moving_msec = now
 			_rotating = false
 			if graph and graph.camera:
 				_free_rotation = graph.camera.rotation
@@ -120,6 +130,9 @@ func _on_drag(index : int, at : Vector2) -> void:
 		var ratio := _finger_distance() / _pinch_start_distance
 		_pinch_widest = maxf(_pinch_widest, ratio)
 		_pinch_narrowest = minf(_pinch_narrowest, ratio)
+		if absf(ratio - _pinch_moving_ratio) >= QUICK_PINCH_MOVING * _pinch_moving_ratio:
+			_pinch_moving_ratio = ratio
+			_pinch_moving_msec = Time.get_ticks_msec()
 		if _on_canvas:
 			_move_view(before, _two_fingers())
 	if _picking and index == _touches.keys()[0]:
@@ -178,6 +191,8 @@ func _move_view(before : Array, after : Array) -> void:
 func _check_quick_pinch(now : int, lifted_at : Vector2) -> void:
 	if !_on_canvas or _pinch_start_distance <= 0.0 or now - _pinch_start_msec > QUICK_PINCH_MSEC:
 		return
+	if now - _pinch_moving_msec > QUICK_PINCH_HOLD_MSEC:
+		return # The fingers stopped before lifting: a zoom
 	var other : Vector2 = _touches.values()[0].position
 	var ratio := lifted_at.distance_to(other) / _pinch_start_distance
 	var widest := maxf(_pinch_widest, ratio)
