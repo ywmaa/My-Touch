@@ -61,6 +61,21 @@ const LIGHT_TEXTURE_SIZE := 256
 	set(v):
 		light_shape = v
 		_apply()
+## How wide a Spot light's cone is, in degrees.
+@export var spot_angle : float = 60.0:
+	set(v):
+		spot_angle = clampf(v, 1.0, 180.0)
+		_apply()
+## How soft a Spot light's sides are (0: sharp, 1: fading from the middle of the cone).
+@export var spot_softness : float = 0.3:
+	set(v):
+		spot_softness = clampf(v, 0.0, 1.0)
+		_apply()
+## How soft a Hard light's rim is: the part of its radius that fades (0: a sharp edge).
+@export var hard_softness : float = 0.03:
+	set(v):
+		hard_softness = clampf(v, 0.0, 1.0)
+		_apply()
 ## The paint or image layer whose pixels shape a "From a layer" point light (a light cookie): its
 ## colors tint the light, transparent parts stay dark. Usually hidden. Paint layers follow painting.
 @export var light_texture_layer : String = "":
@@ -170,26 +185,33 @@ func _refresh_cookie() -> void:
 		_apply() # Its size may have changed (grown pixels): the scale follows
 
 ## The built-in shapes' textures (white, alpha = how much light), centered on the light.
-static func _shape_texture(shape : E_SHAPE) -> Texture2D:
-	if _shape_textures.has(shape):
-		return _shape_textures[shape]
+## (Shared by lights with the same settings, see _shape_textures.)
+static func _shape_texture(shape : E_SHAPE, angle := 60.0, softness := 0.0) -> Texture2D:
+	var key := [shape, snappedf(angle, 0.5), snappedf(softness, 0.01)] if shape != E_SHAPE.SOFT else [shape]
+	if _shape_textures.has(key):
+		return _shape_textures[key]
+	if _shape_textures.size() > 32: # Dragging a slider makes many: keep the cache small
+		_shape_textures.clear()
 	var texture : Texture2D
 	if shape == E_SHAPE.SPOT:
 		# A cone toward +x (the layer's rotation turns it), fading with distance and at its sides
 		var image := Image.create(LIGHT_TEXTURE_SIZE, LIGHT_TEXTURE_SIZE, false, Image.FORMAT_RGBA8)
 		var center := Vector2.ONE * LIGHT_TEXTURE_SIZE * 0.5
+		var half_angle := deg_to_rad(key[1]) * 0.5
+		var soft_from := 1.0 - maxf(key[2], 0.001)
 		for y in LIGHT_TEXTURE_SIZE:
 			for x in LIGHT_TEXTURE_SIZE:
 				var offset := (Vector2(x, y) + Vector2(0.5, 0.5) - center) / center.x
 				var distance := offset.length()
-				var side := absf(offset.angle()) / deg_to_rad(30.0) # 1 at the cone's edge (60 degrees wide)
-				var amount := clampf(1.0 - distance, 0.0, 1.0) * (1.0 - smoothstep(0.7, 1.0, side))
+				var side := absf(offset.angle()) / half_angle # 1 at the cone's edge
+				var amount := clampf(1.0 - distance, 0.0, 1.0) * (1.0 - smoothstep(soft_from, 1.0, side))
 				image.set_pixel(x, y, Color(1, 1, 1, amount))
 		texture = ImageTexture.create_from_image(image)
 	else:
 		var gradient := Gradient.new()
 		if shape == E_SHAPE.HARD:
-			gradient.offsets = PackedFloat32Array([0.0, 0.97, 1.0])
+			var fade_from : float = clampf(1.0 - key[2], 0.0, 0.999)
+			gradient.offsets = PackedFloat32Array([0.0, fade_from, 1.0])
 			gradient.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
 		else:
 			gradient.set_color(0, Color.WHITE)
@@ -202,7 +224,7 @@ static func _shape_texture(shape : E_SHAPE) -> Texture2D:
 		radial.width = LIGHT_TEXTURE_SIZE
 		radial.height = LIGHT_TEXTURE_SIZE
 		texture = radial
-	_shape_textures[shape] = texture
+	_shape_textures[key] = texture
 	return texture
 
 func _layer_renamed(old_name : String, new_name : String) -> void:
@@ -219,6 +241,11 @@ func _point_texture() -> Texture2D:
 		if source:
 			return source.get_normal_source_texture()
 		return _shape_texture(E_SHAPE.SOFT)
+	match light_shape:
+		E_SHAPE.SPOT:
+			return _shape_texture(light_shape, spot_angle, spot_softness)
+		E_SHAPE.HARD:
+			return _shape_texture(light_shape, 0.0, hard_softness)
 	return _shape_texture(light_shape)
 
 func _apply():
@@ -267,6 +294,11 @@ func get_inspector_properties() -> Array:
 	if light_type == E_TYPE.POINT:
 		view[1]["light_height:minvalue:0:maxvalue:2000:step:1"] = "Light"
 		view[1]["light_shape,Soft,Hard,Spot,From a layer"] = "Light"
+		if light_shape == E_SHAPE.SPOT:
+			view[1]["spot_angle:minvalue:1:maxvalue:180:step:1"] = "Light"
+			view[1]["spot_softness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Light"
+		elif light_shape == E_SHAPE.HARD:
+			view[1]["hard_softness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Light"
 		if light_shape == E_SHAPE.LAYER:
 			view[1]["light_texture," + ",".join(["(none)"] + _pixel_layer_choices().map(func(n): return n.replace(",", " ")))] = "Light"
 	else:
@@ -286,8 +318,11 @@ func get_property_descriptions() -> Dictionary:
 		"light_height": "a point light's height above the canvas, canvas pixels (for normal maps)",
 		"light_elevation": "a directional light's height in degrees: 0 along the canvas, 90 straight above (for normal maps)",
 		"cast_shadows": "layers set to cast shadows \"From lights\" block this light",
-		"light_shape": "a point light's shape: Soft fades out, Hard is an even disc, Spot a 60 degree cone pointing where the layer is rotated, From a layer uses another layer's pixels (light_texture)",
+		"light_shape": "a point light's shape: Soft fades out, Hard is an even disc, Spot a cone (spot_angle) pointing where the layer is rotated, From a layer uses another layer's pixels (light_texture)",
 		"light_texture": "with light_shape \"From a layer\": the paint or image layer shaping the light (its colors tint it, transparent parts get no light); usually hidden",
+		"spot_angle": "how wide a Spot light's cone is, degrees",
+		"spot_softness": "how soft a Spot light's sides are: 0 sharp, 1 fading from the middle of the cone",
+		"hard_softness": "how soft a Hard light's rim is: the part of its radius that fades (0: sharp)",
 		"light_blend": "Add brightens, Subtract darkens (a dark light), Mix tints toward the light's color",
 		"ambient_color": "what the lights don't reach looks like this (white: no darkening); the topmost visible light layer's is used",
 	}
