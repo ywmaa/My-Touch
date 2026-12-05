@@ -2,12 +2,16 @@ class_name CanvasTouchGestures
 extends Control
 
 ## Finger gestures on the canvas view:
+## - two fingers: move, zoom and rotate the view (the canvas follows the fingers; rotating starts
+##   once the fingers turned a little, and sticks to straight angles)
 ## - two-finger tap: undo; three-finger tap: redo
 ## - one finger held still: picks the color under it (shown above the finger, drag to pick
 ##   elsewhere, lifting it makes it the current color); a finger that moves first paints as usual
-## - a quick pinch, in or out: fits the whole canvas in view and resets the rotation (slower
-##   pinches zoom as usual, see Camera2D)
+## - a quick pinch, in or out: fits the whole canvas in view and resets the rotation, animated
 ## Lays over the view without taking any input: it only watches the touches.
+## The view follows the fingers' own positions, so the system's pan and zoom gestures are off
+## (project setting input_devices/pointing/android/enable_pan_and_scale_gestures): on Android
+## they replace the finger movement and couldn't rotate.
 
 ## Longest a tap can take, from the first finger down to the last one up.
 const TAP_MSEC := 300
@@ -18,6 +22,12 @@ const HOLD_MSEC := 450
 ## A pinch that grows (or shrinks) this much within QUICK_PINCH_MSEC fits the canvas.
 const QUICK_PINCH_RATIO := 1.5
 const QUICK_PINCH_MSEC := 500
+## The fingers turn this much (radians) before the view starts rotating, so pinches don't tilt it.
+const ROTATE_START := deg_to_rad(12.0)
+## Rotations this close to a straight angle (0, 90, 180, 270 degrees) stick to it.
+const ROTATE_SNAP := deg_to_rad(5.0)
+## How long the fit after a quick pinch takes.
+const FIT_SECONDS := 0.3
 ## The picked color is shown this far above the finger, so the finger doesn't hide it.
 const LOUPE_OFFSET := Vector2(0, -90)
 const LOUPE_RADIUS := 34.0
@@ -34,11 +44,16 @@ var _pinch_start_msec : int = 0
 ## How far apart the two fingers got, at most and at least, compared to the start.
 var _pinch_widest : float = 1.0
 var _pinch_narrowest : float = 1.0
-## The spread so far from the system's magnify events (Android sends those instead of finger
-## drags while two fingers are down), and the last event, to skip the copies Android sends twice.
-var _magnified : float = 1.0
-var _last_magnify := []
+## How far the fingers turned since the second one landed, and whether the view rotates with them.
+var _turned : float = 0.0
+var _rotating : bool = false
+## The view's rotation as the fingers want it, before sticking to straight angles.
+var _free_rotation : float = 0.0
+var _fit_tween : Tween
 var _picking : bool = false
+## Android turned the held finger into a right click (its long press): the pick follows the
+## mouse until that button is released.
+var _picking_with_mouse : bool = false
 var _pick_image : Image
 var _picked_color := Color.TRANSPARENT
 var _pick_position := Vector2.ZERO # Window coordinates
@@ -48,13 +63,18 @@ func _init():
 
 func _input(event : InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		_on_touch(event.index, event.position, event.pressed, Time.get_ticks_msec())
+		_on_touch(event.index, event.position, event.pressed, Time.get_ticks_msec(), event.canceled)
 	elif event is InputEventScreenDrag:
 		_on_drag(event.index, event.position)
-	elif event is InputEventMagnifyGesture:
-		_on_magnify(event.factor, event.position)
+	elif _picking_with_mouse and event is InputEventMouseMotion:
+		_pick_at(event.position)
+	elif _picking_with_mouse and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		get_viewport().set_input_as_handled() # The long press's right click isn't one
+		if !event.pressed:
+			_picking_with_mouse = false
+			_stop_picking(true)
 
-func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
+func _on_touch(index : int, at : Vector2, pressed : bool, now : int, canceled := false) -> void:
 	if pressed:
 		if _touches.is_empty(): # A new gesture
 			_started_msec = now
@@ -69,12 +89,24 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
 			_pinch_start_msec = now
 			_pinch_widest = 1.0
 			_pinch_narrowest = 1.0
-			_magnified = 1.0
-			_last_magnify = []
+			_turned = 0.0
+			_rotating = false
+			if graph and graph.camera:
+				_free_rotation = graph.camera.rotation
+			if _on_canvas and _fit_tween and _fit_tween.is_valid():
+				_fit_tween.kill() # The fingers take the view back
 		if _touches.size() > 1 and _picking: # A second finger: not a pick after all
+			_picking_with_mouse = false
 			_stop_picking(false)
 	elif _touches.has(index):
 		_touches.erase(index)
+		if canceled and _touches.is_empty() and _on_canvas and _most_fingers == 1 and !_moved:
+			# Android's long press: the finger is still down, as a right click from now on
+			if !_picking:
+				_start_picking(at)
+			_picking_with_mouse = _picking
+			if _picking:
+				return
 		if _touches.size() == 1 and _most_fingers == 2:
 			_check_quick_pinch(now, at)
 		if _touches.is_empty():
@@ -83,6 +115,7 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
 func _on_drag(index : int, at : Vector2) -> void:
 	if !_touches.has(index):
 		return
+	var before : Array = _two_fingers()
 	_touches[index].position = at
 	if at.distance_to(_touches[index].start) > SLOP:
 		_moved = true
@@ -90,23 +123,10 @@ func _on_drag(index : int, at : Vector2) -> void:
 		var ratio := _finger_distance() / _pinch_start_distance
 		_pinch_widest = maxf(_pinch_widest, ratio)
 		_pinch_narrowest = minf(_pinch_narrowest, ratio)
+		if _on_canvas:
+			_move_view(before, _two_fingers())
 	if _picking and index == _touches.keys()[0]:
 		_pick_at(at)
-
-## A pinch step from the system: the fingers' spread changed by `factor`.
-func _on_magnify(factor : float, at : Vector2) -> void:
-	if _touches.size() != 2 or factor <= 0.0:
-		return
-	var key := [factor, at, Time.get_ticks_msec()]
-	if !_last_magnify.is_empty() and _last_magnify[0] == factor and _last_magnify[1] == at \
-			and key[2] - _last_magnify[2] <= 5:
-		return # The same event again
-	_last_magnify = key
-	_magnified *= factor
-	_pinch_widest = maxf(_pinch_widest, _magnified)
-	_pinch_narrowest = minf(_pinch_narrowest, _magnified)
-	if _magnified > 1.15 or _magnified < 1.0 / 1.15: # A pinch, not a two-finger tap
-		_moved = true
 
 func _process(_delta) -> void:
 	if graph:
@@ -120,6 +140,42 @@ func _process(_delta) -> void:
 func _finger_distance() -> float:
 	var points : Array = _touches.values()
 	return points[0].position.distance_to(points[1].position) if points.size() >= 2 else 0.0
+
+## The first two fingers' positions, or [] with fewer fingers.
+func _two_fingers() -> Array:
+	var points : Array = _touches.values()
+	return [points[0].position, points[1].position] if points.size() >= 2 else []
+
+## Moves, zooms and rotates the view so the canvas stays under the fingers, from where they were
+## to where they are (window positions).
+func _move_view(before : Array, after : Array) -> void:
+	var camera : Camera2D = graph.camera if graph else null
+	if camera == null or before.size() < 2 or after.size() < 2:
+		return
+	var from_line : Vector2 = before[1] - before[0]
+	var to_line : Vector2 = after[1] - after[0]
+	if from_line.length() < 1.0 or to_line.length() < 1.0:
+		return
+	var view_origin := graph.get_global_rect().position
+	var from_middle : Vector2 = (before[0] + before[1]) * 0.5 - view_origin
+	var to_middle : Vector2 = (after[0] + after[1]) * 0.5 - view_origin
+	var turn := from_line.angle_to(to_line)
+	_turned += turn
+	if !_rotating and absf(_turned) >= ROTATE_START:
+		_rotating = true
+	# The canvas point under the fingers' middle goes where the middle is now
+	camera.force_update_scroll()
+	var held := camera.get_canvas_transform().affine_inverse() * from_middle
+	var zoom := clampf(camera.zoom.x * to_line.length() / from_line.length(), camera.zoom_min.x, camera.zoom_max.x)
+	camera.zoom = Vector2(zoom, zoom)
+	if _rotating:
+		_free_rotation = wrapf(_free_rotation - turn, -PI, PI) # The canvas turns with the fingers
+		var straight := snappedf(_free_rotation, PI * 0.5)
+		camera.rotation = straight if absf(_free_rotation - straight) <= ROTATE_SNAP else _free_rotation
+	camera.force_update_scroll()
+	camera.offset += held - camera.get_canvas_transform().affine_inverse() * to_middle
+	camera.force_update_scroll()
+	camera.zoom_changed()
 
 ## A finger of a pinch is lifted: was it quick, and did the fingers spread or close a lot?
 func _check_quick_pinch(now : int, lifted_at : Vector2) -> void:
@@ -144,11 +200,27 @@ func _finish(now : int) -> void:
 	elif _most_fingers == 3:
 		ProjectsManager.redo()
 
-## Fits the whole canvas in the view, unrotated.
+## Fits the whole canvas in the view, unrotated, animated from where the view is.
 func fit_view() -> void:
-	if graph and graph.camera:
-		graph.camera.rotation = 0.0
-		graph.center_view()
+	if !graph or !graph.camera:
+		return
+	var camera : Camera2D = graph.camera
+	if _fit_tween and _fit_tween.is_valid():
+		_fit_tween.kill()
+	var from := [wrapf(camera.rotation, -PI, PI), camera.zoom, camera.offset]
+	camera.rotation = 0.0
+	graph.center_view() # Where the fit ends
+	var to := [0.0, camera.zoom, camera.offset]
+	_set_view(0.0, from, to)
+	_fit_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_fit_tween.tween_method(_set_view.bind(from, to), 0.0, 1.0, FIT_SECONDS)
+
+func _set_view(weight : float, from : Array, to : Array) -> void:
+	var camera : Camera2D = graph.camera
+	camera.rotation = lerpf(from[0], to[0], weight)
+	camera.zoom = from[1].lerp(to[1], weight)
+	camera.offset = from[2].lerp(to[2], weight)
+	camera.zoom_changed()
 
 # -----------------------------------------------------------------------
 #                        Hold to pick a color
