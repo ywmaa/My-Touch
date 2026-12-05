@@ -198,6 +198,8 @@ func add_group(label : String):
 	title.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.icon = get_theme_icon("arrow", "Tree")
 	title.toggled.connect(offset_box.set_visible)
+	# The arrow points down while the group is open, sideways when it's folded
+	title.toggled.connect(func(open : bool): title.icon = title.get_theme_icon("arrow" if open else "arrow_collapsed", "Tree"))
 	offset_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	offset_box.add_theme_constant_override("separation", 0)
 	offset.custom_minimum_size = Vector2(_group_indent, 0)
