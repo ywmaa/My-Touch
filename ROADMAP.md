@@ -347,7 +347,9 @@ Backlog:
   separates it). Later: hard to try on tiling window managers like niri, which place windows
   themselves, so it needs a desktop where the app can move its own windows.
 - ⬜ Headless runs without a GPU (CI/servers): brushes and fills render on the GPU, so this needs
-  a software fallback or a limited command set. Not planned now.
+  a software fallback or a limited command set. Not planned now. Meanwhile a command that waits
+  for a drawn frame fails after 10 s in --headless runs ("needs the GPU, run with a display")
+  instead of hanging forever; commands that don't draw (project, layers, settings, api) work.
 
 ## Phase 8: painting mode, touch, layouts and projects
 

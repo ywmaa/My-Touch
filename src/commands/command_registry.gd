@@ -100,10 +100,27 @@ func execute(command_name : String, args : Dictionary = {}) -> Dictionary:
 			if !command.open_params:
 				return _finish(command_name, args, {"ok": false, "error": "%s has no parameter \"%s\"" % [command.name, key]})
 			checked[key] = args[key]
-	var result = await command.run.call(checked)
+	var result = await command.run.call(checked) if DisplayServer.get_name() != "headless" else await _run_headless(command, checked)
 	if result is MTCommand.Failure:
 		return _finish(command.name, args, {"ok": false, "error": result.message})
 	return _finish(command.name, args, {"ok": true, "result": MTCommand._json_value(result)})
+
+## Without a display (--headless) nothing is drawn, so commands waiting for a drawn frame
+## (painting, fills, snapshots, paint layers) would wait forever: they fail after this long.
+const HEADLESS_TIMEOUT_MS := 10000
+
+func _run_headless(command : MTCommand, checked : Dictionary):
+	var state := {"done": false, "result": null}
+	var runner := func():
+		state.result = await command.run.call(checked)
+		state.done = true
+	runner.call()
+	var started := Time.get_ticks_msec()
+	while !state.done:
+		if Time.get_ticks_msec() - started > HEADLESS_TIMEOUT_MS:
+			return MTCommand.fail("%s didn't finish: it needs the GPU, which --headless runs don't have (run with a display instead)" % command.name)
+		await get_tree().process_frame
+	return state.result
 
 func _finish(command_name : String, args : Dictionary, result : Dictionary) -> Dictionary:
 	command_executed.emit(command_name, args, result)
