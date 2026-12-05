@@ -175,28 +175,9 @@ func _ready():
 	_setup_view_render()
 	ProjectsManager.project_switched.connect(_on_project_switched)
 	
-	## Mobile Notch
-	if OS.get_name() == "Android" || OS.get_name() ==  "iOS": 
-		var safe_area  = DisplayServer.get_display_safe_area()
-		var window_size = get_window().size
-		# SET BASE MARGINS (THE ONES YOU HAVE CURRENTLY IN YOUR MARGIN CONTAINER
-		var top = 0
-		var left = 0
-		var bottom = 0
-		var right = 0
-
-		# CALQULATE EXTRA PADDING REQUIRED TO SKIP NOTCH
-		if window_size.x >= safe_area.size.x or window_size.y >= safe_area.size.y:
-			top = max(top, safe_area.position.y)
-			left = max(left, safe_area.position.x)
-			bottom = max(bottom, abs(safe_area.end.y - window_size.y))
-			right = max(right, abs(safe_area.end.x - window_size.x))
-
-			# OVERRIDE MARGIN CONTAINER (HOSTS THIS SCRIPT)
-			add_theme_constant_override("margin_top", top)
-			add_theme_constant_override("margin_left",left)
-			add_theme_constant_override("margin_right",right)
-			add_theme_constant_override("margin_bottom",bottom)
+	## Mobile notch / camera cutout
+	if OS.get_name() == "Android" || OS.get_name() ==  "iOS":
+		get_window().size_changed.connect(_on_window_size_changed) # Rotation
 
 	## Wider gaps between docked panels on phones, so fingers can grab them to resize
 	if OS.get_name() == "Android" || OS.get_name() == "iOS":
@@ -438,6 +419,32 @@ func create_temp_layers_panel(pos:Vector2 = get_global_mouse_position()):
 	popup.visible = true
 
 var ui_scale : float = 1.0
+## Rotation moves the cutout to another edge. The safe area can catch up a moment after the
+## resize, so it's applied again a few frames later.
+func _on_window_size_changed() -> void:
+	_apply_safe_area()
+	for i in 3:
+		await get_tree().process_frame
+	_apply_safe_area()
+
+## Keeps the UI clear of the camera cutout (phones): margins as big as the parts of the window
+## outside the display's safe area. The safe area is in screen pixels, the margins in UI units,
+## which the UI scale enlarges (a 104 px cutout made a 156 px band at scale 1.5).
+func _apply_safe_area() -> void:
+	if OS.get_name() != "Android" and OS.get_name() != "iOS":
+		return
+	var safe_area := DisplayServer.get_display_safe_area()
+	var window_size := get_window().size
+	var ui_factor := maxf(get_tree().root.content_scale_factor, 0.01)
+	var top := maxi(safe_area.position.y, 0)
+	var left := maxi(safe_area.position.x, 0)
+	var bottom := maxi(window_size.y - safe_area.end.y, 0)
+	var right := maxi(window_size.x - safe_area.end.x, 0)
+	add_theme_constant_override("margin_top", ceili(top / ui_factor))
+	add_theme_constant_override("margin_left", ceili(left / ui_factor))
+	add_theme_constant_override("margin_right", ceili(right / ui_factor))
+	add_theme_constant_override("margin_bottom", ceili(bottom / ui_factor))
+
 func on_config_changed() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if mt_globals.get_config("vsync") else DisplayServer.VSYNC_DISABLED)
 	# Convert FPS to microseconds per frame.
@@ -466,6 +473,7 @@ func on_config_changed() -> void:
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
 	get_tree().root.content_scale_size = Vector2i()
 	get_tree().root.content_scale_factor = ui_scale
+	_apply_safe_area()
 	
 	#collapsible.get_node(collapsible.sizing_node).size.y = 500.0 * (2.1-ui_scale)
 	
