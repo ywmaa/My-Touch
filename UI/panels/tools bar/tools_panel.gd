@@ -67,7 +67,7 @@ func create_menu(menu_def : Array, object, menu:FlowContainer):
 		tool_button.connect("pressed", on_menu_item_pressed.bind(menu_def, object, i))
 ## The buttons' size when the preference is 0: finger-sized on phones.
 static func auto_button_size() -> float:
-	return 56.0 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 26.0
+	return 72.0 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 32.0
 
 ## Lays the bar out as a row (horizontal) or a column, with buttons of that size (0: automatic).
 ## toward_edge: the canvas view's edge the bar is on, where the hide arrow points.
