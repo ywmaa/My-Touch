@@ -58,6 +58,7 @@ static func list_drafts() -> PackedStringArray:
 static func delete_draft(path: String) -> bool:
 	if !is_draft_path(path):
 		return false
+	BackgroundSaver.flush()
 	var data_folder := path + " Project Data"
 	if DirAccess.dir_exists_absolute(data_folder):
 		for file in DirAccess.get_files_at(data_folder):

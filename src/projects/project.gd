@@ -86,6 +86,7 @@ signal need_save_changed
 signal project_saved
 
 func _move_data_folder(old_path: String, new_path: String) -> void:
+	BackgroundSaver.flush() # Files still being written land in the old folder first
 	var old_data_folder = old_path + folder_extension
 	var new_data_folder = new_path + folder_extension
 	if MTStorage.is_saf(old_path) or MTStorage.is_saf(new_path):
@@ -133,18 +134,23 @@ func get_data_files() -> PackedStringArray:
 				files.append(file)
 	return files
 
-func save_project() -> bool:
+## background: the image files are encoded and written on worker threads (automatic saves, see
+## BackgroundSaver); otherwise everything is on disk when this returns.
+func save_project(background := false) -> bool:
+	background = background and BackgroundSaver.available()
+	if !background:
+		BackgroundSaver.flush() # Earlier automatic saves finish first
 	# Layers keeping data in files (raster pixels) write them first
 	for layer in _all_layers(layers_container.layers if layers_container else []):
 		if layer.has_method("save_data"):
-			layer.save_data()
+			layer.save_data(background)
 	if !_history_to_restore: # Not shown since it was loaded: the loaded history is still the one
-		saved_history = history.to_saved(int(mt_globals.get_config("saved_undo_steps"))) if undo_redo else {}
+		saved_history = history.to_saved(int(mt_globals.get_config("saved_undo_steps")), background) if undo_redo else {}
 	var error = MTStorage.save_resource(self, save_path)
 	if !_history_to_restore:
 		saved_history = {} # Its steps hold on to removed layers and old images
 	if error == OK:
-		ProjectsManager.save_thumbnail(self)
+		ProjectsManager.save_thumbnail(self, background)
 		MTStorage.sync_web_storage()
 		project_saved.emit()
 		need_save = false
@@ -199,6 +205,7 @@ func _all_layers(layers : Array) -> Array:
 ## Deletes the files left in the data folder, e.g. by an earlier unsaved project that used the
 ## same temporary name. Only for new projects.
 func clear_data_folder():
+	BackgroundSaver.flush()
 	if MTStorage.is_temp_path(save_path) and DirAccess.dir_exists_absolute(project_folder_abs_path):
 		for file in DirAccess.get_files_at(project_folder_abs_path):
 			DirAccess.remove_absolute(project_folder_abs_path + "/" + file)

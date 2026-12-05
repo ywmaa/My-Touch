@@ -420,13 +420,13 @@ func _process(delta : float) -> void:
 		elif MTStorage.is_draft_path(project.save_path) and project.need_save:
 			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta
 			if _draft_countdowns[project] <= 0.0:
-				save_draft(project)
+				save_draft(project, true)
 		elif project.need_save and mt_globals.get_config("save_every_change") and !MTStorage.is_temp_path(project.save_path):
 			# "Save every change": projects saved somewhere save themselves shortly after a change
 			_draft_countdowns[project] = _draft_countdowns.get(project, DRAFT_SAVE_DELAY) - delta
 			if _draft_countdowns[project] <= 0.0:
 				_draft_countdowns.erase(project)
-				project.save_project()
+				project.save_project(true)
 
 ## A new project nobody saved yet, and not a draft: it goes away when closed.
 func is_scratch(project : Project) -> bool:
@@ -448,13 +448,14 @@ func promote_to_draft(project : Project) -> void:
 	if message_label:
 		message_label.show_message("Kept as a draft: %s (File > Projects)" % MTStorage.display_path(path))
 
-func save_draft(project : Project) -> void:
+## background: the automatic save after a change, its images written on worker threads.
+func save_draft(project : Project, background := false) -> void:
 	_draft_countdowns.erase(project)
-	project.save_project() # Saves the thumbnail too
+	project.save_project(background) # Saves the thumbnail too
 
 ## A small picture of the canvas for the Projects window, made on every save (see
 ## MTStorage.thumbnail_path). Only the current project is on the canvas, so only it gets a new one.
-func save_thumbnail(project : Project) -> void:
+func save_thumbnail(project : Project, background := false) -> void:
 	if project != current_project or mt_globals.main_window == null:
 		return
 	if MTStorage.is_temp_path(project.save_path) and !MTStorage.is_draft_path(project.save_path):
@@ -462,15 +463,23 @@ func save_thumbnail(project : Project) -> void:
 	var image : Image = mt_globals.main_window.app_render.get_texture().get_image()
 	if image == null or image.is_empty():
 		return
+	var path := MTStorage.thumbnail_path(project.save_path)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if background and BackgroundSaver.available():
+		BackgroundSaver.save_png(image, path, Callable(), _shrink_for_thumbnail) # Shrunk there too
+		return
+	_shrink_for_thumbnail(image)
+	BackgroundSaver.wait_for(path)
+	image.save_png(path)
+
+static func _shrink_for_thumbnail(image : Image) -> void:
 	var factor := 256.0 / maxf(image.get_width(), image.get_height())
 	if factor < 1.0:
 		image.resize(maxi(1, int(image.get_width() * factor)), maxi(1, int(image.get_height() * factor)), Image.INTERPOLATE_BILINEAR)
-	var path := MTStorage.thumbnail_path(project.save_path)
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	image.save_png(path)
 
 ## Saves drafts with changes now (the app is pausing or closing: Android may not come back).
 func save_pending_drafts() -> void:
+	BackgroundSaver.flush()
 	for project in projects:
 		if MTStorage.is_draft_path(project.save_path) and project.need_save:
 			save_draft(project)

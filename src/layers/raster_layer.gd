@@ -176,7 +176,7 @@ func get_copy(_name: String = "copy"):
 	return layer
 
 ## Writes the pixels next to the project file, called before the project is saved.
-func save_data():
+func save_data(background := false):
 	if !_dirty and image_path != "":
 		return
 	if !parent_project:
@@ -186,7 +186,18 @@ func save_data():
 	var folder := parent_project.project_folder_abs_path
 	if !MTStorage.dir_exists(folder):
 		MTStorage.make_dir(folder)
-	var error := get_image().save_png(folder + "/" + image_path)
+	var path := folder + "/" + image_path
+	var image := get_image()
+	if background:
+		_dirty = false # A change while it's being written marks it again
+		BackgroundSaver.save_png(image, path, func(error : int):
+			_dirty = true
+			if parent_project:
+				parent_project.need_save = true
+			push_error("Could not save the paint layer \"%s\" to %s (error %d)" % [name, path, error]))
+		return
+	BackgroundSaver.wait_for(path)
+	var error := image.save_png(path)
 	if error == OK:
 		_dirty = false
 	else:

@@ -197,7 +197,7 @@ static func run_ops(ops : Array) -> void:
 
 ## The steps to save: the ones around the current position, up to `max_steps`, and never past
 ## one that can't be saved (the history would have a gap). {} when there's nothing to keep.
-func to_saved(max_steps : int) -> Dictionary:
+func to_saved(max_steps : int, background := false) -> Dictionary:
 	if max_steps <= 0 or undo_redo == null or !_group_stack.is_empty() or !_open.is_empty():
 		return {}
 	if steps.size() != undo_redo.get_history_count():
@@ -216,36 +216,39 @@ func to_saved(max_steps : int) -> Dictionary:
 	var saved_steps : Array = []
 	for i in range(first, last + 1):
 		saved_steps.append({"name": steps[i].name,
-			"do": _externalize(steps[i].do, used_files),
-			"undo": _externalize(steps[i].undo, used_files)})
+			"do": _externalize(steps[i].do, used_files, background),
+			"undo": _externalize(steps[i].undo, used_files, background)})
 	_remove_unused_images(used_files)
 	return {"version": VERSION, "current": current - first, "steps": saved_steps}
 
 ## A copy of the ops with each Image replaced by {history_image: file} (written once) and the
 ## project by {history_project: true}.
-func _externalize(value, used_files : Dictionary):
+func _externalize(value, used_files : Dictionary, background := false):
 	if value is Project and value == project:
 		return {PROJECT_KEY: true}
 	if value is Image:
 		var image : Image = value
 		var file : String = image.get_meta("history_file", "")
 		var folder := project.project_folder_abs_path
-		if file == "" or !FileAccess.file_exists(folder + "/" + file):
+		if file == "" or !(FileAccess.file_exists(folder + "/" + file) or BackgroundSaver.is_pending(folder + "/" + file)):
 			file = _unused_image_file(folder, used_files)
 			MTStorage.make_dir(folder)
-			image.save_png(folder + "/" + file)
+			if background:
+				BackgroundSaver.save_png(image, folder + "/" + file) # Undo images never change
+			else:
+				image.save_png(folder + "/" + file)
 			image.set_meta("history_file", file)
 		used_files[file] = true
 		return {IMAGE_KEY: file}
 	if value is Array:
 		var copy := []
 		for item in value:
-			copy.append(_externalize(item, used_files))
+			copy.append(_externalize(item, used_files, background))
 		return copy
 	if value is Dictionary:
 		var copy := {}
 		for key in value:
-			copy[key] = _externalize(value[key], used_files)
+			copy[key] = _externalize(value[key], used_files, background)
 		return copy
 	return value
 
@@ -253,7 +256,8 @@ func _unused_image_file(folder : String, used_files : Dictionary) -> String:
 	var index := 1
 	while true:
 		var candidate := "%s%d.png" % [IMAGE_PREFIX, index]
-		if !used_files.has(candidate) and !FileAccess.file_exists(folder + "/" + candidate):
+		if !used_files.has(candidate) and !FileAccess.file_exists(folder + "/" + candidate) \
+				and !BackgroundSaver.is_pending(folder + "/" + candidate):
 			return candidate
 		index += 1
 	return ""
