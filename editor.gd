@@ -134,6 +134,14 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			set_painting_mode(!ToolsManager.painting_mode)
 			return
+	# Space (toggle_drawer) opens and closes the bottom drawer from anywhere but text fields. Taken
+	# here, before the panels: otherwise it would also press the last clicked button.
+	if event is InputEventKey and event.is_action_pressed("toggle_drawer", false, true):
+		var focused := get_viewport().gui_get_focus_owner()
+		if !(focused is LineEdit or focused is TextEdit):
+			get_viewport().set_input_as_handled()
+			collapsible.open_tween_toggle()
+			return
 	for tool in ToolsManager.TOOLS:
 		if tool.tool_button_shortcut == event.as_text() and ToolsManager.is_tool_shown(tool):
 			ToolsManager.assign_tool(tool.tool_name,ToolsManager.TOOLS.find(tool))

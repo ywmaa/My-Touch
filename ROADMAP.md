@@ -499,6 +499,8 @@ Canvas:
   that never had one keeps the layout in use. New projects nobody saved are remembered only while
   open (their `unnamed` paths get reused). Also fixed: layouts loaded from files kept the name
   "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
+- ✅ **Space opens and closes the bottom drawer** (2026-12-06, input action `toggle_drawer`), from
+  anywhere but text fields; it no longer presses the last clicked button.
 - ✅ **The Layer Inspector is now the Properties panel** (2026-12-05): its name was easy to mix up
   with the Layers Panel. Layouts saved with the old name (saved layouts, project layouts, the
   last layout) still find it.
