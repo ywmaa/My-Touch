@@ -76,6 +76,7 @@ func _on_node_added(node : Node) -> void:
 func _unscale(window : Window) -> void:
 	window.content_scale_factor = 1.0
 	window.remove_meta("touch_fitted_size")
+	window.remove_meta("touch_natural_size")
 
 ## Scales the popup so it fits the screen (color pickers: up too), and moves it inside it.
 func _fit(window : Window) -> void:
@@ -83,8 +84,13 @@ func _fit(window : Window) -> void:
 		return
 	if window.size == window.get_meta("touch_fitted_size", Vector2i(-1, -1)):
 		return # Our own resize
-	# Anything else resizing it means its own size (the content's), unscaled
-	var natural := Vector2(window.size) / window.content_scale_factor
+	# Its own size: as it opened (unscaled then), or what its content needs now, whichever is
+	# bigger. The content's minimum doesn't change with the scale (the window's size does: going
+	# by it, every refit would shrink it more)
+	var natural : Vector2 = window.get_contents_minimum_size()
+	if !window.has_meta("touch_natural_size"):
+		window.set_meta("touch_natural_size", Vector2(window.size) / window.content_scale_factor)
+	natural = natural.max(window.get_meta("touch_natural_size"))
 	if natural.x < 1.0 or natural.y < 1.0:
 		return
 	var area : Rect2 = get_tree().root.get_visible_rect() # Popups are embedded in the main window
