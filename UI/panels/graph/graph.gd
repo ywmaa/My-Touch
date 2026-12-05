@@ -27,7 +27,7 @@ func on_canvas_size_changed(value):
 func _ready() -> void:
 	self.connect("mouse_entered",_on_mouse_entered)
 	self.connect("mouse_exited",_on_mouse_exited)
-	mt_globals.main_window.connect("signal_view_center",center_view)
+	mt_globals.main_window.connect("signal_view_center", center_view_animated.bind(false))
 	mt_globals.main_window.connect("signal_view_reset_zoom",camera.zoom_100)
 	OS.low_processor_usage_mode = true
 	resize_tool.connect("value_changed",resize_canvas)
@@ -198,6 +198,36 @@ func center_view() -> void:
 	if !ProjectsManager.current_project:
 		return
 	camera.fit_to_frame(ProjectsManager.current_project.canvas_size)
+
+## How long center_view_animated takes.
+const CENTER_VIEW_SECONDS := 0.3
+var _view_tween : Tween
+
+## Fits the canvas in the view as center_view does, animated from where the view is (View >
+## Center view, a quick pinch). unrotate: also turns the view straight.
+func center_view_animated(unrotate : bool) -> void:
+	if !ProjectsManager.current_project:
+		return
+	stop_view_animation()
+	var from := [wrapf(camera.rotation, -PI, PI), camera.zoom, camera.offset]
+	if unrotate:
+		camera.rotation = 0.0
+	center_view() # Where it ends
+	var to := [wrapf(camera.rotation, -PI, PI), camera.zoom, camera.offset]
+	_set_view(0.0, from, to)
+	_view_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_view_tween.tween_method(_set_view.bind(from, to), 0.0, 1.0, CENTER_VIEW_SECONDS)
+
+## Something else moves the view (fingers): the animation stops where it is.
+func stop_view_animation() -> void:
+	if _view_tween and _view_tween.is_valid():
+		_view_tween.kill()
+
+func _set_view(weight : float, from : Array, to : Array) -> void:
+	camera.rotation = lerpf(from[0], to[0], weight)
+	camera.zoom = from[1].lerp(to[1], weight)
+	camera.offset = from[2].lerp(to[2], weight)
+	camera.zoom_changed()
 
 
 func _on_mouse_entered():

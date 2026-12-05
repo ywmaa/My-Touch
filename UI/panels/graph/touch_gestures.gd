@@ -26,8 +26,6 @@ const QUICK_PINCH_MSEC := 500
 const ROTATE_START := deg_to_rad(12.0)
 ## Rotations this close to a straight angle (0, 90, 180, 270 degrees) stick to it.
 const ROTATE_SNAP := deg_to_rad(5.0)
-## How long the fit after a quick pinch takes.
-const FIT_SECONDS := 0.3
 ## The picked color is shown this far above the finger, so the finger doesn't hide it.
 const LOUPE_OFFSET := Vector2(0, -90)
 const LOUPE_RADIUS := 34.0
@@ -49,7 +47,6 @@ var _turned : float = 0.0
 var _rotating : bool = false
 ## The view's rotation as the fingers want it, before sticking to straight angles.
 var _free_rotation : float = 0.0
-var _fit_tween : Tween
 var _picking : bool = false
 ## Android turned the held finger into a right click (its long press): the pick follows the
 ## mouse until that button is released.
@@ -93,8 +90,8 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int, canceled :=
 			_rotating = false
 			if graph and graph.camera:
 				_free_rotation = graph.camera.rotation
-			if _on_canvas and _fit_tween and _fit_tween.is_valid():
-				_fit_tween.kill() # The fingers take the view back
+			if _on_canvas and graph:
+				graph.stop_view_animation() # The fingers take the view back
 		if _touches.size() > 1 and _picking: # A second finger: not a pick after all
 			_picking_with_mouse = false
 			_stop_picking(false)
@@ -202,25 +199,8 @@ func _finish(now : int) -> void:
 
 ## Fits the whole canvas in the view, unrotated, animated from where the view is.
 func fit_view() -> void:
-	if !graph or !graph.camera:
-		return
-	var camera : Camera2D = graph.camera
-	if _fit_tween and _fit_tween.is_valid():
-		_fit_tween.kill()
-	var from := [wrapf(camera.rotation, -PI, PI), camera.zoom, camera.offset]
-	camera.rotation = 0.0
-	graph.center_view() # Where the fit ends
-	var to := [0.0, camera.zoom, camera.offset]
-	_set_view(0.0, from, to)
-	_fit_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_fit_tween.tween_method(_set_view.bind(from, to), 0.0, 1.0, FIT_SECONDS)
-
-func _set_view(weight : float, from : Array, to : Array) -> void:
-	var camera : Camera2D = graph.camera
-	camera.rotation = lerpf(from[0], to[0], weight)
-	camera.zoom = from[1].lerp(to[1], weight)
-	camera.offset = from[2].lerp(to[2], weight)
-	camera.zoom_changed()
+	if graph:
+		graph.center_view_animated(true)
 
 # -----------------------------------------------------------------------
 #                        Hold to pick a color
