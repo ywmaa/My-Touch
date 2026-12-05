@@ -2,7 +2,7 @@ extends base_layer
 class_name gradient_layer
 
 ## A layer holding one gradient, always editable: drag its handles with the Gradient tool,
-## or change its properties in the Layer Inspector.
+## or change its properties in the Properties panel.
 
 enum MODE { DRAW, ERASE }
 enum SHAPE { LINEAR, RADIAL, REFLECTED }

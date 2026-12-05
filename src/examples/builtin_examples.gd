@@ -7,7 +7,7 @@ class_name BuiltinExamples
 
 const NORMAL_MAP_SPHERE := """
 # title: Normal map: circle to sphere
-# description: Two flat gray circles under the same light. The right one uses a normal map painted with the normal map brush (Dome mode) on a hidden layer, so the light shades it like a sphere. Select "color" and look at Lighting > Normal map in the Layer Inspector.
+# description: Two flat gray circles under the same light. The right one uses a normal map painted with the normal map brush (Dome mode) on a hidden layer, so the light shades it like a sphere. Select "color" and look at Lighting > Normal map in the Properties panel.
 project.new width=800 height=500 name="Example - Normal map sphere"
 
 # The normal map: one big Dome dab over the right circle (hidden, it's only data)
@@ -62,7 +62,7 @@ layer.select layer=color
 
 const FAKE_SHADOWS := """
 # title: Fake shadows
-# description: Shapes casting shadows on the ground without any light layer: each layer's silhouette is laid on the ground from where it touches it. The pillar and the ball use the 2D effect (direction and length), the figure the 3D effect (a light's direction, sharp at the feet, softer far away). Select a shape layer and open Shadow in the Layer Inspector.
+# description: Shapes casting shadows on the ground without any light layer: each layer's silhouette is laid on the ground from where it touches it. The pillar and the ball use the 2D effect (direction and length), the figure the 3D effect (a light's direction, sharp at the feet, softer far away). Select a shape layer and open Shadow in the Properties panel.
 project.new width=800 height=500 name="Example - Fake shadows"
 
 layer.add type=RASTER name=ground
@@ -96,7 +96,7 @@ layer.select layer=figure
 
 const SHADOWS_ON_WALLS := """
 # title: Shadows on walls
-# description: 3D shadows falling onto other upright layers: the posts cast the 3D effect and the wall and the sign have "Receive shadows" on, so the shadows climb them where they stand in the way and carry on along the ground above a short wall. Move a post or the wall with the move tool, or change a post's light in Shadow in the Layer Inspector.
+# description: 3D shadows falling onto other upright layers: the posts cast the 3D effect and the wall and the sign have "Receive shadows" on, so the shadows climb them where they stand in the way and carry on along the ground above a short wall. Move a post or the wall with the move tool, or change a post's light in Shadow in the Properties panel.
 project.new width=800 height=500 name="Example - Shadows on walls"
 layer.add type=RASTER name=ground
 bucket.fill x=10 y=10 color=#e9e1cf
@@ -126,7 +126,7 @@ layer.select layer=post
 
 const LIGHTS_AND_SHADOWS := """
 # title: Lights and shadows
-# description: A light layer lights the canvas and the shapes block it ("From lights" shadows). Move the "lamp" layer with the move tool to see the shadows follow, or change its color, range and ambient in the Layer Inspector.
+# description: A light layer lights the canvas and the shapes block it ("From lights" shadows). Move the "lamp" layer with the move tool to see the shadows follow, or change its color, range and ambient in the Properties panel.
 project.new width=800 height=500 name="Example - Lights and shadows"
 
 layer.add type=RASTER name=floor

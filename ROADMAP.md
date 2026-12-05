@@ -499,6 +499,9 @@ Canvas:
   that never had one keeps the layout in use. New projects nobody saved are remembered only while
   open (their `unnamed` paths get reused). Also fixed: layouts loaded from files kept the name
   "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
+- ✅ **The Layer Inspector is now the Properties panel** (2026-12-05): its name was easy to mix up
+  with the Layers Panel. Layouts saved with the old name (saved layouts, project layouts, the
+  last layout) still find it.
 
 ## Phase 9: post-processing and nodes (requested 2026-12-05)
 
@@ -507,7 +510,7 @@ Canvas:
     shader nodes. The **post-process layer** is only a quick way to add an effect.
   - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.
   - Adding an effect (e.g. Saturation) drops the node in and connects its inputs to the layer's
-    **input node** (the inputs of the whole layer), which shows them in the Layer Inspector as
+    **input node** (the inputs of the whole layer), which shows them in the Properties panel as
     ordinary settings. Editing the graph is for going further.
   - Notes for the build:
     - Effects are canvas shaders on the layer's pixels (Compatibility renderer: no compute

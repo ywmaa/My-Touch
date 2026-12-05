@@ -6,7 +6,7 @@
 [sub_resource type="Resource" id="Resource_wpevk"]
 resource_name = "Tabs"
 script = ExtResource("1_wa32f")
-names = PackedStringArray("Graph", "Tool Settings", "Project Settings", "Layers Panel", "Layer Inspector")
+names = PackedStringArray("Graph", "Tool Settings", "Project Settings", "Layers Panel", "Properties")
 
 [resource]
 resource_name = "Layout"

@@ -7,7 +7,7 @@ extends DockableLayoutNode
 	get:
 		return get_names()
 	set(value):
-		_names = value
+		_names = DockableLayout.renamed_panels(value)
 		emit_tree_changed()
 @export var current_tab: int:
 	get:

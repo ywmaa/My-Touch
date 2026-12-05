@@ -13,7 +13,7 @@ current_tab = 0
 [sub_resource type="Resource" id="Resource_57cpm"]
 resource_name = "Tabs"
 script = ExtResource("1_8tcst")
-names = PackedStringArray("Layers Panel", "Layer Inspector")
+names = PackedStringArray("Layers Panel", "Properties")
 current_tab = 0
 
 [sub_resource type="Resource" id="Resource_yreys"]

@@ -1,13 +1,13 @@
 extends Panel
 class_name window_manager
 
-@export_enum("Layers Panel", "Layer Inspector", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server")\
+@export_enum("Layers Panel", "Properties", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server")\
 var init_window : int = 0
 
 
 var windows = [
 	{scene=preload("res://UI/panels/layers/layers.tscn"),name="Layers Panel"},
-	{scene=preload("res://UI/panels/layer_inspector/LayerInspector.tscn"),name="Layer Inspector"},
+	{scene=preload("res://UI/panels/layer_inspector/LayerInspector.tscn"),name="Properties"},
 	{scene=preload("res://UI/panels/graph/graph.tscn"),name="Graph"},
 	{scene=preload("res://UI/panels/tools bar/tool_settings.tscn"),name="Tool Settings"},
 	{scene=preload("res://UI/panels/graph/GraphSettings.tscn"),name="Project Settings"},

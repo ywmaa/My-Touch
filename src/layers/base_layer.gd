@@ -569,7 +569,7 @@ enum E_NORMAL_KIND { COLORS, HEIGHT }
 		_apply_normal_map()
 		emit_changed()
 
-## The Layer Inspector picks the normal map from a list of the other paint and image layers (0: none).
+## The Properties panel picks the normal map from a list of the other paint and image layers (0: none).
 var normal_map : int:
 	get:
 		return _normal_map_choices().find(normal_map_layer) + 1

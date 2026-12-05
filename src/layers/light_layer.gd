@@ -82,7 +82,7 @@ const LIGHT_TEXTURE_SIZE := 256
 	set(v):
 		light_texture_layer = v
 		_apply()
-## The Layer Inspector picks the texture from a list of the paint and image layers (0: none).
+## The Properties panel picks the texture from a list of the paint and image layers (0: none).
 var light_texture : int:
 	get:
 		return _pixel_layer_choices().find(light_texture_layer) + 1

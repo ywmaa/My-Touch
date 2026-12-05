@@ -20,9 +20,29 @@ enum { MARGIN_LEFT, MARGIN_RIGHT, MARGIN_TOP, MARGIN_BOTTOM, MARGIN_CENTER }
 	get:
 		return _hidden_tabs
 	set(value):
+		value = _renamed_keys(value)
 		if value != _hidden_tabs:
 			_hidden_tabs = value
 			changed.emit()
+
+## Panels that were renamed: layouts saved with the old name (in the user's files, the project
+## layouts) still find them.
+const RENAMED_PANELS := {"Layer Inspector": "Properties"}
+
+## [param names] with renamed panels' old names replaced by the new ones.
+static func renamed_panels(names: PackedStringArray) -> PackedStringArray:
+	var result := PackedStringArray()
+	for n in names:
+		result.append(RENAMED_PANELS.get(n, n))
+	return result
+
+
+static func _renamed_keys(tabs: Dictionary) -> Dictionary:
+	var result := {}
+	for key in tabs:
+		result[RENAMED_PANELS.get(key, key)] = tabs[key]
+	return result
+
 
 var _changed_signal_queued := false
 var _first_leaf: DockableLayoutPanel

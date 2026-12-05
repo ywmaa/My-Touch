@@ -39,7 +39,7 @@ current_tab = 0
 [sub_resource type="Resource" id="Resource_hy0k8"]
 resource_name = "Tabs"
 script = ExtResource("1_dbddf")
-names = PackedStringArray("Layer Inspector")
+names = PackedStringArray("Properties")
 current_tab = 0
 
 [sub_resource type="Resource" id="Resource_alysv"]

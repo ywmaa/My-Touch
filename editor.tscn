@@ -133,7 +133,7 @@ init_window = 2
 visible = false
 layout_mode = 2
 
-[node name="Layer Inspector" parent="VBoxContainer/Layout" unique_id=1318051886 instance=ExtResource("7_8bflp")]
+[node name="Properties" parent="VBoxContainer/Layout" unique_id=1318051886 instance=ExtResource("7_8bflp")]
 visible = false
 layout_mode = 2
 init_window = 1
