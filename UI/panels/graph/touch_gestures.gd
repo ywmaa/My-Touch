@@ -34,6 +34,10 @@ var _pinch_start_msec : int = 0
 ## How far apart the two fingers got, at most and at least, compared to the start.
 var _pinch_widest : float = 1.0
 var _pinch_narrowest : float = 1.0
+## The spread so far from the system's magnify events (Android sends those instead of finger
+## drags while two fingers are down), and the last event, to skip the copies Android sends twice.
+var _magnified : float = 1.0
+var _last_magnify := []
 var _picking : bool = false
 var _pick_image : Image
 var _picked_color := Color.TRANSPARENT
@@ -47,6 +51,8 @@ func _input(event : InputEvent) -> void:
 		_on_touch(event.index, event.position, event.pressed, Time.get_ticks_msec())
 	elif event is InputEventScreenDrag:
 		_on_drag(event.index, event.position)
+	elif event is InputEventMagnifyGesture:
+		_on_magnify(event.factor, event.position)
 
 func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
 	if pressed:
@@ -63,6 +69,8 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
 			_pinch_start_msec = now
 			_pinch_widest = 1.0
 			_pinch_narrowest = 1.0
+			_magnified = 1.0
+			_last_magnify = []
 		if _touches.size() > 1 and _picking: # A second finger: not a pick after all
 			_stop_picking(false)
 	elif _touches.has(index):
@@ -84,6 +92,21 @@ func _on_drag(index : int, at : Vector2) -> void:
 		_pinch_narrowest = minf(_pinch_narrowest, ratio)
 	if _picking and index == _touches.keys()[0]:
 		_pick_at(at)
+
+## A pinch step from the system: the fingers' spread changed by `factor`.
+func _on_magnify(factor : float, at : Vector2) -> void:
+	if _touches.size() != 2 or factor <= 0.0:
+		return
+	var key := [factor, at, Time.get_ticks_msec()]
+	if !_last_magnify.is_empty() and _last_magnify[0] == factor and _last_magnify[1] == at \
+			and key[2] - _last_magnify[2] <= 5:
+		return # The same event again
+	_last_magnify = key
+	_magnified *= factor
+	_pinch_widest = maxf(_pinch_widest, _magnified)
+	_pinch_narrowest = minf(_pinch_narrowest, _magnified)
+	if _magnified > 1.15 or _magnified < 1.0 / 1.15: # A pinch, not a two-finger tap
+		_moved = true
 
 func _process(_delta) -> void:
 	if graph:
