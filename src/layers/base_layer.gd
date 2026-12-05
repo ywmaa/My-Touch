@@ -278,7 +278,7 @@ const HELPER_META := "mt_shadow_helper"
 ## Layers made of pixels return theirs; layers drawn by nodes (uses_shape_snapshot) a drawing of
 ## their nodes, made while they cast a shadow ([] until it's drawn).
 func get_shadow_source() -> Array:
-	if !uses_shape_snapshot() or !cast_shadow:
+	if !uses_shape_snapshot() or !(cast_shadow or receive_shadows):
 		return []
 	if !is_instance_valid(_shape_snapshot):
 		_shape_snapshot = ShapeSnapshot.new(self)
@@ -306,7 +306,7 @@ func shadow_content_changed():
 func update_shadow():
 	var source := get_shadow_source() # [texture, sprite drawing it, parent node for the shadow]
 	_update_occluders(source)
-	if !cast_shadow and is_instance_valid(_shape_snapshot): # No shadow: no drawing of the shape either
+	if !cast_shadow and !receive_shadows and is_instance_valid(_shape_snapshot): # Not needed: no drawing of the shape either
 		_shape_snapshot.queue_free()
 		_shape_snapshot = null
 	if !cast_shadow or shadow_mode != E_SHADOW_MODE.FAKE or source.is_empty() or source[0] == null:
@@ -331,9 +331,7 @@ func update_shadow():
 	_shadow_sprite.texture = texture
 	_shadow_sprite.centered = sprite.centered
 	_shadow_sprite.offset = sprite.offset
-	if _shadow_bounds.size == Vector2i.ZERO:
-		var image := texture.get_image()
-		_shadow_bounds = image.get_used_rect() if image else Rect2i()
+	shape_bounds(texture)
 	var texture_size := Vector2(texture.get_size())
 	var top_left := sprite.offset - (texture_size * 0.5 if sprite.centered else Vector2.ZERO)
 	# Laid on the ground from the base line: a point h above the base goes h * length along the
@@ -356,6 +354,7 @@ func _shadow_inspector_properties(view : Array) -> void:
 		return
 	view[0].append("Shadow")
 	view[1]["cast_shadow"] = "Shadow"
+	view[1]["receive_shadows"] = "Shadow"
 	if cast_shadow:
 		view[1]["shadow_mode,Fake (no light),From lights"] = "Shadow"
 	if cast_shadow and shadow_mode == E_SHADOW_MODE.FAKE:
@@ -470,16 +469,64 @@ enum E_SHADOW_EFFECT { TWO_D, THREE_D }
 		shadow_ground_tilt = v
 		update_shadow()
 
+## The 3D effect's direction toward the light: x right, y up, z toward the viewer.
+func shadow_light() -> Vector3:
+	var azimuth := deg_to_rad(shadow_light_azimuth)
+	var elevation := deg_to_rad(clampf(shadow_light_elevation, 1.0, 89.0))
+	return Vector3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
+
+## Casts the 3D shadow, which can fall onto other upright layers (see ReceivedShadows).
+func casts_3d_shadow() -> bool:
+	return cast_shadow and shadow_mode == E_SHADOW_MODE.FAKE and shadow_effect == E_SHADOW_EFFECT.THREE_D
+
+## Other layers' 3D shadows fall on this one where it stands in their way: the layer stands
+## upright on its base line, like the casters (see ReceivedShadows).
+@export var receive_shadows : bool = false:
+	set(v):
+		receive_shadows = v
+		if !v:
+			clear_received_shadows()
+		update_shadow() # Vector layers need the drawing of their shape for it
+		emit_changed()
+
+## The shadow sprites other layers cast on this one, by caster (ReceivedShadows keeps them).
+var received_shadows : Dictionary = {}
+
+func clear_received_shadows() -> void:
+	for sprite in received_shadows.values():
+		if is_instance_valid(sprite):
+			sprite.queue_free()
+	received_shadows.clear()
+
+## The used part of the shape's texture (its bottom is the base line), measured once per change.
+func shape_bounds(texture : Texture2D) -> Rect2i:
+	if _shadow_bounds.size == Vector2i.ZERO and texture:
+		var image := texture.get_image()
+		_shadow_bounds = image.get_used_rect() if image else Rect2i()
+	return _shadow_bounds
+
+## From the shape texture's UV (0..1) to the canvas (canvas_inverse: the canvas node's global
+## transform, inverted). source: get_shadow_source().
+static func shape_uv_to_canvas(source : Array, canvas_inverse : Transform2D) -> Transform2D:
+	var texture : Texture2D = source[0]
+	var sprite : Sprite2D = source[1]
+	var size := Vector2(texture.get_size())
+	var top_left := sprite.offset - (size * 0.5 if sprite.centered else Vector2.ZERO)
+	return canvas_inverse * sprite.get_global_transform() * Transform2D(0.0, size, 0.0, top_left)
+
+## Where the layer touches the ground on the canvas (a y): its base line, and lower when lifted
+## (depth), as the ground under a lifted point shows below it.
+func ground_line(uv_to_canvas : Transform2D, bounds : Rect2i, texture_size : Vector2) -> float:
+	var base := Vector2((bounds.position.x + bounds.size.x * 0.5) / texture_size.x, bounds.end.y / texture_size.y)
+	return (uv_to_canvas * base).y + get_height()
+
 ## The shadow's placement, around the base line point (x, base): 2D shapes it directly, 3D projects
 ## the upright layer onto the ground along the light (see the 3D settings above).
 func _shadow_ground_transform() -> Transform2D:
 	if shadow_effect == E_SHADOW_EFFECT.TWO_D:
 		var direction := Vector2.from_angle(deg_to_rad(shadow_direction))
 		return Transform2D(Vector2(1, 0), -direction * shadow_length, Vector2.ZERO)
-	# Light direction (toward the light): x right, y up, z toward the viewer
-	var azimuth := deg_to_rad(shadow_light_azimuth)
-	var elevation := deg_to_rad(clampf(shadow_light_elevation, 1.0, 89.0))
-	var light := Vector3(sin(azimuth) * cos(elevation), sin(elevation), cos(azimuth) * cos(elevation))
+	var light := shadow_light()
 	# A point h above the ground lands h * light.xz / light.y away from below it; on the picture
 	# the ground's depth is squashed by the tilt. Lifted layers (depth) cast from h + height.
 	var across := light.x / light.y

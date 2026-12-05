@@ -53,6 +53,7 @@ func _process(_delta):
 		rerender()
 	if current_project and current_project.layers_container.layers.size() != get_child_count():
 		rerender()
+	ReceivedShadows.update(self, current_project)
 	queue_redraw()
 	
 	if !ProjectsManager.current_project:

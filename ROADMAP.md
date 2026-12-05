@@ -178,7 +178,16 @@ Every layer gets an **Effect type**: 2D or 3D.
     exactly an affine projection of its shape, so it's computed directly (no 3D render, works on
     every renderer): physically placed, sharp where it touches the ground and softer away
     (contact hardening), detached when the layer is lifted (its depth height).
-  - ⬜ A real 3D scene (shadow maps) for shadows falling onto other layers standing on the ground.
+  - ✅ Shadows falling onto other upright layers (2026-12-05): a layer with **Receive shadows**
+    (Shadow group, `layer.set receive_shadows=true`) catches the 3D shadows of the layers in front
+    of it. No 3D scene needed: between two upright layers the shadow is the caster's silhouette
+    shifted by a fixed amount (from their ground lines and the light), shown where the receiver
+    has pixels and above its ground line; the caster's ground shadow stops where the receiver
+    blocks it, carries on above a short receiver, and is hidden behind the receiver's pixels.
+    Live (moving layers, lights, depth), every renderer, any layer kind (paint, image, vector,
+    text, gradient). `src/layers/received_shadows.gd`, example "Shadows on walls". Limits: a
+    caster's ground shadow knows 4 receivers at most, and one receiver doesn't hide another from a
+    caster (a shadow can land on both).
 - ✅ **Light layers** (`src/layers/light_layer.gd`, "Light Layer" in the add menu,
   `layer.add type=LIGHT`): point or directional (from the layer's rotation), color, energy,
   range, height, cast shadows (color, smoothing), ambient darkening (the topmost visible light

@@ -274,7 +274,7 @@ func write_region(image : Image, at : Vector2i):
 	while _growing:
 		await RenderingServer.frame_post_draw
 	await _draw_once([_copy_node(image, at - _origin())])
-	if cast_shadow:
+	if cast_shadow or receive_shadows:
 		shadow_content_changed()
 
 ## Undoable changes of this layer, one at a time: each one's "before" must include the last.
@@ -307,7 +307,7 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 	await _draw_once(nodes)
 	var after := await read_region(rect)
 	_undo_busy = false
-	if cast_shadow:
+	if cast_shadow or receive_shadows:
 		shadow_content_changed() # The shape may have grown or shrunk
 	if !parent_project or !parent_project.undo_redo:
 		return
@@ -547,7 +547,7 @@ func _move_pixels(from : Rect2i, to : Rect2i) -> void:
 	_resizing = false
 	_dirty = true
 	pixels_changed.emit()
-	if cast_shadow:
+	if cast_shadow or receive_shadows:
 		shadow_content_changed()
 
 static func _clear_stroke_buffer():
@@ -818,7 +818,7 @@ func get_shadow_source() -> Array:
 
 func _load_pixels(image : Image):
 	await _draw_once([_copy_node(image, Vector2i.ZERO)])
-	if cast_shadow:
+	if cast_shadow or receive_shadows:
 		shadow_content_changed() # Its shape is known now
 
 # -----------------------------------------------------------------------

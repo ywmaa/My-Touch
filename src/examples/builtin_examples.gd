@@ -94,6 +94,36 @@ layer.set layer=ball cast_shadow=true shadow_direction=90 shadow_length=0.25 sha
 layer.select layer=figure
 """
 
+const SHADOWS_ON_WALLS := """
+# title: Shadows on walls
+# description: 3D shadows falling onto other upright layers: the posts cast the 3D effect and the wall and the sign have "Receive shadows" on, so the shadows climb them where they stand in the way and carry on along the ground above a short wall. Move a post or the wall with the move tool, or change a post's light in Shadow in the Layer Inspector.
+project.new width=800 height=500 name="Example - Shadows on walls"
+layer.add type=RASTER name=ground
+bucket.fill x=10 y=10 color=#e9e1cf
+
+# A long low wall, and a sign standing farther back: both receive shadows
+layer.add type=TEXT name=sign
+layer.set layer=sign text="[font_size=90][color=#2a9d8f]WALL[/color]" position=330,90 receive_shadows=true
+layer.add type=RASTER name=wall
+selection.rect x=100 y=250 width=600 height=70
+selection.fill color=#7a9cc6
+selection.none
+layer.set layer=wall receive_shadows=true
+
+# Two posts in front, lit low from the front-left
+layer.add type=RASTER name=post
+selection.rect x=170 y=160 width=80 height=240
+selection.fill color=#c8553d
+selection.none
+layer.set layer=post cast_shadow=true shadow_effect="3D (light)" shadow_light_azimuth=330 shadow_light_elevation=15 shadow_ground_tilt=0.5 shadow_softness=3 shadow_fade=0 shadow_color=#000000aa
+layer.add type=RASTER name=small_post
+selection.rect x=480 y=270 width=40 height=160
+selection.fill color=#c8553d
+selection.none
+layer.set layer=small_post cast_shadow=true shadow_effect="3D (light)" shadow_light_azimuth=330 shadow_light_elevation=25 shadow_ground_tilt=0.5 shadow_softness=3 shadow_fade=0 shadow_color=#000000aa
+layer.select layer=post
+"""
+
 const LIGHTS_AND_SHADOWS := """
 # title: Lights and shadows
 # description: A light layer lights the canvas and the shapes block it ("From lights" shadows). Move the "lamp" layer with the move tool to see the shadows follow, or change its color, range and ambient in the Layer Inspector.
@@ -144,7 +174,7 @@ end
 selection.none
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")
