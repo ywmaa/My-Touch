@@ -6,9 +6,11 @@
 [sub_resource type="GDScript" id="GDScript_74ptu"]
 script/source = "extends Button
 
+# As big as the toolbar wants its buttons (Preferences: tool button size)
 func _enter_tree() -> void:
-	custom_minimum_size = Vector2(get_parent().owner.custom_minimum_size.x, get_parent().owner.custom_minimum_size.x) * 0.75
-	size = Vector2(get_parent().owner.custom_minimum_size.x, get_parent().owner.custom_minimum_size.x) * 0.75
+	var panel = get_parent().owner
+	if panel and \"button_size\" in panel:
+		custom_minimum_size = Vector2.ONE * panel.button_size
 "
 
 [node name="ToolButton" type="Button"]

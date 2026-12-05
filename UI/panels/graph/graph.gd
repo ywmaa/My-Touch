@@ -38,11 +38,69 @@ func _ready() -> void:
 	touch_gestures = CanvasTouchGestures.new()
 	touch_gestures.graph = self
 	add_child(touch_gestures)
+	_show_toolbar_button = ToolbarArrow.new()
+	_show_toolbar_button.tooltip_text = "Show the toolbar"
+	_show_toolbar_button.pressed.connect(set_toolbar_shown.bind(true))
+	add_child(_show_toolbar_button)
+	ToolsManager.canvas_overlays.append(_show_toolbar_button) # Pressing it doesn't paint
+	tool_bar.hide_pressed.connect(set_toolbar_shown.bind(false))
+	add_to_group("toolbar_layout")
+	apply_toolbar_layout()
 
 ## Finger taps, hold to pick and quick pinch on this view.
 var touch_gestures : CanvasTouchGestures
 
 var _painting_sliders : PaintingSliders
+
+# -----------------------------------------------------------------------
+#     The toolbar: on any side of the view (Preferences), can be hidden
+# -----------------------------------------------------------------------
+
+## Preferences: toolbar_side (by index, only append).
+enum ToolbarSide { LEFT, RIGHT, TOP, BOTTOM }
+const TOOLBAR_EDGES := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+## Over the view's edge while the toolbar is hidden: shows it again.
+var _show_toolbar_button : ToolbarArrow
+
+## Puts the toolbar on its side of the view, sized and shown as the preferences say.
+func apply_toolbar_layout() -> void:
+	var side : int = clampi(int(mt_globals.get_config("toolbar_side")), 0, TOOLBAR_EDGES.size() - 1)
+	var box := get_parent() as BoxContainer
+	if box and tool_bar.get_parent() == box:
+		box.vertical = side == ToolbarSide.TOP or side == ToolbarSide.BOTTOM
+		box.move_child(tool_bar, 0 if side == ToolbarSide.LEFT or side == ToolbarSide.TOP else box.get_child_count() - 1)
+	tool_bar.apply_layout(box.vertical if box else false, float(mt_globals.get_config("tool_button_size")), TOOLBAR_EDGES[side])
+	var shown : bool = mt_globals.get_config("show_toolbar")
+	tool_bar.visible = shown
+	_show_toolbar_button.visible = !shown
+	_show_toolbar_button.direction = -TOOLBAR_EDGES[side] # Out of the edge, where the bar comes from
+	_place_show_toolbar_button()
+
+func set_toolbar_shown(shown : bool) -> void:
+	mt_globals.set_config("show_toolbar", shown)
+	apply_toolbar_layout()
+
+## The show button in the middle of the toolbar's edge, inside the rulers and the top bar (a press
+## on a ruler drags a guide out).
+func _place_show_toolbar_button() -> void:
+	if !_show_toolbar_button.visible:
+		return
+	var side : int = clampi(int(mt_globals.get_config("toolbar_side")), 0, TOOLBAR_EDGES.size() - 1)
+	var long_side := 56.0
+	var short_side := 22.0
+	var insets := get_view_insets() # Left ruler, top bar and top ruler
+	var middle := insets + (size - insets) * 0.5
+	match side:
+		ToolbarSide.LEFT:
+			_show_toolbar_button.position = Vector2(insets.x, middle.y - long_side * 0.5)
+		ToolbarSide.RIGHT:
+			_show_toolbar_button.position = Vector2(size.x - short_side, middle.y - long_side * 0.5)
+		ToolbarSide.TOP:
+			_show_toolbar_button.position = Vector2(middle.x - long_side * 0.5, insets.y)
+		ToolbarSide.BOTTOM:
+			_show_toolbar_button.position = Vector2(middle.x - long_side * 0.5, size.y - short_side)
+	var vertical_edge := side == ToolbarSide.LEFT or side == ToolbarSide.RIGHT
+	_show_toolbar_button.size = Vector2(short_side, long_side) if vertical_edge else Vector2(long_side, short_side)
 
 func resize_canvas(delta, expand_direction):
 	ProjectsManager.current_project.canvas_size += delta.round()
@@ -95,6 +153,7 @@ func pass_event_to_tool(event) -> bool:
 	
 func _process(_delta):
 	_layout_rulers()
+	_place_show_toolbar_button()
 	_update_guides_view()
 	if !ProjectsManager.current_project:
 		visible = false
@@ -110,7 +169,7 @@ func _process(_delta):
 	if has_focus == false:
 		return
 	if Input.is_action_just_pressed("show_tool_bar"):
-		tool_bar.visible = !tool_bar.visible
+		set_toolbar_shown(!tool_bar.visible)
 	ToolsManager.camera = camera
 	if Input.is_action_just_pressed("focus"):
 		if ProjectsManager.current_project.layers_container.selected_layers.is_empty():
@@ -153,6 +212,7 @@ func _on_mouse_exited():
 func _exit_tree():
 	ToolsManager.active_canvas.erase(self)
 	ToolsManager.canvas_views.erase(self)
+	ToolsManager.canvas_overlays.erase(_show_toolbar_button)
 
 # -----------------------------------------------------------------------
 #                      Rulers along the top and the left

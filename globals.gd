@@ -70,6 +70,9 @@ const DEFAULT_CONFIG = {
 	ui_scale = 0,
 	saved_undo_steps = 100,
 	show_paint_layer_borders = false,
+	toolbar_side = 0,
+	tool_button_size = 0,
+	show_toolbar = true,
 }
 
 

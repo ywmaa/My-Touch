@@ -26,7 +26,7 @@ shader_parameter/follow_scale = false
 
 [sub_resource type="ViewportTexture" id="ViewportTexture_gruml"]
 
-[node name="HBoxContainer" type="HBoxContainer"]
+[node name="HBoxContainer" type="BoxContainer"]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0

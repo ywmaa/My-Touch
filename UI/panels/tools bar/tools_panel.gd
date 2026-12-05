@@ -1,33 +1,44 @@
 extends ScrollContainer
 
 
-@onready var tree : HFlowContainer = $PanelContainer/ToolButtons
+@onready var tree : FlowContainer = $PanelContainer/ToolButtons
 var has_focus
+## The tool buttons' size (UI pixels), the bar is a bit thicker. See apply_layout.
+var button_size : float = auto_button_size()
+## A row along the top or bottom of the canvas view, else a column beside it.
+var horizontal : bool = false
+## Pressed to hide the toolbar (the canvas view shows an arrow to bring it back).
+signal hide_pressed
+var _box : BoxContainer
+var _tool_colors : ToolColors
+var _hide_button : ToolbarArrow
 var _tool_button_scene: PackedScene = preload("res://UI/panels/tools bar/ToolButton.tscn")
 func _ready():
-	if OS.get_name() == "Android" or OS.get_name() == "iOS":
-		custom_minimum_size.x = 75
-	else:
-		custom_minimum_size.x = 35
 	_add_tool_colors()
 	create_menu(ToolsManager.TOOLS, ToolsManager, tree)
+	apply_layout(false, 0.0, Vector2.LEFT)
 	ToolsManager.connect("tool_changed", selected_tool_changed)
 	self.connect("mouse_entered",_on_mouse_entered)
 	self.connect("mouse_exited",_on_mouse_exited)
 
-## The current tool's colors, under the tool buttons. Not inside the buttons container: its
-## children are matched to ToolsManager.TOOLS by index.
+## The current tool's colors after the tool buttons, then the hide arrow. Not inside the buttons
+## container: its children are matched to ToolsManager.TOOLS by index.
 func _add_tool_colors():
 	var holder : Container = tree.get_parent()
-	var box := VBoxContainer.new()
+	_box = BoxContainer.new()
 	holder.remove_child(tree)
-	box.add_child(tree)
-	var tool_colors := ToolColors.new()
-	box.add_child(tool_colors)
-	holder.add_child(box)
+	_box.add_child(tree)
+	_tool_colors = ToolColors.new()
+	_box.add_child(_tool_colors)
+	_hide_button = ToolbarArrow.new()
+	_hide_button.flat = true
+	_hide_button.tooltip_text = "Hide the toolbar (the arrow at the edge of the canvas shows it again)"
+	_hide_button.pressed.connect(hide_pressed.emit)
+	_box.add_child(_hide_button)
+	holder.add_child(_box)
 	tree.owner = self # Lost when moved, the tool buttons size themselves from it
 
-func create_menu(menu_def : Array, object, menu:HFlowContainer):
+func create_menu(menu_def : Array, object, menu:FlowContainer):
 	for child in menu.get_children():
 		child.queue_free()
 	for i in menu_def.size():
@@ -54,6 +65,30 @@ func create_menu(menu_def : Array, object, menu:HFlowContainer):
 		tool_button.tooltip_text = menu_item_tip
 		menu.add_child(tool_button)
 		tool_button.connect("pressed", on_menu_item_pressed.bind(menu_def, object, i))
+## The buttons' size when the preference is 0: finger-sized on phones.
+static func auto_button_size() -> float:
+	return 56.0 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 26.0
+
+## Lays the bar out as a row (horizontal) or a column, with buttons of that size (0: automatic).
+## toward_edge: the canvas view's edge the bar is on, where the hide arrow points.
+func apply_layout(p_horizontal : bool, p_button_size : float, toward_edge : Vector2) -> void:
+	horizontal = p_horizontal
+	button_size = p_button_size if p_button_size > 0.0 else auto_button_size()
+	var thickness := roundf(button_size / 0.75)
+	custom_minimum_size = Vector2(36.0, thickness) if horizontal else Vector2(thickness, 36.0)
+	size_flags_horizontal = Control.SIZE_FILL
+	size_flags_vertical = Control.SIZE_FILL
+	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
+	vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if horizontal else ScrollContainer.SCROLL_MODE_AUTO
+	tree.vertical = horizontal # A row: the buttons fill columns as tall as the bar, one button each
+	_box.vertical = !horizontal
+	_tool_colors.horizontal = horizontal
+	for button in tree.get_children():
+		if button is Control:
+			button.custom_minimum_size = Vector2.ONE * button_size
+	_hide_button.direction = toward_edge
+	_hide_button.custom_minimum_size = Vector2(button_size * 0.5, button_size) if horizontal else Vector2(button_size, button_size * 0.5)
+
 var popup : PopupPanel = PopupPanel.new()
 
 func create_temp_tool_settings_panel(p_position:Vector2):

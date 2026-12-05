@@ -474,6 +474,7 @@ func on_config_changed() -> void:
 	get_tree().root.content_scale_size = Vector2i()
 	get_tree().root.content_scale_factor = ui_scale
 	_apply_safe_area()
+	get_tree().call_group("toolbar_layout", "apply_toolbar_layout") # Side, button size
 	
 	#collapsible.get_node(collapsible.sizing_node).size.y = 500.0 * (2.1-ui_scale)
 	

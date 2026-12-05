@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3 uid="uid://ca50utcwl2yxo"]
+[gd_scene load_steps=6 format=3 uid="uid://ca50utcwl2yxo"]
 
 [ext_resource type="PackedScene" uid="uid://blsyon6gx5t0d" path="res://UI/windows/preferences/bool_option.tscn" id="1"]
 [ext_resource type="Script" uid="uid://ck8krka6n2ubo" path="res://UI/windows/preferences/preferences.gd" id="2"]
 [ext_resource type="PackedScene" uid="uid://4qtbqefr5vwd" path="res://UI/windows/preferences/float_option.tscn" id="3"]
 [ext_resource type="Script" uid="uid://cff2ore7rqn7f" path="res://UI/windows/preferences/lang_option.gd" id="4"]
+[ext_resource type="Script" path="res://UI/windows/preferences/enum_option.gd" id="5_enum"]
 
 [node name="Preferences" type="PopupPanel"]
 position = Vector2i(0, 36)
@@ -97,6 +98,40 @@ config_variable = "animate_fill"
 layout_mode = 2
 text = "Show the borders of paint layers"
 config_variable = "show_paint_layer_borders"
+
+[node name="ShowToolbar" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Show the toolbar"
+config_variable = "show_toolbar"
+
+[node name="ToolbarSide" type="HBoxContainer" parent="VBoxContainer/TabContainer/General"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="VBoxContainer/TabContainer/General/ToolbarSide"]
+layout_mode = 2
+text = "Toolbar side (of the canvas view):"
+
+[node name="Side" type="OptionButton" parent="VBoxContainer/TabContainer/General/ToolbarSide"]
+layout_mode = 2
+script = ExtResource("5_enum")
+config_variable = "toolbar_side"
+options = PackedStringArray("Left", "Right", "Top", "Bottom")
+
+[node name="ToolButtonSize" type="HBoxContainer" parent="VBoxContainer/TabContainer/General"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="VBoxContainer/TabContainer/General/ToolButtonSize"]
+layout_mode = 2
+text = "Tool button size (0 = auto):"
+
+[node name="Size" parent="VBoxContainer/TabContainer/General/ToolButtonSize" instance=ExtResource("3")]
+layout_mode = 2
+max_value = 128.0
+step = 1.0
+value = 0.0
+allow_greater = false
+allow_lesser = false
+config_variable = "tool_button_size"
 
 [node name="KeepDrafts" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2

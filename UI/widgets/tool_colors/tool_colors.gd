@@ -17,6 +17,12 @@ var _picker_popup : PopupPanel
 var _picker : ColorPicker
 var _picking_property := ""
 var _press : ColorPress
+## In a toolbar row (top or bottom of the canvas view): side by side, as tall as the row.
+var horizontal := false:
+	set(value):
+		horizontal = value
+		_update_minimum_size()
+		queue_redraw()
 
 func _ready():
 	_press = ColorPress.new(self, _pressed_color, _set_pressed_color, _open_pressed_picker)
@@ -47,11 +53,15 @@ func _gap() -> float:
 
 ## Wide toolbar: the squares go side by side, else stacked.
 func _side_by_side() -> bool:
+	if horizontal:
+		return true
 	return size.x >= size.y * 2.0 + roundf(size.y * 0.55) and size.y > 0.0
 
 func _update_minimum_size():
 	# Stacked: two squares as wide as the toolbar plus the arrow row
 	var wanted := Vector2(0, roundf(size.x * 2.55)) if !_side_by_side() else Vector2.ZERO
+	if horizontal: # Two squares as tall as the row plus the arrow between
+		wanted = Vector2(roundf(size.y * 2.55), 0)
 	if custom_minimum_size != wanted:
 		custom_minimum_size = wanted
 
