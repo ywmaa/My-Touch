@@ -246,6 +246,7 @@ func do_update_from_layers(layers_array : Array, selected_layers:Array[base_laye
 			new_item.set_icon(0, _type_icon_box(l.type))
 			new_item.set_icon_max_width(0, _thumbnail_width)
 		new_item.add_button(1, BUTTON_HIDDEN if l.hidden else BUTTON_SHOWN)
+		new_item.set_button_color(1, 0, ThemeIcons.tint(self))
 		new_item.set_meta("layer", l)
 		new_item.set_tooltip_text(0, str(new_item.get_instance_id()))
 		if l in selected_layers:

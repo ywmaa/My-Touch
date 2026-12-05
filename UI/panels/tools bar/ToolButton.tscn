@@ -11,6 +11,10 @@ func _enter_tree() -> void:
 	var panel = get_parent().owner
 	if panel and \"button_size\" in panel:
 		custom_minimum_size = Vector2.ONE * panel.button_size
+# Its white icon follows the theme (dark on a light one)
+func _notification(what : int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and has_node(\"Icon\"):
+		$Icon.self_modulate = ThemeIcons.tint(self)
 "
 
 [node name="ToolButton" type="Button"]

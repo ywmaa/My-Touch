@@ -8,6 +8,13 @@ func _ready():
 	tree.connect("selection_changed",_on_Tree_selection_changed)
 	self.connect("mouse_entered",_on_mouse_entered)
 	self.connect("mouse_exited",_on_mouse_exited)
+## The buttons' white icons follow the theme (dark on a light one).
+func _notification(what : int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and has_node("Buttons"):
+		for button in $Buttons.get_children():
+			if button is TextureButton:
+				button.self_modulate = ThemeIcons.tint(self)
+
 func _process(_delta):
 	if !ProjectsManager.current_project:
 		visible = false
