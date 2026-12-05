@@ -509,6 +509,9 @@ Canvas:
   "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
 - ✅ **Space opens and closes the bottom drawer** (2026-12-06, input action `toggle_drawer`), from
   anywhere but text fields; it no longer presses the last clicked button.
+- ✅ **Fixed: starting in painting mode showed panels beside the canvas** (2026-12-06): the
+  remembered painting mode hid the panels right after the saved layout loaded, before the layout
+  could look the names up, so the hiding was dropped.
 - ✅ **The Layer Inspector is now the Properties panel** (2026-12-05): its name was easy to mix up
   with the Layers Panel. Layouts saved with the old name (saved layouts, project layouts, the
   last layout) still find it.

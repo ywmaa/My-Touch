@@ -204,8 +204,8 @@ func rename_node(previous_name: String, new_name: String) -> void:
 
 
 func set_tab_hidden(name: String, hidden: bool) -> void:
-	if not _leaf_by_node_name.has(name):
-		return
+	# Kept even for a name not looked up yet: a layout just set (e.g. at startup) builds that
+	# lookup only at the next sort, and painting mode hides the panels right after loading it
 	if hidden:
 		_hidden_tabs[name] = true
 	else:
