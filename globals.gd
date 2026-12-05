@@ -73,6 +73,7 @@ const DEFAULT_CONFIG = {
 	toolbar_side = 0,
 	tool_button_size = 0,
 	show_toolbar = true,
+	project_tabs = true, # Off by default on phones, see default_config()
 }
 
 
@@ -80,7 +81,7 @@ func _enter_tree():
 	config.load("user://cache.ini")
 	for k in DEFAULT_CONFIG.keys():
 		if ! config.has_section_key("config", k):
-			config.set_value("config", k, DEFAULT_CONFIG[k])
+			config.set_value("config", k, default_config(k))
 
 func _exit_tree():
 	config.save("user://cache.ini")
@@ -120,9 +121,15 @@ func _ready():
 func has_config(key : String) -> bool:
 	return config.has_section_key("config", key)
 
+## A setting's default on this device: phones open one project at a time (no project tabs).
+static func default_config(key : String):
+	if key == "project_tabs" and TouchUI.is_touch_device():
+		return false
+	return DEFAULT_CONFIG[key]
+
 func get_config(key : String):
 	if !config.has_section_key("config", key):
-		return DEFAULT_CONFIG[key]
+		return default_config(key)
 	return config.get_value("config", key)
 
 func set_config(key : String, value):

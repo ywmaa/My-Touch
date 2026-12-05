@@ -937,7 +937,6 @@ func set_painting_mode(on : bool) -> void:
 		if _layout_before_painting:
 			layout.set_layout(_layout_before_painting)
 			_layout_before_painting = null
-	$VBoxContainer/ProjectTabs.visible = !on
 	ToolsManager.painting_mode = on
 	mt_globals.set_config("painting_mode", on)
 	# The view changes size once the layout has sorted itself (a frame or two): fit after that

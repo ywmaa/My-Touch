@@ -8,7 +8,7 @@ signal config_changed()
 ## left. Made from the scene's flat list of options (by node name) when the dialog opens: a new
 ## option goes in one of these (options in none land in General).
 const CATEGORIES := [
-	["General", ["HBoxContainer", "ConfirmQuit", "ConfirmCloseProject", "UseNativeFileDialog"]],
+	["General", ["HBoxContainer", "ConfirmQuit", "ConfirmCloseProject", "ProjectTabs", "UseNativeFileDialog"]],
 	["Interface", ["GuiScale", "ShowToolbar", "ToolbarSide", "ToolButtonSize", "SaveInactiveProject2", "KeepDrawerOpen"]],
 	["Canvas", ["AnimateFill", "ShowPaintLayerBorders"]],
 	["Saving", ["SaveInactiveProject", "KeepDrafts", "SaveEveryChange", "SavedUndoSteps"]],

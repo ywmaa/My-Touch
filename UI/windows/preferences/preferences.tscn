@@ -99,6 +99,11 @@ layout_mode = 2
 text = "Show the borders of paint layers"
 config_variable = "show_paint_layer_borders"
 
+[node name="ProjectTabs" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Open several projects in tabs"
+config_variable = "project_tabs"
+
 [node name="ShowToolbar" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2
 text = "Show the toolbar"

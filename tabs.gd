@@ -11,7 +11,19 @@ var current_tab = -1 :
 signal tab_changed
 signal no_more_tabs
 
+## One project at a time (the "project_tabs" preference off, the default on phones): opening a
+## project closes the others, as closing their tabs would (drafts kept, unsaved work asked about),
+## and the tabs are hidden. If a close is canceled, both stay open and the tabs show, to switch.
+var _closing_others := false
+## The project the others were last closed for: a canceled close isn't asked again for it.
+var _kept_alone : Project
+
 func _process(_delta):
+	var several_allowed : bool = mt_globals.get_config("project_tabs")
+	if !several_allowed and !_closing_others and ProjectsManager.projects.size() > 1 \
+			and ProjectsManager.current_project != _kept_alone and ProjectsManager.current_project != null:
+		_close_others()
+	visible = !ToolsManager.painting_mode and (several_allowed or ProjectsManager.projects.size() > 1)
 	if $Tabs.tab_count != ProjectsManager.projects.size():
 		create_tabs()
 	for index in ProjectsManager.projects.size(): 
@@ -29,6 +41,32 @@ func create_tabs():
 		$Tabs.add_tab("[unnamed]" if project.save_path == "" else MTStorage.display_path(project.save_path) + (" *" if project.need_save else "") )
 	$Tabs.set_block_signals(false)
 	current_tab = current_project_index
+
+func _close_others() -> void:
+	_closing_others = true
+	var kept : Project = ProjectsManager.current_project
+	_kept_alone = kept
+	for project in ProjectsManager.projects.duplicate():
+		if project == kept or !ProjectsManager.projects.has(project):
+			continue
+		if $Tabs.tab_count != ProjectsManager.projects.size():
+			create_tabs()
+		# Switching to the opened project saved this one to its scratch file (need_save is off
+		# now), and closing deletes scratch files: keep its work as a draft, or ask about it
+		if ProjectsManager.is_scratch(project) and project.get_change_count() > 0:
+			if mt_globals.get_config("keep_drafts") and !ProjectsManager.drafts_paused:
+				ProjectsManager.promote_to_draft(project)
+			else:
+				project.need_save = true
+		var index := ProjectsManager.projects.find(project)
+		if await check_save_tab(index):
+			index = ProjectsManager.projects.find(project) # (The save dialog may have taken a while)
+			ProjectsManager.close_project(index)
+			do_close_tab(index)
+	# Saving one never saved asks for a path with it current: the opened project comes back
+	if ProjectsManager.projects.has(kept) and ProjectsManager.current_project != kept:
+		current_tab = ProjectsManager.projects.find(kept)
+	_closing_others = false
 
 func close_tab(tab = null) -> void:
 	if tab == null:
