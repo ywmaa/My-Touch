@@ -62,7 +62,7 @@ func mouse_moved(_event : InputEventMouseMotion):
 		return
 	if !ToolsManager.current_project.layers_container.selected_layers:
 		tool_active = false
-	move_by(ToolsManager.mouse_position_delta)
+	move_by(pointer_step())
 
 func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	if !tool_active:

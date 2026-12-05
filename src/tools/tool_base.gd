@@ -17,6 +17,16 @@ var selects_on_click : bool = false
 ## Set when a touch press started the tool: it then works as hold and drag (lifting the finger
 ## confirms) instead of the mouse's click to start, click to confirm.
 var started_by_touch : bool = false
+## Where the pointer was at the last pointer_step() (canvas coordinates).
+var _pointer := Vector2.ZERO
+
+## How far the pointer moved since the last call (or since the tool was enabled), for tools that
+## follow it on every motion event. Measured per event: touch sends several motions a frame, so
+## the per-frame ToolsManager.mouse_position_delta would be applied several times.
+func pointer_step() -> Vector2:
+	var step := ToolsManager.current_mouse_position - _pointer
+	_pointer = ToolsManager.current_mouse_position
+	return step
 
 ## Starts the tool from a left press, remembering whether it was a finger.
 func enable_from_press():
@@ -85,6 +95,9 @@ func key_pressed(_event : InputEventKey):
 
 func enable_tool(): # Save History and Enable Tool
 	tool_active = true
+	# From where the finger landed: its press counts a moment later, it may have moved already
+	_pointer = ToolsManager.touch_press_position if started_by_touch and ToolsManager.touch_press_position != Vector2.INF \
+			else ToolsManager.press_position()
 func cancel_tool(): # Redo Actions
 	tool_active = false
 	started_by_touch = false

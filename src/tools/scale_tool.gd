@@ -59,8 +59,9 @@ func mouse_moved(_event : InputEventMouseMotion):
 		return
 	if !ToolsManager.current_project.layers_container.selected_layers:
 		tool_active = false
+	var step := pointer_step() # Once per event, for every layer
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
-		scale(selected,ToolsManager.mouse_position_delta*ToolsManager.get_process_delta_time(),selected.lock_aspect) 
+		scale(selected, step * ToolsManager.get_process_delta_time(), selected.lock_aspect)
 
 func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	if !tool_active:
