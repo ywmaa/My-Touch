@@ -18,6 +18,13 @@ var second_minimum_size: Vector2
 var _parent_rect: Rect2
 var _mouse_hovering := false
 var _dragging := false
+## Where the handle was grabbed, from its middle (pixels along the split's axis): the split
+## follows the finger without jumping to it.
+var _grab_offset := 0.0
+
+## Extra room (pixels) on each side of the handle that still grabs it on touch screens: the
+## handle is a few pixels wide, a finger isn't.
+const TOUCH_MARGIN := 12.0
 
 
 func _draw() -> void:
@@ -38,6 +45,9 @@ func _gui_input(event: InputEvent) -> void:
 	# captures the drag and the following motion events come here until release.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = event.is_pressed()
+		if _dragging:
+			var axis := 0 if layout_split.is_horizontal() else 1
+			_grab_offset = event.position[axis] - size[axis] * 0.5
 		queue_redraw()
 		if event.double_click:
 			layout_split.percent = 0.5
@@ -50,12 +60,28 @@ func _gui_input(event: InputEvent) -> void:
 		var mouse_in_parent := get_parent_control().get_local_mouse_position()
 		if layout_split.is_horizontal():
 			layout_split.percent = (
-				(mouse_in_parent.x - _parent_rect.position.x) / _parent_rect.size.x
+				(mouse_in_parent.x - _grab_offset - _parent_rect.position.x) / _parent_rect.size.x
 			)
 		else:
 			layout_split.percent = (
-				(mouse_in_parent.y - _parent_rect.position.y) / _parent_rect.size.y
+				(mouse_in_parent.y - _grab_offset - _parent_rect.position.y) / _parent_rect.size.y
 			)
+
+
+## On touch screens the handle grabs a band wider than itself (over the panels' edges).
+func _has_point(point: Vector2) -> bool:
+	var rect := Rect2(Vector2.ZERO, size)
+	if _is_touch():
+		if layout_split.is_horizontal():
+			rect = rect.grow_individual(TOUCH_MARGIN, 0, TOUCH_MARGIN, 0)
+		else:
+			rect = rect.grow_individual(0, TOUCH_MARGIN, 0, TOUCH_MARGIN)
+	return rect.has_point(point)
+
+
+static func _is_touch() -> bool:
+	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") \
+			or OS.get_cmdline_user_args().has("--touch-ui")
 
 
 ## A release anywhere ends the resize, even if it didn't reach this handle.

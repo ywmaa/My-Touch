@@ -11,7 +11,7 @@ const DragNDropPanel := preload("drag_n_drop_panel.gd")
 		return _tab_align
 	set(value):
 		_tab_align = value
-		for i in range(1, _panel_container.get_child_count()):
+		for i in range(_panel_container.get_child_count()):
 			var panel := _panel_container.get_child(i) as DockablePanel
 			panel.tab_alignment = value
 @export var use_hidden_tabs_for_min_size := false:
@@ -19,7 +19,7 @@ const DragNDropPanel := preload("drag_n_drop_panel.gd")
 		return _use_hidden_tabs_for_min_size
 	set(value):
 		_use_hidden_tabs_for_min_size = value
-		for i in range(1, _panel_container.get_child_count()):
+		for i in range(_panel_container.get_child_count()):
 			var panel := _panel_container.get_child(i) as DockablePanel
 			panel.use_hidden_tabs_for_min_size = value
 @export var tabs_visible := true:
@@ -27,7 +27,7 @@ const DragNDropPanel := preload("drag_n_drop_panel.gd")
 		return _tabs_visible
 	set(value):
 		_tabs_visible = value
-		for i in range(1, _panel_container.get_child_count()):
+		for i in range(_panel_container.get_child_count()):
 			var panel := _panel_container.get_child(i) as DockablePanel
 			panel.tabs_visible = value
 @export var rearrange_group := 0
@@ -66,8 +66,10 @@ func _ready() -> void:
 	add_child(_panel_container)
 	move_child(_panel_container, 0)
 	_split_container.name = "_split_container"
-	_split_container.mouse_filter = MOUSE_FILTER_PASS
-	_panel_container.add_child(_split_container)
+	# Above the panels and their tabs (so a finger near a split resizes it, see SplitHandle._has_point),
+	# but only the handles take input
+	_split_container.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(_split_container)
 
 	_drag_n_drop_panel.name = "_drag_n_drop_panel"
 	_drag_n_drop_panel.mouse_filter = MOUSE_FILTER_PASS
@@ -102,7 +104,7 @@ func _input(event: InputEvent) -> void:
 		# My Touch: from the event (not the cursor), so drags work with touch and pen too
 		var local_position: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		# My Touch: over a tab bar the tab joins that panel (Godot's own drop), so no preview
-		for i in range(1, _panel_container.get_child_count()):
+		for i in range(_panel_container.get_child_count()):
 			var tab_bar := (_panel_container.get_child(i) as DockablePanel).get_tab_bar()
 			if tab_bar.is_visible_in_tree() and tab_bar.get_global_rect().has_point(event.position):
 				_drag_edge = MARGIN_NONE
@@ -119,7 +121,7 @@ func _input(event: InputEvent) -> void:
 			return
 		_drag_n_drop_panel.set_forced_full(false)
 		var panel: DockablePanel
-		for i in range(1, _panel_container.get_child_count()):
+		for i in range(_panel_container.get_child_count()):
 			var p := _panel_container.get_child(i) as DockablePanel
 			if p.get_rect().has_point(local_position):
 				panel = p
@@ -131,14 +133,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _child_entered_tree(node: Node) -> void:
-	if node == _panel_container or node == _drag_n_drop_panel:
+	if node == _panel_container or node == _split_container or node == _drag_n_drop_panel:
 		return
+	_split_container.move_to_front()
 	_drag_n_drop_panel.move_to_front()
 	_track_and_add_node(node)
 
 
 func _child_exiting_tree(node: Node) -> void:
-	if node == _panel_container or node == _drag_n_drop_panel:
+	if node == _panel_container or node == _split_container or node == _drag_n_drop_panel:
 		return
 	_untrack_node(node)
 
@@ -223,7 +226,7 @@ func set_control_as_current_tab(control: Control) -> void:
 	if position_in_leaf < 0:
 		return
 	var panel: DockablePanel
-	for i in range(1, _panel_container.get_child_count()):
+	for i in range(_panel_container.get_child_count()):
 		var p := _panel_container.get_child(i) as DockablePanel
 		if p.leaf == leaf:
 			panel = p
@@ -248,7 +251,7 @@ func set_layout(value: DockableLayout) -> void:
 
 func set_tab_alignment(value: TabBar.AlignmentMode) -> void:
 	_tab_align = value
-	for i in range(1, _panel_container.get_child_count()):
+	for i in range(_panel_container.get_child_count()):
 		var panel = _panel_container.get_child(i)
 		panel.tab_alignment = value
 
@@ -259,7 +262,7 @@ func get_tab_align() -> int:
 
 func set_use_hidden_tabs_for_min_size(value: bool) -> void:
 	_use_hidden_tabs_for_min_size = value
-	for i in range(1, _panel_container.get_child_count()):
+	for i in range(_panel_container.get_child_count()):
 		var panel = _panel_container.get_child(i)
 		panel.use_hidden_tabs_for_min_size = value
 
@@ -326,6 +329,7 @@ func _is_managed_node(node: Node) -> bool:
 	return (
 		node.get_parent() == self
 		and node != _panel_container
+		and node != _split_container
 		and node != _drag_n_drop_panel
 		and node is Control
 		and not node.top_level
@@ -335,7 +339,7 @@ func _is_managed_node(node: Node) -> bool:
 func _update_layout_with_children() -> void:
 	var names := PackedStringArray()
 	_children_names.clear()
-	for i in range(1, get_child_count() - 1):
+	for i in get_child_count(): # (_track_node skips the container's own nodes)
 		var c := get_child(i)
 		if _track_node(c):
 			names.append(c.name)
@@ -378,6 +382,9 @@ func _resort() -> void:
 	assert(_panel_container, "FIXME: resorting without _panel_container")
 	if _panel_container.get_index() != 0:
 		move_child(_panel_container, 0)
+	# The tabs' controls are children too, between these: the splits go over them
+	if _split_container.get_index() != get_child_count() - 2:
+		_split_container.move_to_front()
 	if _drag_n_drop_panel.get_index() < get_child_count() - 1:
 		_drag_n_drop_panel.move_to_front()
 
@@ -386,9 +393,9 @@ func _resort() -> void:
 
 	var rect := Rect2(Vector2.ZERO, size)
 	fit_child_in_rect(_panel_container, rect)
-	_panel_container.fit_child_in_rect(_split_container, rect)
+	fit_child_in_rect(_split_container, rect)
 
-	_current_panel_index = 1
+	_current_panel_index = 0
 	_current_split_index = 0
 
 	var children_list := []
