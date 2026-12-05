@@ -520,6 +520,45 @@ Canvas:
   A redesign of the program's internals: after the post-processing nodes work.
 
 
+## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
+
+The addon was removed; what we didn't have is kept in `reference/sprite_painter/` (MIT, read it
+for the ideas and math, see its README). Build each the My Touch way: a `ToolBase` tool or a layer
+setting, GPU drawing where it can be, undo through `project.history`, commands registered.
+
+- ⬜ **Shape tool:** rectangle, ellipse, triangle, diamond, hexagon. Fill with color 1, color 2 or
+  nothing; border width; erase mode; anti-aliasing; Shift for even sides. Drawn with signed
+  distance fields (`shaders/shape.tres`), so edges stay smooth at any size. Could make vector
+  shape strokes (editable later) as well as paint. The toolbar icons exist already
+  (`UI/graphics/tools/rectangletool.png`, `ellipsetool.png`).
+- ⬜ **Line tool:** a straight line with width and anti-aliasing, Shift snaps to 45° steps
+  (`shaders/line.tres`, icon `linetool.png`). The brush's correct geometry covers freehand lines,
+  this is for exact ones.
+- ⬜ **Shading brush:** paints only inside the color area where the stroke started (connected or
+  every matching pixel, with a tolerance): shade inside a flat color without a selection.
+  `BRUSH_SHADING` is already in the brush types, unused.
+- ⬜ **More gradient types:** conic (around the start point) and bounding box (fits the area);
+  and a gradient limited to a color area, like the bucket (connected or global, tolerance).
+- ⬜ **Move selected pixels:** drag inside a pixel selection to move what's in it (leave
+  transparency or color 2 behind), Ctrl+drag copies, or move only the selection outline.
+  Also an XOR selection mode next to add / subtract / intersect.
+- ⬜ **Image adjustments** on the active paint layer (or the selection): Hue/Saturation/Value,
+  Curves per channel (R, G, B, A), Constrain to Palette (snap colors to a palette image), Outline
+  (width, color, outline only). Overlaps Phase 9: as nodes they're live and editable; these are
+  the one-shot versions, cheap to add now as commands and an Image menu.
+- ⬜ **Normal map from the silhouette:** a bevel from the shape's edge (width, round / square /
+  diamond), a starting normal map for Phase 5 lighting without painting it.
+- ⬜ **Image transforms:** rotate a paint layer (or the canvas) 90° either way, flip it
+  horizontally or vertically, crop the canvas to the selection, expand the canvas with a 9-way
+  anchor (ours grows from the top left only), resize with interpolation and percent mode.
+- ⬜ **Palette:** swatches beside the two colors (add the current color, tap to use, drag like
+  any color), saved with the app or the project.
+- ⬜ **Tools sharing a shortcut:** pressing it again cycles through them (e.g. the selection
+  shapes, or brush / pencil).
+
+Not taken: the addon's SpriteFrames and TileSet modes (Godot editor resources) and its CPU
+per-pixel drawing (our brushes run on the GPU).
+
 ---
 
 ## Order
@@ -537,6 +576,8 @@ Canvas:
 8. Phase 9 (requested 2026-12-05): the post-processing nodes first (the six effects, the
    input node and the inspector), nodes behind every layer later. The text layer settings
    and the pack command are small: they can come before it
+9. Phase 10 (noted 2026-12-05): ideas, no order yet. The shading brush, the image transforms and the
+   adjustments are small; the shape and line tools next
 
 ## Questions for when you're back
 
