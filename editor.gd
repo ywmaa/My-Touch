@@ -113,12 +113,12 @@ const MENU = [
 	{ menu="View/Shading Reference", command="new_shading_reference_window" },
 	{ menu="View/Fullscreen", command="fullscreen", checked="is_fullscreen", shortcut="F11"},
 
-	# Hidden for now: the manual isn't written yet
+	# Hidden for now: only the tutorials are ready
 	#{ menu="Help/User manual", command="show_doc", shortcut="F1" },
 	#{ menu="Help/Report a bug", command="bug_report" },
 	{ menu="Help/Tutorials", submenu="tutorials" },
-	{ menu="Help/-" },
-	{ menu="Help/About", command="about" }
+	#{ menu="Help/-" },
+	#{ menu="Help/About", command="about" },
 ]
 
 @onready var left_cursor: Sprite2D = $LeftCursor
@@ -1134,9 +1134,9 @@ func create_menu_tutorials(menu : PopupMenu) -> void:
 func _on_tutorial_picked(index : int) -> void:
 	show_tutorial(Tutorials.list()[index].id)
 
-## Opens a built-in tutorial by its id ("painting", "phone"). False if there's none.
+## Starts a built-in tutorial by its id ("painting", "phone"). False if there's none.
 func show_tutorial(id : String) -> bool:
-	return TutorialWindow.open(self, id) != null
+	return TutorialOverlay.start(id) != null
 
 func about() -> void:
 	#replace with preload

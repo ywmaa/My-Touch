@@ -688,12 +688,6 @@ Returns: {state: off/online/in_use/working/error, url, listening, requests, seco
 
 ### menu
 
-#### `menu.about`
-
-Menu Help > About.
-
-_opens a dialog_
-
 #### `menu.canvas_custom_brush`
 
 Menu File > Create Custom Brush from Canvas.
@@ -1262,11 +1256,11 @@ tool.select tool=brush
 
 #### `tutorial.list`
 
-The built-in tutorials (Help > Tutorials): id, title, description, page count.
+The built-in tutorials (Help > Tutorials): id, title, description, number of steps.
 
 #### `tutorial.open`
 
-Opens a built-in tutorial in its window (see tutorial.list).
+Starts a built-in tutorial: hands-on steps that highlight a part of the app and wait for the user to do a small task (see tutorial.list).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

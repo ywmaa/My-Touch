@@ -203,11 +203,15 @@ func center_view() -> void:
 const CENTER_VIEW_SECONDS := 0.3
 var _view_tween : Tween
 
+## The view was fitted to the canvas (View > Center view, a quick pinch). The tutorials watch it.
+signal view_fitted(unrotated : bool)
+
 ## Fits the canvas in the view as center_view does, animated from where the view is (View >
 ## Center view, a quick pinch). unrotate: also turns the view straight.
 func center_view_animated(unrotate : bool) -> void:
 	if !ProjectsManager.current_project:
 		return
+	view_fitted.emit(unrotate)
 	stop_view_animation()
 	var from := [wrapf(camera.rotation, -PI, PI), camera.zoom, camera.offset]
 	if unrotate:

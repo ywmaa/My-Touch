@@ -75,9 +75,9 @@ static func register_all(r):
 		.with_examples(["example.open index=0"])
 
 	# --- tutorials
-	r.register("tutorial.list", "The built-in tutorials (Help > Tutorials): id, title, description, page count.", [],
-		func(_a): return Tutorials.list().map(func(t): return {"id": t.id, "title": t.title, "description": t.description, "pages": t.pages.size()}))
-	r.register("tutorial.open", "Opens a built-in tutorial in its window (see tutorial.list).",
+	r.register("tutorial.list", "The built-in tutorials (Help > Tutorials): id, title, description, number of steps.", [],
+		func(_a): return Tutorials.list().map(func(t): return {"id": t.id, "title": t.title, "description": t.description, "steps": t.steps.size()}))
+	r.register("tutorial.open", "Starts a built-in tutorial: hands-on steps that highlight a part of the app and wait for the user to do a small task (see tutorial.list).",
 		[MTCommand.param("id", "string", "the tutorial's id: painting or phone")],
 		func(a): return true if mt_globals.main_window.show_tutorial(a.id) else MTCommand.fail("No tutorial \"%s\"" % a.id)) \
 		.with_examples(["tutorial.open id=phone"])
