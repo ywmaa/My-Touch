@@ -33,9 +33,7 @@ env:
  GODOT_ANDROID_KEYSTORE_DEBUG_PATH: "/home/runner/work/My-Touch/My-Touch/android/debug.keystore" # Needs to be added
  GODOT_ANDROID_KEYSTORE_DEBUG_USER: "androiddebugkey" # Needs to be added
  GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: "android" # Needs to be added
- GODOT_ANDROID_KEYSTORE_RELEASE_PATH: "" # Needs to be added
- GODOT_ANDROID_KEYSTORE_RELEASE_USER: "" # Needs to be added
- GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: "" # Needs to be added
+ # The release keystore comes from secrets, see the "Android Release Keystore" step
 jobs:
  Export:
   runs-on: ubuntu-latest
@@ -101,10 +99,37 @@ jobs:
      mkdir -p ./exports
      ./godot --headless --path ./ --export-release "Linux/X11" ./exports/${{ env.PROJECT_NAME }}.x86_64
     
+  # Repository secrets (Settings > Secrets and variables > Actions):
+  #   ANDROID_RELEASE_KEYSTORE_BASE64: the keystore file, base64 -w0 my-release.keystore
+  #   ANDROID_RELEASE_KEYSTORE_ALIAS: the key's alias
+  #   ANDROID_RELEASE_KEYSTORE_PASSWORD: its password (Godot uses one password for the keystore and the key)
+  # Without them (forks, pull requests) the APK is signed with the debug key, so it still installs.
+  - name: Android Release Keystore
+    env:
+     KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+     KEYSTORE_ALIAS: ${{ secrets.ANDROID_RELEASE_KEYSTORE_ALIAS }}
+     KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+    run: |
+     if [ -n "$KEYSTORE_BASE64" ]; then
+       echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$KEYSTORE_ALIAS" >> "$GITHUB_ENV"
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+       echo "Signing with the release key"
+     else
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" >> "$GITHUB_ENV"
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=$GODOT_ANDROID_KEYSTORE_DEBUG_USER" >> "$GITHUB_ENV"
+       echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD" >> "$GITHUB_ENV"
+       echo "::warning::No release keystore secrets: the APK is signed with the debug key"
+     fi
+
   - name: Export Android
     run: |
      mkdir -p ./exports
      ./godot --headless --path ./ --export-release "Android" ./exports/${{ env.PROJECT_NAME }}.apk
+     # Fails the build if the APK came out unsigned (Android won't install it)
+     APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+     "$APKSIGNER" verify --print-certs ./exports/${{ env.PROJECT_NAME }}.apk | grep "Signer #1 certificate DN"
 
   - name: Export Web
     run: |
