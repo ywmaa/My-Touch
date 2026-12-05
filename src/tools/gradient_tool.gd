@@ -159,7 +159,7 @@ func shortcut_pressed():
 	if Input.is_action_just_pressed("cancel") and tool_active:
 		cancel_tool()
 		return
-	if Input.is_action_just_pressed("mouse_left") and !tool_active:
+	if ToolsManager.canvas_press_started() and !tool_active:
 		_begin_drag(ToolsManager.current_mouse_position)
 	elif tool_active:
 		_drag_to(ToolsManager.current_mouse_position)

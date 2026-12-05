@@ -53,7 +53,7 @@ func get_inspector_properties():
 
 func shortcut_pressed():
 	# G ("move") belongs to the Move tool, handling it here too opened a second nested undo action.
-	if Input.is_action_just_pressed("mouse_left"):
+	if ToolsManager.canvas_press_started():
 		if !tool_active and ToolsManager.current_tool == self:
 			enable_tool()
 			return

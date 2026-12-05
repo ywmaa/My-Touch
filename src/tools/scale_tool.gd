@@ -25,7 +25,7 @@ func shortcut_pressed():
 		if tool_active:
 			confirm_tool()
 			return
-	if Input.is_action_just_pressed("mouse_left"):
+	if ToolsManager.canvas_press_started():
 		if !tool_active and ToolsManager.current_tool == self:
 			enable_from_press()
 			return

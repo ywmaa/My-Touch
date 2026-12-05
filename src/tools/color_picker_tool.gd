@@ -38,7 +38,7 @@ func shortcut_pressed():
 	if Input.is_action_just_pressed("color_picker") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		ToolsManager.assign_tool(tool_name, ToolsManager.TOOLS.find(self))
 		return
-	if ToolsManager.current_tool == self and Input.is_action_just_pressed("mouse_left"):
+	if ToolsManager.current_tool == self and ToolsManager.canvas_press_started():
 		var target := ToolsManager.last_color_tool if ToolsManager.last_color_tool else ToolsManager.get_tool("Brush Tool")
 		if target:
 			ToolsManager.pick_color(ToolsManager.current_mouse_position, target,

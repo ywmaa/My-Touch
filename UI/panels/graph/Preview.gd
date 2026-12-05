@@ -82,13 +82,17 @@ func pass_event_to_tool(event) -> bool:
 		ToolsManager.current_mouse_position = make_input_local(event).position
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		ToolsManager.last_press_was_touch = event.device == InputEvent.DEVICE_ID_EMULATION
+		if ToolsManager.last_press_was_touch:
+			ToolsManager.touch_press_position = ToolsManager.current_mouse_position
 		# A finger lands anywhere: no movement since the previous touch, or dragged layers would jump
 		ToolsManager.previous_mouse_position = ToolsManager.current_mouse_position
 		ToolsManager.mouse_position_delta = Vector2.ZERO
 	# Only on the press itself, while a tool is active the click belongs to that tool.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		# Ctrl (Cmd on macOS) + click selects only the top visible layer under the mouse
-		mouse_selection_check(event.is_command_or_control_pressed())
+		# A finger may be starting a pinch: only once its press counts (see ToolsManager)
+		ToolsManager.when_press_counts(mouse_selection_check.bind(event.is_command_or_control_pressed()),
+			event.device == InputEvent.DEVICE_ID_EMULATION)
 	return ToolsManager.handle_image_input(event)
 
 func mouse_selection_check(only_top_layer: bool = false):

@@ -92,6 +92,91 @@ var last_press_was_touch : bool = false
 var previous_mouse_position : Vector2
 var mouse_position_delta : Vector2
 
+# -----------------------------------------------------------------------
+#   Finger presses wait a moment: a second finger makes them a gesture
+# -----------------------------------------------------------------------
+
+## A finger press on the canvas starts the tool only after this long, or as soon as the finger
+## moves or lifts: a second finger within it makes it a gesture (pinch, pan, two-finger tap) and
+## the tool never starts. Tools ask canvas_press_started() instead of reading the press.
+const TOUCH_PRESS_DELAY_MSEC := 90
+## How far (screen pixels) the finger moves before the press counts at once (a stroke).
+const TOUCH_PRESS_SLOP := 8.0
+var _fingers : Dictionary = {} # Touch index -> where it landed (screen)
+var _touch_press_pending : bool = false
+var _touch_press_since : int = 0
+var _touch_gesture : bool = false # Two or more fingers since the first one landed
+var _press_frame : int = -1 # The frame a held finger press counts as pressed
+var _release_after_press : bool = false # The finger lifted before its press counted
+## Canvas position where the finger landed (set by the canvas on the press): strokes start
+## there, not where the press counted.
+var touch_press_position : Vector2 = Vector2.INF
+## Run when a held finger press counts (e.g. picking the layer under it), dropped for gestures.
+var _on_touch_press : Array[Callable] = []
+
+## True on the frame a left press on the canvas starts tools: a mouse click at once, a finger
+## once it's clearly not the start of a gesture (see TOUCH_PRESS_DELAY_MSEC).
+func canvas_press_started() -> bool:
+	if _press_frame == Engine.get_process_frames():
+		return true
+	if _touch_press_pending or _touch_gesture:
+		return false
+	return Input.is_action_just_pressed("mouse_left")
+
+## Where a stroke started by this press begins: where the finger landed, or the pointer.
+func press_position() -> Vector2:
+	if _press_frame == Engine.get_process_frames() and touch_press_position != Vector2.INF:
+		return touch_press_position
+	return current_mouse_position
+
+## For the canvas: something to do once the press counts (at once for a mouse press). Godot sends
+## a finger's emulated mouse press before the touch itself, so the canvas says which it was.
+func when_press_counts(action : Callable, from_touch : bool) -> void:
+	if from_touch:
+		_on_touch_press.append(action)
+	else:
+		action.call()
+
+func _watch_touches(event : InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_fingers[event.index] = event.position
+			if _fingers.size() == 1:
+				_touch_press_pending = true
+				_touch_press_since = Time.get_ticks_msec()
+				_touch_gesture = false
+			else: # A gesture: the first finger never meant to use the tool
+				_touch_press_pending = false
+				_touch_gesture = true
+				_on_touch_press.clear()
+		else:
+			_fingers.erase(event.index)
+			if _touch_press_pending: # A quick tap still counts
+				_release_after_press = true
+				_count_touch_press()
+			if _fingers.is_empty():
+				_touch_gesture = false
+	elif event is InputEventScreenDrag and _touch_press_pending and _fingers.has(event.index):
+		if event.position.distance_to(_fingers[event.index]) > TOUCH_PRESS_SLOP:
+			_count_touch_press()
+
+func _count_touch_press() -> void:
+	_touch_press_pending = false
+	_press_frame = Engine.get_process_frames()
+	for action in _on_touch_press:
+		action.call()
+	_on_touch_press.clear()
+
+## The press counted after the finger was already lifted: tools waiting for the release get it.
+func _send_late_release() -> void:
+	_release_after_press = false
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.device = InputEvent.DEVICE_ID_EMULATION
+	release.position = current_mouse_position
+	handle_image_input(release)
+
 func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	if shortcut_tool != null: shortcut_tool.draw_preview(image_view, mouse_position)
 	if current_tool != null: current_tool.draw_preview(image_view, mouse_position)
@@ -149,6 +234,10 @@ func _process(_delta):
 	current_project = ProjectsManager.current_project
 	if !current_project:
 		return
+	if _release_after_press and _press_frame < Engine.get_process_frames():
+		_send_late_release() # The frame after a tap's press counted
+	if _touch_press_pending and Time.get_ticks_msec() - _touch_press_since >= TOUCH_PRESS_DELAY_MSEC:
+		_count_touch_press()
 	# Per-frame work that doesn't depend on the mouse being over the canvas
 	for tool in TOOLS:
 		if tool.touch_drag_released(): # Hold and drag on touch: lifting the finger confirms, anywhere
@@ -172,13 +261,14 @@ func _process(_delta):
 				pick_color(current_mouse_position, current_tool)
 				break
 			var active_tools : Array[ToolBase] = []
-			if Input.is_action_just_pressed("mouse_left"):
+			if canvas_press_started():
 				active_tools = TOOLS.filter(func(tool): return tool.tool_active)
 			for tool in (active_tools if !active_tools.is_empty() else TOOLS):
 				tool.shortcut_pressed()
 			break
 	mt_globals.main_window.left_cursor.visible = left_mouse_cursor_visible
-func _input(_event):
+func _input(event):
+	_watch_touches(event)
 	if Input.is_key_pressed(KEY_SHIFT):
 		effect_scaling_factor = 0.25
 	else:

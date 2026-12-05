@@ -151,7 +151,7 @@ func shortcut_pressed():
 	_check_hold()
 	if adjust_mode != E_ADJUST_MODE.NONE:
 		update_adjust()
-		if Input.is_action_just_pressed("mouse_left") or Input.is_action_just_pressed("brush_adjust"):
+		if ToolsManager.canvas_press_started() or Input.is_action_just_pressed("brush_adjust"):
 			confirm_adjust()
 		elif Input.is_action_just_pressed("cancel"):
 			cancel_adjust()
@@ -168,11 +168,11 @@ func shortcut_pressed():
 		if tool_active:
 			confirm_tool()
 			return
-	if Input.is_action_just_pressed("mouse_left") and brush_type == E_BRUSH_TYPE.BRUSH_CLONE \
+	if ToolsManager.canvas_press_started() and brush_type == E_BRUSH_TYPE.BRUSH_CLONE \
 			and Input.is_key_pressed(KEY_CTRL) and ToolsManager.current_tool == self and !tool_active:
 		set_clone_source(ToolsManager.current_mouse_position) # Ctrl+click: where to copy from
 		return
-	if Input.is_action_just_pressed("mouse_left"):
+	if ToolsManager.canvas_press_started():
 		if !tool_active and ToolsManager.current_tool == self:
 			enable_tool()
 			return
@@ -238,7 +238,8 @@ func enable_tool(): # Save History and Enable Tool
 	edited_object = ToolsManager.get_paint_layer()
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and !(edited_object is raster_layer):
 		return # Cloning copies pixels: paint layers only
-	start_drawing(MTGraph.snap_to_guides(ToolsManager.current_mouse_position)) # Strokes start on a guide near the pen
+	# Strokes start on a guide near the pen, and where a finger landed (its press counts a moment later)
+	start_drawing(MTGraph.snap_to_guides(ToolsManager.press_position()))
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
 	if tool_active and edited_object is raster_layer:

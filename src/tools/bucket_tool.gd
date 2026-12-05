@@ -46,7 +46,7 @@ func shortcut_pressed():
 	if Input.is_action_just_pressed("bucket") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		fill(ToolsManager.current_mouse_position)
 		return
-	if Input.is_action_just_pressed("mouse_left") and ToolsManager.current_tool == self:
+	if ToolsManager.canvas_press_started() and ToolsManager.current_tool == self:
 		fill(ToolsManager.current_mouse_position)
 
 func mouse_pressed(_event : InputEventMouseButton, _image : base_layer):

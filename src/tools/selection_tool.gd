@@ -71,7 +71,7 @@ func shortcut_pressed():
 	if Input.is_action_just_pressed("cancel") and tool_active:
 		cancel_tool()
 		return
-	if Input.is_action_just_pressed("mouse_left") and !tool_active and !_busy:
+	if ToolsManager.canvas_press_started() and !tool_active and !_busy:
 		if shape == E_SHAPE.MAGIC_WAND:
 			magic_wand(at, _mode())
 			return
