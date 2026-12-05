@@ -74,6 +74,14 @@ static func register_all(r):
 		[MTCommand.param("index", "int", "the example's index")], func(a): return await example_open(a)) \
 		.with_examples(["example.open index=0"])
 
+	# --- tutorials
+	r.register("tutorial.list", "The built-in tutorials (Help > Tutorials): id, title, description, page count.", [],
+		func(_a): return Tutorials.list().map(func(t): return {"id": t.id, "title": t.title, "description": t.description, "pages": t.pages.size()}))
+	r.register("tutorial.open", "Opens a built-in tutorial in its window (see tutorial.list).",
+		[MTCommand.param("id", "string", "the tutorial's id: painting or phone")],
+		func(a): return true if mt_globals.main_window.show_tutorial(a.id) else MTCommand.fail("No tutorial \"%s\"" % a.id)) \
+		.with_examples(["tutorial.open id=phone"])
+
 	# --- canvas
 	r.register("canvas.resize", "Changes the canvas size. Layers keep their size and place (from the top left corner); paint layers lose what falls outside a smaller canvas until undone. One undo step.",
 		[MTCommand.param("width", "int", "canvas width in pixels (0: keep)", 0, {"min": 0, "max": 16384}),

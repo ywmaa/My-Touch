@@ -364,7 +364,7 @@ func handle_message(text : String, via := "http") -> Dictionary:
 			return _result(id, {
 				"protocolVersion": params.get("protocolVersion", PROTOCOL_VERSION),
 				"capabilities": {"tools": {"listChanged": false}},
-				"serverInfo": {"name": SERVER_NAME, "version": str(ProjectSettings.get_setting("application/config/actual_release", ""))},
+				"serverInfo": {"name": SERVER_NAME, "version": str(ProjectSettings.get_setting("application/config/version", ""))},
 				"instructions": "My Touch, a painting app. Every tool is one of its commands (tool names use _ for the dots in the command names). Call api_describe first: it explains coordinates, colors, layers and every command. canvas_snapshot returns a picture of the canvas so you can see your work. example_list shows built-in example projects.",
 			})
 		"ping":

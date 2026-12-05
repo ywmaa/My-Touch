@@ -113,9 +113,11 @@ const MENU = [
 	{ menu="View/Shading Reference", command="new_shading_reference_window" },
 	{ menu="View/Fullscreen", command="fullscreen", checked="is_fullscreen", shortcut="F11"},
 
-	{ menu="Help/User manual", command="show_doc", shortcut="F1" },
-	{ menu="Help/Report a bug", command="bug_report" },
-	{ menu="Help/" },
+	# Hidden for now: the manual isn't written yet
+	#{ menu="Help/User manual", command="show_doc", shortcut="F1" },
+	#{ menu="Help/Report a bug", command="bug_report" },
+	{ menu="Help/Tutorials", submenu="tutorials" },
+	{ menu="Help/-" },
 	{ menu="Help/About", command="about" }
 ]
 
@@ -221,7 +223,7 @@ func _ready():
 	# Set a minimum window size to prevent UI elements from collapsing on each other.
 	DisplayServer.window_set_min_size(Vector2i(1024, 600))
 	# Set window title
-	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name")+" v"+ProjectSettings.get_setting("application/config/actual_release")))
+	DisplayServer.window_set_title(str(ProjectSettings.get_setting("application/config/name") + " v" + str(ProjectSettings.get_setting("application/config/version"))))
 
 
 #	# Load recent projects
@@ -1119,6 +1121,23 @@ func show_doc() -> void:
 
 func bug_report() -> void:
 	OS.shell_open("https://github.com/ywmaa/My-Touch/issues")
+
+## Help > Tutorials: the built-in tutorials (see Tutorials).
+func create_menu_tutorials(menu : PopupMenu) -> void:
+	menu.clear()
+	var tutorials := Tutorials.list()
+	for i in tutorials.size():
+		menu.add_item(tutorials[i].title, i)
+		menu.set_item_tooltip(i, tutorials[i].description)
+	if !menu.id_pressed.is_connected(_on_tutorial_picked):
+		menu.id_pressed.connect(_on_tutorial_picked)
+
+func _on_tutorial_picked(index : int) -> void:
+	show_tutorial(Tutorials.list()[index].id)
+
+## Opens a built-in tutorial by its id ("painting", "phone"). False if there's none.
+func show_tutorial(id : String) -> bool:
+	return TutorialWindow.open(self, id) != null
 
 func about() -> void:
 	#replace with preload

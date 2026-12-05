@@ -241,7 +241,7 @@ func describe() -> Dictionary:
 		commands.append(_commands[command_name].to_dict())
 	return {
 		"app": "My Touch",
-		"version": str(ProjectSettings.get_setting("application/config/actual_release", "")),
+		"version": str(ProjectSettings.get_setting("application/config/version", "")),
 		"about": "A painting and image editing app. Projects hold layers (paint, vector brush, image, gradient, text...) drawn on a canvas. Everything the app does is a command listed here.",
 		"how_to_call": {
 			"command_line": "name param=value param=\"text with spaces\"; next.command ...  (the space form also works: \"layer add\" = layer.add)",

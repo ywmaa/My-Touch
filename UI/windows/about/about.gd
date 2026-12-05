@@ -15,7 +15,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		application_name_label.text = "My Touch"
 	else:
-		application_name_label.text = ProjectSettings.get_setting("application/config/name")+" v"+ProjectSettings.get_setting("application/config/actual_release")
+		application_name_label.text = ProjectSettings.get_setting("application/config/name") + " v" + str(ProjectSettings.get_setting("application/config/version"))
 	for c in CONTRIBUTORS:
 		var label : Label = Label.new()
 		label.text = c.name

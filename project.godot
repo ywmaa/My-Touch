@@ -18,7 +18,7 @@ boot_splash/image="res://iconbanner.png"
 config/icon="res://icon.png"
 config/macos_native_icon="res://icon.png"
 config/windows_native_icon="res://icon.png"
-config/actual_release="0.4"
+config/version="0.4.7"
 
 [autoload]
 
@@ -49,7 +49,6 @@ gdscript/warnings/function_used_as_property=2
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/handheld/orientation=6
-window/actual_release="0.4"
 
 [editor]
 

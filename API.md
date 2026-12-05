@@ -694,12 +694,6 @@ Menu Help > About.
 
 _opens a dialog_
 
-#### `menu.bug_report`
-
-Menu Help > Report a bug.
-
-_opens a dialog_
-
 #### `menu.canvas_custom_brush`
 
 Menu File > Create Custom Brush from Canvas.
@@ -877,12 +871,6 @@ _opens a dialog_
 #### `menu.save_project_as`
 
 Menu File > Save as....
-
-_opens a dialog_
-
-#### `menu.show_doc`
-
-Menu Help > User manual.
 
 _opens a dialog_
 
@@ -1268,6 +1256,24 @@ Makes a tool the current one in the app.
 
 ```
 tool.select tool=brush
+```
+
+### tutorial
+
+#### `tutorial.list`
+
+The built-in tutorials (Help > Tutorials): id, title, description, page count.
+
+#### `tutorial.open`
+
+Opens a built-in tutorial in its window (see tutorial.list).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `id` | string | required | the tutorial's id: painting or phone |
+
+```
+tutorial.open id=phone
 ```
 
 ### view
