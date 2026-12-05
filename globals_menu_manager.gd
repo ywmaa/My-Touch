@@ -39,6 +39,9 @@ func create_menu(menu_def : Array, object : Object, menu : PopupMenu, menu_name 
 			continue
 		if menu_def[i].has("mode") and menu_def[i].mode != mode:
 			continue
+		# Items for a preference that's on (e.g. "project_tabs"): menus are rebuilt each time they open
+		if menu_def[i].has("config") and !mt_globals.get_config(menu_def[i].config):
+			continue
 		if ! menu_def[i].menu.begins_with(menu_name):
 			continue
 		var menu_item_name = menu_def[i].menu.right(menu_def[i].menu.length() - menu_name_length)

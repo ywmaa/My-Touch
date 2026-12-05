@@ -844,12 +844,6 @@ Menu File > Quit.
 
 _opens a dialog_
 
-#### `menu.refresh`
-
-Menu File > Refresh.
-
-_opens a dialog_
-
 #### `menu.save_all_projects`
 
 Menu File > Save all....

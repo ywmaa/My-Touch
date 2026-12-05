@@ -67,11 +67,10 @@ const MENU = [
 	{ menu="File/-" },
 	{ menu="File/Save", command="save_project", shortcut="Control+S" },
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
-	{ menu="File/Save all...", command="save_all_projects" },
+	{ menu="File/Save all...", command="save_all_projects", config="project_tabs" }, # Only with several projects open
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },
 	{ menu="File/-" },
-	{ menu="File/Refresh", command="refresh", shortcut="Control+R" },
 	{ menu="File/Open File Location", command="open_file_location" },
 	{ menu="File/-" },
 	{ menu="File/Close", command="close_project", shortcut="Control+Shift+Q" },
@@ -717,8 +716,6 @@ func get_export_file_name(extension: String) -> String:
 	var project_name := MTStorage.display_name(ProjectsManager.current_project.save_path).trim_suffix(".mt.tres")
 	return (project_name if project_name != "" else "image") + "." + extension
 
-func refresh():
-	ProjectsManager.refresh()
 func open_file_location():
 	if ProjectsManager.current_project != null:
 		if ProjectsManager.current_project.save_path != "" and !MTStorage.is_saf(ProjectsManager.current_project.save_path):
