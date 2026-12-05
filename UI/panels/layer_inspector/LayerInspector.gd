@@ -43,9 +43,14 @@ var _last_edit_time : int = 0
 func _selected() -> Array[base_layer]:
 	return current_project.layers_container.selected_layers if current_project else [] as Array[base_layer]
 
-## Only the properties every selected layer has (same key), in the active layer's order.
+## Only the properties every selected layer has (same key), in the active layer's order. The
+## effects' groups come last, after the layer type's own settings.
 func _get_view():
 	var view = current_object.get_inspector_properties()
+	if view is Array:
+		var groups : Array[String] = view[0].filter(func(g): return !g.begins_with("Effect"))
+		groups.append_array(view[0].filter(func(g): return g.begins_with("Effect")))
+		view[0] = groups
 	var selected := _selected()
 	if selected.size() < 2 or !(view is Array):
 		return view

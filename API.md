@@ -561,6 +561,46 @@ Deletes a layer (undoable).
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
 
+#### `layer.effect_add`
+
+Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma or blur. Its setting is then a layer setting named like the effect ("saturation", or "saturation_2" for a second one): change it with layer.set, switch it off with <name>_enabled=false.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `type` | enum: exposure / contrast / saturation / gamma / blur | saturation | the effect |
+| `value` | string |  | its setting, a number (empty: the effect's default) |
+
+Returns: the effect's setting name
+
+```
+layer.effect_add layer=sky type=saturation value=1.5
+layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12
+```
+
+#### `layer.effect_list`
+
+A layer's effects, first to last (each one works on what the previous ones made).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+
+Returns: [{name, type, value, enabled}]
+
+#### `layer.effect_remove`
+
+Removes an effect from a layer (undoable).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `effect` | string | required | the effect's setting name (see layer.effect_list) |
+
+```
+layer.effect_remove layer=sky effect=blur
+```
+
 #### `layer.get`
 
 A layer's properties (as in the inspector) with their values.

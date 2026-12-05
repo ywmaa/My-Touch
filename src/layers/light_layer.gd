@@ -115,6 +115,10 @@ func init(_name: String, project: Project, parent_layer: base_layer = null):
 	refresh()
 	parent_project.layers_container.add_layer(self, parent_layer)
 
+## (No effects: a light draws no picture of its own.)
+func supports_effects() -> bool:
+	return false
+
 func _init():
 	type = LAYER_TYPE.LIGHT
 	holder.layer_ref = weakref(self)

@@ -17,6 +17,10 @@ const BASE_SIZE := 900.0
 
 var sprite := Sprite2D.new()
 
+## (No effects: it draws on its own render layer, which effect groups would lose.)
+func supports_effects() -> bool:
+	return false
+
 func _init():
 	type = LAYER_TYPE.REFERENCE
 	sprite.visibility_layer = RENDER_LAYER

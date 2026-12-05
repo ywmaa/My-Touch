@@ -65,10 +65,11 @@ func _process(_delta):
 func render(p:Node, layers_array:Array[base_layer], _parent_layer:base_layer=null):
 	for layer in layers_array:
 		var instance = layer.get_canvas_node()
-		if instance.get_parent():
-			instance.get_parent().remove_child(instance)
-		p.add_child(instance)
-		_placed.append(instance)
+		var placed = layer.get_render_node() # The node, or the effect groups holding it
+		if placed.get_parent():
+			placed.get_parent().remove_child(placed)
+		p.add_child(placed)
+		_placed.append(placed)
 		layer.refresh()
 		render(instance, layer.children, layer) # Add Children
 		instance.owner = self

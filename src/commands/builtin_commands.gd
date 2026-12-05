@@ -164,6 +164,19 @@ static func register_all(r):
 	layer_set.open_params = true
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
+	# --- layer effects (color corrections and blur, drawn live: the pixels don't change)
+	r.register("layer.effect_add", "Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma or blur. Its setting is then a layer setting named like the effect (\"saturation\", or \"saturation_2\" for a second one): change it with layer.set, switch it off with <name>_enabled=false.",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": LayerEffects.TYPES.keys()}),
+		MTCommand.param("value", "string", "its setting, a number (empty: the effect's default)", "")],
+		func(a): return layer_effect_add(a)).with_result("the effect's setting name") \
+		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12"])
+	r.register("layer.effect_remove", "Removes an effect from a layer (undoable).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("effect", "string", "the effect's setting name (see layer.effect_list)")],
+		func(a): return layer_effect_remove(a)).with_examples(["layer.effect_remove layer=sky effect=blur"])
+	r.register("layer.effect_list", "A layer's effects, first to last (each one works on what the previous ones made).",
+		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_effect_list(a)) \
+		.with_result("[{name, type, value, enabled}]")
+
 	# --- pixel selection
 	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
 	r.register("selection.rect", "Selects a rectangle of pixels. Painting and fills then only change selected pixels.",
@@ -473,6 +486,41 @@ static func project_save(a : Dictionary):
 		project.save_path = a.path
 	return project.save_path if project.save_project() else MTCommand.fail("Couldn't save to " + project.save_path)
 
+static func _effect_layer(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var layer := find_layer(a.layer)
+	if layer == null:
+		return MTCommand.fail("No layer named \"%s\" (see layer.list)" % a.layer)
+	if !layer.supports_effects():
+		return MTCommand.fail("\"%s\" can't have effects (lights and reference layers draw no picture of their own)" % a.layer)
+	return layer
+
+static func layer_effect_add(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var type : String = LayerEffects.TYPES.keys()[a.type] if a.type is int else str(a.type) # (Enums come as their index)
+	var effect_name : String = layer.add_effect(type)
+	if str(a.value) != "":
+		layer.set(effect_name, float(a.value))
+	return effect_name
+
+static func layer_effect_remove(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	if !layer.remove_effect(a.effect):
+		return MTCommand.fail("\"%s\" has no effect named \"%s\" (see layer.effect_list)" % [a.layer, a.effect])
+	return true
+
+static func layer_effect_list(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var names := LayerEffects.names(layer.effects)
+	var result := []
+	for i in names.size():
+		var effect : Dictionary = layer.effects[i]
+		result.append({"name": names[i], "type": effect.type, "value": effect.value, "enabled": effect.get("enabled", true)})
+	return result
+
 static func project_pack(a : Dictionary):
 	if _needs_project(): return _needs_project()
 	var path : String = a.path
@@ -490,7 +538,7 @@ static func canvas_snapshot(a : Dictionary):
 			return MTCommand.fail("\"%s\" isn't a paint (RASTER) layer, snapshot the whole canvas instead" % a.layer)
 		image = layer.get_image()
 	else:
-		image = mt_globals.main_window.app_render.get_texture().get_image()
+		image = await mt_globals.main_window.get_canvas_image() # Straight colors, as PNGs store them
 	if a.max_size > 0 and maxi(image.get_width(), image.get_height()) > a.max_size:
 		var factor := float(a.max_size) / maxi(image.get_width(), image.get_height())
 		image.resize(maxi(1, int(image.get_width() * factor)), maxi(1, int(image.get_height() * factor)), Image.INTERPOLATE_LANCZOS)
@@ -646,6 +694,10 @@ static func _description_of(object : Object, property : String) -> String:
 		var descriptions : Dictionary = object.get_property_descriptions()
 		if descriptions.has(property):
 			return descriptions[property]
+	if object is base_layer:
+		var effect_descriptions : Dictionary = object._effect_descriptions()
+		if effect_descriptions.has(property):
+			return effect_descriptions[property]
 	return property.capitalize()
 
 static func color_pick(a : Dictionary):

@@ -161,6 +161,7 @@ func get_inspector_properties() -> Array:
 	PropertiesView.append(PropertiesGroups)
 	PropertiesView.append(PropertiesToShow)
 	_shadow_inspector_properties(PropertiesView)
+	_effects_inspector_properties(PropertiesView)
 	return PropertiesView
 
 ## Init Functions used for creating a new layer out of this layer type
@@ -661,3 +662,156 @@ func _normal_inspector_properties(view : Array) -> void:
 		view[1]["normal_map_kind,Colors (normal map),Brightness (height map)"] = "Lighting"
 		if normal_map_kind == E_NORMAL_KIND.HEIGHT:
 			view[1]["height_strength:minvalue:0.5:maxvalue:64.0:step:0.5"] = "Lighting"
+
+# -----------------------------------------------------------------------
+#        Effects: color corrections and blur on the layer (Phase 9)
+# -----------------------------------------------------------------------
+
+## The layer's effects, first to last: [{type, value, enabled}] (types: LayerEffects.TYPES).
+## They change the layer as drawn (with its children), not its pixels. Set the whole list to
+## change it (that's how undo does it); each effect's setting is also a layer setting named like
+## the effect ("saturation", "blur_2"...), with "<name>_enabled" to switch it off.
+@export var effects : Array = []:
+	set(v):
+		var was_active := _effects != null and _effects.active()
+		effects = v
+		if _effects == null and !effects.is_empty():
+			_effects = LayerEffects.new(self)
+		if _effects:
+			_effects.update()
+			if _effects.active() != was_active:
+				_effects_placement_changed()
+		emit_changed()
+var _effects : LayerEffects
+
+## Whether effects can go on this layer (not on lights, which draw no picture of their own).
+func supports_effects() -> bool:
+	return true
+
+## What the canvas places for this layer: its node, or the outermost effect group holding it.
+func get_render_node() -> Node:
+	var node := get_canvas_node()
+	if _effects and _effects.active():
+		return _effects.wrap(node)
+	if _effects:
+		_effects.unwrap(node)
+	return node
+
+## The layer went from no effects to effects (or back): the canvas places it again.
+func _effects_placement_changed() -> void:
+	if !parent_project or ProjectsManager.current_project != parent_project:
+		return
+	var canvas = mt_globals.main_window.get_node_or_null("AppRender/Canvas") if mt_globals.main_window else null
+	if canvas:
+		canvas.rerender.call_deferred()
+
+## Adds an effect (one undo step) and returns its setting's name.
+func add_effect(type : String) -> String:
+	var list := effects.duplicate(true)
+	list.append(LayerEffects.make(type))
+	_set_effects_with_undo(list, "Add " + LayerEffects.TYPES[type].label)
+	return LayerEffects.names(list)[list.size() - 1]
+
+## Removes the effect with this name (one undo step). False if there's none.
+func remove_effect(effect_name : String) -> bool:
+	var index := LayerEffects.names(effects).find(effect_name)
+	if index < 0:
+		return false
+	var list := effects.duplicate(true)
+	list.remove_at(index)
+	_set_effects_with_undo(list, "Remove " + effect_name.capitalize())
+	return true
+
+func _set_effects_with_undo(list : Array, action_name : String) -> void:
+	if !parent_project:
+		effects = list
+		return
+	var history : ProjectHistory = parent_project.history
+	history.create_action(action_name)
+	history.add_do_property(self, "effects", list)
+	history.add_undo_property(self, "effects", effects.duplicate(true))
+	history.commit_action()
+
+## The effect a setting name is about and what of it: [index, "value" / "enabled" / "remove"],
+## or [] for other names.
+func _effect_setting(property : String) -> Array:
+	if effects.is_empty():
+		return []
+	var names := LayerEffects.names(effects)
+	var index := names.find(property)
+	if index >= 0:
+		return [index, "value"]
+	if property.ends_with("_enabled"):
+		index = names.find(property.trim_suffix("_enabled"))
+		if index >= 0:
+			return [index, "enabled"]
+	if property.begins_with("remove_") and property.ends_with("_function"):
+		index = names.find(property.trim_prefix("remove_").trim_suffix("_function"))
+		if index >= 0:
+			return [index, "remove"]
+	return []
+
+func _get(property : StringName):
+	if property == &"add_effect_function":
+		return _open_add_effect_menu if supports_effects() else null
+	var setting := _effect_setting(property)
+	if setting.is_empty():
+		return null
+	var effect : Dictionary = effects[setting[0]]
+	match setting[1]:
+		"value": return float(effect.value)
+		"enabled": return bool(effect.get("enabled", true))
+		_: return remove_effect.bind(LayerEffects.names(effects)[setting[0]])
+
+func _set(property : StringName, value) -> bool:
+	var setting := _effect_setting(property)
+	if setting.is_empty() or setting[1] == "remove":
+		return false
+	var list := effects.duplicate(true)
+	if setting[1] == "value":
+		var type : Dictionary = LayerEffects.TYPES.get(list[setting[0]].type, {})
+		list[setting[0]].value = clampf(float(value), type.get("min", -INF), type.get("max", INF))
+	else:
+		list[setting[0]].enabled = bool(value)
+	effects = list
+	return true
+
+## The "Add effect" button: a menu of the effects at the pointer.
+func _open_add_effect_menu() -> void:
+	var menu := PopupMenu.new()
+	var types := LayerEffects.TYPES.keys()
+	for type in types:
+		menu.add_item(LayerEffects.TYPES[type].label)
+	menu.id_pressed.connect(func(id): add_effect(types[id]))
+	menu.popup_hide.connect(menu.queue_free)
+	mt_globals.main_window.add_child(menu)
+	menu.popup(Rect2i(Vector2i(mt_globals.main_window.get_global_mouse_position()), Vector2i.ZERO))
+
+## One group per effect (its setting, on/off, remove), then "Add effect". Their groups start with
+## "Effect" (the Properties panel shows them last).
+func _effects_inspector_properties(view : Array) -> void:
+	if !supports_effects():
+		return
+	var names := LayerEffects.names(effects)
+	for i in effects.size():
+		var type : Dictionary = LayerEffects.TYPES.get(effects[i].get("type", ""), {})
+		if type.is_empty():
+			continue
+		var group : String = "Effect: " + names[i].capitalize()
+		view[0].append(group)
+		view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [names[i], type.min, type.max, type.step]] = group
+		view[1][names[i] + "_enabled"] = group
+		view[1]["remove_%s_function" % names[i]] = group
+	view[0].append("Effects")
+	view[1]["add_effect_function"] = "Effects"
+
+## Descriptions of the effect settings, for get_property_descriptions().
+func _effect_descriptions() -> Dictionary:
+	var result := {}
+	var names := LayerEffects.names(effects)
+	for i in effects.size():
+		var type : Dictionary = LayerEffects.TYPES.get(effects[i].get("type", ""), {})
+		if !type.is_empty():
+			result[names[i]] = "%s effect: %s" % [type.label, type.desc]
+			result[names[i] + "_enabled"] = "the %s effect is on" % type.label.to_lower()
+	return result

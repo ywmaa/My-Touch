@@ -690,12 +690,36 @@ func _on_export_id_pressed(id) -> void:
 			export_png_image()
 		"jpeg":
 			export_jpeg_image()
+const _STRAIGHT_ALPHA_SHADER := "shader_type canvas_item;\nrender_mode blend_disabled, unshaded;\nvoid fragment() {\n\tvec4 c = texture(TEXTURE, UV);\n\tCOLOR = c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);\n}\n"
+
+## The canvas picture for image files: with straight colors, as PNG and JPEG store them. The
+## canvas keeps its pixels premultiplied (half-transparent red is dark red at half alpha); saved
+## as they are, soft edges and blurs came out too dark. A one-off GPU pass divides them back.
+func get_canvas_image() -> Image:
+	await RenderingServer.frame_post_draw # The latest changes rendered
+	var viewport := SubViewport.new()
+	viewport.size = app_render.size
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var rect := TextureRect.new()
+	rect.texture = app_render.get_texture()
+	rect.size = Vector2(app_render.size)
+	rect.material = ShaderMaterial.new()
+	var shader := Shader.new()
+	shader.code = _STRAIGHT_ALPHA_SHADER
+	(rect.material as ShaderMaterial).shader = shader
+	viewport.add_child(rect)
+	add_child(viewport)
+	await RenderingServer.frame_post_draw
+	var image := viewport.get_texture().get_image()
+	viewport.queue_free()
+	return image
+
 func export_png_image():
 	if !ProjectsManager.current_project:
 		return
 	if MTStorage.is_web(): # Browsers can't pick a save location, download it
-		await RenderingServer.frame_post_draw
-		MTStorage.web_download($AppRender.get_texture().get_image().save_png_to_buffer(), get_export_file_name("png"))
+		MTStorage.web_download((await get_canvas_image()).save_png_to_buffer(), get_export_file_name("png"))
 		return
 	# Prompt for a target PNG file
 	var dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
@@ -708,20 +732,13 @@ func export_png_image():
 	var files = await dialog.select_files()
 	if files.size() != 1:
 		return
-	# Generate the image
-	var rendering_window : Viewport = $AppRender
-	var image : Image = Image.new() #create(graph_edit.canvas_size.x,graph_edit.canvas_size.y,true,Image.FORMAT_BPTC_RGBA)
-	# Wait until the frame has finished before getting the texture.
-	await RenderingServer.frame_post_draw
-	image = rendering_window.get_texture().get_image()
-	image.save_png(files[0])
+	(await get_canvas_image()).save_png(files[0])
 	
 func export_jpeg_image():
 	if !ProjectsManager.current_project:
 		return
 	if MTStorage.is_web(): # Browsers can't pick a save location, download it
-		await RenderingServer.frame_post_draw
-		MTStorage.web_download($AppRender.get_texture().get_image().save_jpg_to_buffer(), get_export_file_name("jpeg"))
+		MTStorage.web_download((await get_canvas_image()).save_jpg_to_buffer(), get_export_file_name("jpeg"))
 		return
 	# Prompt for a target PNG file
 	var dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
@@ -734,13 +751,7 @@ func export_jpeg_image():
 	var files = await dialog.select_files()
 	if files.size() != 1:
 		return
-	# Generate the image
-	var rendering_window : Viewport = $AppRender
-	var image : Image = Image.new()
-	# Wait until the frame has finished before getting the texture.
-	await RenderingServer.frame_post_draw
-	image = rendering_window.get_texture().get_image()
-	image.save_jpg(files[0])
+	(await get_canvas_image()).save_jpg(files[0])
 
 ## Project name with [param extension], used for web downloads.
 func get_export_file_name(extension: String) -> String:

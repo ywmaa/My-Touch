@@ -505,7 +505,21 @@ Canvas:
 
 ## Phase 9: post-processing and nodes (requested 2026-12-05)
 
-- ⬜ **Post-processing: color correction per layer or for the whole canvas.**
+- 🚧 **Post-processing: color correction per layer or for the whole canvas.**
+  - ✅ **Effects on a layer** (2026-12-06): Exposure, Contrast, Saturation, Gamma and Blur, added
+    from the Properties panel ("Add Effect": one group per effect with its setting, on/off and
+    Remove, after the layer's own settings) or `layer.effect_add / effect_remove / effect_list`;
+    each effect's setting is a layer setting (`layer.set layer=sky saturation=1.5 blur=8`).
+    Drawn live (the pixels don't change), with the layer's children, saved with the project,
+    undoable. The layer's node goes in a CanvasGroup drawing it through one generated shader.
+    Godot ignores the shader of a CanvasGroup inside another one, so: all blurs add up into one,
+    applied before the color effects (a 7 x 7 Gaussian read from the group's mipmaps, one pass);
+    and a layer inside a layer that has effects loses its own effects (to fix with the nodes).
+    Lights and reference layers take no effects. Also fixed on the way: exported images (PNG,
+    JPEG, `project.export_png`) saved the canvas's premultiplied pixels, so half-transparent
+    parts came out too dark.
+  - ⬜ Curves (a curve editor in the Properties panel), the post-process layer (effects on
+    everything below it), the node graph.
   - Edited mainly through **nodes**: every layer has its own node graph, similar to Blender's
     shader nodes. The **post-process layer** is only a quick way to add an effect.
   - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.
