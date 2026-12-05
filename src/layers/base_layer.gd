@@ -76,7 +76,15 @@ func get_scale():
 	return main_object.scale
 
 
-@export var name : String
+## Other layers link to this one by name (normal maps, light textures): a rename updates them.
+@export var name : String:
+	set(v):
+		var old_name := name
+		name = v
+		if old_name != "" and old_name != v and parent_project and parent_project.layers_container:
+			for layer in parent_project._all_layers(parent_project.layers_container.layers):
+				if layer != self:
+					layer._layer_renamed(old_name, v)
 @export var type : LAYER_TYPE = LAYER_TYPE.BASE
 @export var hidden : bool :
 	set(new_hidden):
@@ -521,6 +529,11 @@ var normal_map : int:
 	set(v):
 		var choices := _normal_map_choices()
 		normal_map_layer = choices[v - 1] if v >= 1 and v <= choices.size() else ""
+
+## Another layer was renamed: links to it follow.
+func _layer_renamed(old_name : String, new_name : String) -> void:
+	if normal_map_layer == old_name:
+		normal_map_layer = new_name
 
 ## Paint and image layers can have a normal map and be one.
 func supports_normal_map() -> bool:

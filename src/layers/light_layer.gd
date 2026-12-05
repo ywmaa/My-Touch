@@ -88,6 +88,11 @@ var light_texture : int:
 var holder : _LightHolder = _LightHolder.new()
 var light : Light2D
 static var _shape_textures : Dictionary = {} # E_SHAPE -> Texture2D, made on first use
+## A paint layer's pixels as the light's texture: lights can't use its viewport texture, so a copy,
+## updated when the pixels change.
+var _cookie_source : WeakRef
+var _cookie_texture : ImageTexture
+var _cookie_refresh_queued := false
 
 func init(_name: String, project: Project, parent_layer: base_layer = null):
 	name = _name
@@ -133,6 +138,37 @@ func _rebuild_light():
 	holder.add_child(light)
 	_apply()
 
+func _cookie_from_pixels(source : raster_layer) -> Texture2D:
+	var current : raster_layer = _cookie_source.get_ref() if _cookie_source else null
+	if current != source:
+		if current and current.pixels_changed.is_connected(_queue_cookie_refresh):
+			current.pixels_changed.disconnect(_queue_cookie_refresh)
+		source.pixels_changed.connect(_queue_cookie_refresh)
+		_cookie_source = weakref(source)
+		_cookie_texture = null
+	if _cookie_texture == null:
+		var image := source.get_image()
+		if image == null or image.is_empty():
+			return _shape_texture(E_SHAPE.SOFT)
+		_cookie_texture = ImageTexture.create_from_image(image)
+	return _cookie_texture
+
+func _queue_cookie_refresh() -> void:
+	if !_cookie_refresh_queued:
+		_cookie_refresh_queued = true
+		_refresh_cookie.call_deferred()
+
+## Once per frame at most, however many changes landed.
+func _refresh_cookie() -> void:
+	_cookie_refresh_queued = false
+	var source : raster_layer = _cookie_source.get_ref() if _cookie_source else null
+	if source == null or _cookie_texture == null:
+		return
+	var image := source.get_image()
+	if image and !image.is_empty():
+		_cookie_texture.set_image(image)
+		_apply() # Its size may have changed (grown pixels): the scale follows
+
 ## The built-in shapes' textures (white, alpha = how much light), centered on the light.
 static func _shape_texture(shape : E_SHAPE) -> Texture2D:
 	if _shape_textures.has(shape):
@@ -169,10 +205,17 @@ static func _shape_texture(shape : E_SHAPE) -> Texture2D:
 	_shape_textures[shape] = texture
 	return texture
 
+func _layer_renamed(old_name : String, new_name : String) -> void:
+	super._layer_renamed(old_name, new_name)
+	if light_texture_layer == old_name:
+		light_texture_layer = new_name
+
 ## The point light's texture: the shape's, or the chosen layer's pixels (soft until there is one).
 func _point_texture() -> Texture2D:
 	if light_shape == E_SHAPE.LAYER:
 		var source := _pixel_layer_named(light_texture_layer)
+		if source is raster_layer:
+			return _cookie_from_pixels(source)
 		if source:
 			return source.get_normal_source_texture()
 		return _shape_texture(E_SHAPE.SOFT)

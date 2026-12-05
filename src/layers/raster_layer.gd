@@ -59,6 +59,8 @@ var _pending_fills : Array[Callable] = []
 
 ## Emitted when a finished stroke has been merged into the pixels (and its undo step added).
 signal stroke_merged
+## Emitted when the pixels changed (painting, fills, undo, loading, growing), once drawn.
+signal pixels_changed
 
 ## Shared by all raster layers (one stroke at a time), created on first use.
 static var _stroke_buffer : SubViewport
@@ -205,6 +207,7 @@ func _draw_once(nodes : Array) -> void:
 	await _draw_once_into(pixels, nodes)
 	_pending_draws -= 1
 	_dirty = true
+	pixels_changed.emit()
 
 static func _draw_once_into(viewport : SubViewport, nodes : Array) -> void:
 	if !viewport.is_inside_tree(): # Only renders in the tree (e.g. a layer loading)
@@ -543,6 +546,7 @@ func _move_pixels(from : Rect2i, to : Rect2i) -> void:
 		_apply_stroke_placement()
 	_resizing = false
 	_dirty = true
+	pixels_changed.emit()
 	if cast_shadow:
 		shadow_content_changed()
 
