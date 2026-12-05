@@ -34,6 +34,7 @@ func _ready() -> void:
 	_add_rulers()
 	_painting_sliders = PaintingSliders.new()
 	add_child(_painting_sliders)
+	ToolsManager.canvas_views.append(self)
 	touch_gestures = CanvasTouchGestures.new()
 	touch_gestures.graph = self
 	add_child(touch_gestures)
@@ -151,6 +152,7 @@ func _on_mouse_exited():
 
 func _exit_tree():
 	ToolsManager.active_canvas.erase(self)
+	ToolsManager.canvas_views.erase(self)
 
 # -----------------------------------------------------------------------
 #                      Rulers along the top and the left

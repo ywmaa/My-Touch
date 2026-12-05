@@ -58,6 +58,9 @@ var painting_mode : bool = false:
 ## Controls drawn over the canvas view (the painting mode sliders): pressing on them doesn't use
 ## the tools.
 var canvas_overlays : Array[Control] = []
+## The canvas views (graphs register themselves): a finger landing anywhere else never presses
+## on the canvas, even while the canvas still counts as hovered (touch moves the pointer late).
+var canvas_views : Array[Control] = []
 
 ## Whether the toolbar shows the tool now.
 func is_tool_shown(tool : ToolBase) -> bool:
@@ -69,6 +72,15 @@ func select_tool(p_tool_name : String) -> void:
 	var tool := get_tool(p_tool_name)
 	if tool:
 		assign_tool(p_tool_name, TOOLS.find(tool))
+
+## Whether a window position is on a canvas view, not on something drawn over it.
+func is_on_canvas_view(at : Vector2) -> bool:
+	if is_over_canvas_overlay(at):
+		return false
+	for view in canvas_views:
+		if is_instance_valid(view) and view.is_visible_in_tree() and view.get_global_rect().has_point(at):
+			return true
+	return false
 
 func is_over_canvas_overlay(at = null) -> bool:
 	for overlay in canvas_overlays:
@@ -108,6 +120,8 @@ var _touch_press_since : int = 0
 var _touch_gesture : bool = false # Two or more fingers since the first one landed
 var _press_frame : int = -1 # The frame a held finger press counts as pressed
 var _release_after_press : bool = false # The finger lifted before its press counted
+## The frame a finger landed off the canvas (on the toolbar, a panel): its press isn't the canvas'.
+var _off_canvas_press_frame : int = -1
 ## Canvas position where the finger landed (set by the canvas on the press): strokes start
 ## there, not where the press counted.
 var touch_press_position : Vector2 = Vector2.INF
@@ -119,6 +133,8 @@ var _on_touch_press : Array[Callable] = []
 func canvas_press_started() -> bool:
 	if _press_frame == Engine.get_process_frames():
 		return true
+	if _off_canvas_press_frame == Engine.get_process_frames():
+		return false
 	if _touch_press_pending or _touch_gesture:
 		return false
 	return Input.is_action_just_pressed("mouse_left")
@@ -141,7 +157,13 @@ func _watch_touches(event : InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_fingers[event.index] = event.position
-			if _fingers.size() == 1:
+			if _fingers.size() == 1 and !is_on_canvas_view(event.position):
+				# E.g. dragging a color from the toolbar: never a press on the canvas
+				_off_canvas_press_frame = Engine.get_process_frames()
+				_touch_press_pending = false
+				_touch_gesture = false
+				_on_touch_press.clear()
+			elif _fingers.size() == 1:
 				_touch_press_pending = true
 				_touch_press_since = Time.get_ticks_msec()
 				_touch_gesture = false
@@ -186,6 +208,9 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 func handle_image_input(event) -> bool:
 	
 	if event is InputEventKey: return false
+	# A canceled touch (Android turns a long press into a right click) isn't a release: the stroke
+	# isn't done, the finger may be picking a color instead (see CanvasTouchGestures)
+	if event is InputEventMouseButton and event.canceled: return false
 
 	if !current_project:
 		return false
