@@ -104,6 +104,12 @@ func _notification(what: int) -> void:
 			config.save("user://cache.ini") # Also keeps window size, recent folders... set elsewhere
 
 func _ready():
+	# Phones: bigger touch targets, popups that fit the screen, held tabs drag (--touch-ui tries it
+	# on a computer)
+	if TouchUI.is_touch_device() or OS.get_cmdline_user_args().has("--touch-ui"):
+		var touch_ui := TouchUI.new()
+		add_child(touch_ui)
+		touch_ui.setup([load("res://UI/theme/dark.tres") as Theme])
 	# Every color picker opens as an HSV wheel (also those Godot makes inside color buttons),
 	# set once when it's made, so a shape picked in it afterwards stays
 	get_tree().node_added.connect(func(node : Node):
