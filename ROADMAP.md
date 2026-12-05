@@ -145,8 +145,8 @@ Design:
   saved with the project, `guide.*` commands, the Selection tool snaps. Brush strokes (vector and
   paint) snap point by point, so a stroke along a guide comes out straight; the Move tool snaps
   the moved layers' edges or center (the drag is kept unsnapped, so pulling past a guide lets
-  go smoothly). Not done: fills (snapping the click does nothing; see the questions below),
-  scale and rotate.
+  go smoothly). Bucket setting "Guides as walls" (off by default): fills stop at the shown
+  guides. Not done: scale and rotate.
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.

@@ -239,6 +239,7 @@ _accepts other parameters_
 | `fill_mode` | enum: Contiguous / Global |  | Contiguous: the connected area under the point; Global: every matching pixel |
 | `tolerance` | float (0.0 to 1.0) |  | how different a color can be and still be filled (0 exact, 1 everything) |
 | `grow` | int (0.0 to 4.0) |  | pixels the fill grows under line edges, so no light gap is left |
+| `guides_as_walls` | bool |  | fills stop at the guides (when guides are shown), as if they were lines on the canvas |
 | `drawing_color1` | color |  | fill color |
 | `drawing_color2` | color |  | second color (swap) |
 

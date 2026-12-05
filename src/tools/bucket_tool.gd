@@ -8,6 +8,8 @@ var fill_mode : E_FILL_MODE = E_FILL_MODE.CONTIGUOUS
 var tolerance := 0.1
 ## Grows the fill under the soft edges of the lines, so no light halo is left between them.
 var grow := 1
+## Fills stop at the guides (shown ones), as if they were lines drawn on the canvas.
+var guides_as_walls := false
 var drawing_color1 := Color.BLACK
 var drawing_color2 := Color.WHITE
 var switch_color_function : Callable = switch_color
@@ -28,6 +30,7 @@ func get_inspector_properties():
 	PropertiesToShow["fill_mode,Contiguous,Global"] = "Settings"
 	PropertiesToShow["tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["grow:minvalue:0:maxvalue:4:step:1"] = "Settings"
+	PropertiesToShow["guides_as_walls"] = "Settings"
 	PropertiesToShow["drawing_color1"] = "Color"
 	PropertiesToShow["drawing_color2"] = "Color"
 	PropertiesToShow["switch_color_function"] = "Color"
@@ -80,6 +83,8 @@ func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -
 	var p_grow := grow
 	var p_tolerance := tolerance
 	var selected := project.selection.get_alpha_bytes() # Fills stay inside the pixel selection
+	if guides_as_walls:
+		selected = _with_guide_walls(selected, canvas_image.get_size(), project)
 	# Big areas take a moment, compute them off the main thread so the app doesn't freeze
 	filling = true
 	fill_task = WorkerThreadPool.add_task(func():
@@ -87,6 +92,30 @@ func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -
 		_finish_fill.call_deferred(result, project, start, color, p_grow, p_animate)
 	, false, "Bucket Fill")
 	return true
+
+## The selection bytes (one per canvas pixel, 0 = never filled) with the guides' pixel rows and
+## columns closed. Without a selection, everything else is open. The fill's grow then covers
+## the closed line from both sides.
+static func _with_guide_walls(selected : PackedByteArray, size : Vector2i, project : Project) -> PackedByteArray:
+	if project.guides.is_empty() or !mt_globals.get_config("show_guides"):
+		return selected
+	var bytes := selected.duplicate()
+	if bytes.size() != size.x * size.y:
+		bytes = PackedByteArray()
+		bytes.resize(size.x * size.y)
+		bytes.fill(255)
+	for guide in project.guides:
+		var at := int(roundf(guide.position))
+		if guide.vertical and at >= 0 and at < size.x:
+			for y in size.y:
+				bytes[y * size.x + at] = 0
+		elif !guide.vertical and at >= 0 and at < size.y:
+			_close_row(bytes, at, size.x)
+	return bytes
+
+static func _close_row(bytes : PackedByteArray, row : int, width : int) -> void:
+	for x in width:
+		bytes[row * width + x] = 0
 
 ## Set while a fill is being computed, further clicks are ignored until it's done.
 var filling : bool = false
@@ -100,6 +129,12 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 		fill_done.emit(false)
 		return
 	var rect : Rect2i = result.rect
+	if guides_as_walls and p_grow > 0:
+		# Room around the mask, so its grow covers the guide's own pixel line (closed while filling)
+		var padded := Image.create(mask.get_width() + p_grow * 2, mask.get_height() + p_grow * 2, false, mask.get_format())
+		padded.blit_rect(mask, Rect2i(Vector2i.ZERO, mask.get_size()), Vector2i(p_grow, p_grow))
+		mask = padded
+		rect = rect.grow(p_grow)
 
 	var layer := ToolsManager.get_paint_layer()
 	if layer is raster_layer: # Pixels: the fill is drawn into the layer (it adds the undo step)
@@ -156,6 +191,7 @@ func get_property_descriptions() -> Dictionary:
 		"fill_mode": "Contiguous: the connected area under the point; Global: every matching pixel",
 		"tolerance": "how different a color can be and still be filled (0 exact, 1 everything)",
 		"grow": "pixels the fill grows under line edges, so no light gap is left",
+		"guides_as_walls": "fills stop at the guides (when guides are shown), as if they were lines on the canvas",
 		"drawing_color1": "fill color",
 		"drawing_color2": "second color (swap)",
 	}
