@@ -5,7 +5,7 @@ extends Control
 ## - two-finger tap: undo; three-finger tap: redo
 ## - one finger held still: picks the color under it (shown above the finger, drag to pick
 ##   elsewhere, lifting it makes it the current color); a finger that moves first paints as usual
-## - a quick pinch outwards: fits the whole canvas in view and resets the rotation (slower
+## - a quick pinch, in or out: fits the whole canvas in view and resets the rotation (slower
 ##   pinches zoom as usual, see Camera2D)
 ## Lays over the view without taking any input: it only watches the touches.
 
@@ -15,9 +15,9 @@ const TAP_MSEC := 300
 const SLOP := 24.0
 ## How long a finger stays still before it picks a color.
 const HOLD_MSEC := 450
-## A pinch that grows this much within QUICK_PINCH_MSEC fits the canvas.
-const QUICK_PINCH_RATIO := 1.6
-const QUICK_PINCH_MSEC := 400
+## A pinch that grows (or shrinks) this much within QUICK_PINCH_MSEC fits the canvas.
+const QUICK_PINCH_RATIO := 1.5
+const QUICK_PINCH_MSEC := 500
 ## The picked color is shown this far above the finger, so the finger doesn't hide it.
 const LOUPE_OFFSET := Vector2(0, -90)
 const LOUPE_RADIUS := 34.0
@@ -31,6 +31,9 @@ var _moved : bool = false
 var _on_canvas : bool = false
 var _pinch_start_distance : float = 0.0
 var _pinch_start_msec : int = 0
+## How far apart the two fingers got, at most and at least, compared to the start.
+var _pinch_widest : float = 1.0
+var _pinch_narrowest : float = 1.0
 var _picking : bool = false
 var _pick_image : Image
 var _picked_color := Color.TRANSPARENT
@@ -58,6 +61,8 @@ func _on_touch(index : int, at : Vector2, pressed : bool, now : int) -> void:
 		if _touches.size() == 2:
 			_pinch_start_distance = _finger_distance()
 			_pinch_start_msec = now
+			_pinch_widest = 1.0
+			_pinch_narrowest = 1.0
 		if _touches.size() > 1 and _picking: # A second finger: not a pick after all
 			_stop_picking(false)
 	elif _touches.has(index):
@@ -73,6 +78,10 @@ func _on_drag(index : int, at : Vector2) -> void:
 	_touches[index].position = at
 	if at.distance_to(_touches[index].start) > SLOP:
 		_moved = true
+	if _touches.size() == 2 and _pinch_start_distance > 0.0:
+		var ratio := _finger_distance() / _pinch_start_distance
+		_pinch_widest = maxf(_pinch_widest, ratio)
+		_pinch_narrowest = minf(_pinch_narrowest, ratio)
 	if _picking and index == _touches.keys()[0]:
 		_pick_at(at)
 
@@ -89,12 +98,15 @@ func _finger_distance() -> float:
 	var points : Array = _touches.values()
 	return points[0].position.distance_to(points[1].position) if points.size() >= 2 else 0.0
 
-## The second finger of a pinch is lifted: was it quick and outwards?
+## A finger of a pinch is lifted: was it quick, and did the fingers spread or close a lot?
 func _check_quick_pinch(now : int, lifted_at : Vector2) -> void:
 	if !_on_canvas or _pinch_start_distance <= 0.0 or now - _pinch_start_msec > QUICK_PINCH_MSEC:
 		return
 	var other : Vector2 = _touches.values()[0].position
-	if lifted_at.distance_to(other) / _pinch_start_distance >= QUICK_PINCH_RATIO:
+	var ratio := lifted_at.distance_to(other) / _pinch_start_distance
+	var widest := maxf(_pinch_widest, ratio)
+	var narrowest := minf(_pinch_narrowest, ratio)
+	if widest >= QUICK_PINCH_RATIO or narrowest <= 1.0 / QUICK_PINCH_RATIO:
 		_most_fingers = 0 # Done, the gesture isn't a tap either
 		fit_view()
 
