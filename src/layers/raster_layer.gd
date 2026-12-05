@@ -604,9 +604,6 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 	var placement := _canvas_to_local() * Transform2D(0.0, Vector2(at))
 	var local_area := placement * Rect2(Vector2.ZERO, mask.get_size()).grow(grow)
 	var rect := Rect2i(local_area.position.floor(), local_area.size.ceil() + Vector2.ONE)
-	var merge := func():
-		var fill := _fill_node(texture, placement, color, grow)
-		_apply_with_undo("Bucket Fill", [fill], rect)
 	if animation_center == Vector2.INF:
 		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect)
 		return
@@ -621,10 +618,19 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 	material.set_shader_parameter("center", animation_center)
 	material.set_shader_parameter("max_radius", max_radius)
 	material.set_shader_parameter("progress", 0.0)
-	var finish := func():
+	# Done: the overlay goes in the same frame the pixels change (they render before the canvas),
+	# so the fill never blinks. The area's "before" (for undo) is read first, while it still shows.
+	# Cut short (another change starts): merged at once, so the changes keep their order
+	var finish := func(at_once := false):
+		var area := rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
+		var reading := _start_region_read(area) if !at_once and area.has_area() and !_undo_busy and !_resizing else null
+		if reading:
+			await RenderingServer.frame_post_draw
+		var before : Image = _finish_region_read(reading) if reading else null
 		if is_instance_valid(overlay):
+			overlay.visible = false
 			overlay.queue_free()
-		merge.call()
+		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect, before)
 	_pending_fills.append(finish)
 	var tween := holder.create_tween()
 	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0,
@@ -646,7 +652,7 @@ func _finish_pending_fills():
 	var fills := _pending_fills.duplicate()
 	_pending_fills.clear()
 	for finish in fills:
-		finish.call()
+		finish.call(true)
 
 # -----------------------------------------------------------------------
 #                               Helper nodes
