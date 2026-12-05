@@ -25,7 +25,17 @@ Constraints that shape every phase:
 
 - ✅ Strokes rebuild once per frame instead of after every point (adding 1500 points went
   from ~270 ms to ~1.3 ms), and textured strokes no longer copy their material on every update
-- ⬜ Profile on Android: a long session with many strokes, and big bucket fills
+- ✅ Profile on Android (2026-12-05, a Mali-G610 phone, 1920x1080 canvas, driven through the
+  live server with `app.performance`):
+  - Vector brush layer: about one draw call per stroke, 94 → 83 FPS from 0 to 200 strokes.
+  - Paint layer: draw calls stay flat, ~72-80 FPS at 200 strokes; a stroke command ~80 ms
+    (including its undo copy); memory grows ~11 MB per 50 strokes (undo images).
+  - Bucket fill: `fill_mask` takes **1.0-1.2 s** for a big region (on a worker thread, so no
+    freeze, but a one-second wait); reading the canvas ~10-17 ms, applying the fill ~50 ms.
+  - Drafts save 2 s after the last change on the main thread (PNG encoding of the layers): one
+    frame of **~350-400 ms** right when the user pauses. Idle frames stay under 25 ms.
+  - Found and fixed: the Android build lacked the INTERNET permission, so the live server's local
+    port could never open.
 - ⬜ Only if profiling shows it: move `ImageFillTools.fill_mask` to a C++ GDExtension
   (~20-50x faster). Costs a native build for each platform, the Web one being the hardest.
 
