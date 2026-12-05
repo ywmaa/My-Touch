@@ -490,8 +490,7 @@ Canvas:
 Answered 2026-12-05: guides as walls is a bucket setting, off by default (done); one "Snap to
 guides" toggle for everything; "Trim Paint Layer" added; layer links follow renames (done);
 spot angle, spot softness and hard softness settings (done); hold to snap stays on with the
-same delay; the niri color picker works.
+same delay; the niri color picker works; vector strokes keep the selection they were drawn in
+(as they already do, like paint layers), no live clipping.
 
-1. **Vector strokes and the selection:** each stroke keeps the selection it was drawn in (like
-   paint layers), versus vector layers clipped live by whatever is selected now (closer to a
-   layer mask; deselecting would show everything again). Explained, waiting for the choice.
+No open questions.
