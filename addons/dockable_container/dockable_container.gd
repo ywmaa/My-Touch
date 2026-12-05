@@ -6,7 +6,7 @@ const SplitHandle := preload("split_handle.gd")
 const DockablePanel := preload("dockable_panel.gd")
 const DragNDropPanel := preload("drag_n_drop_panel.gd")
 
-@export var tab_alignment := TabBar.ALIGNMENT_CENTER:
+@export var tab_alignment := TabBar.ALIGNMENT_LEFT: # Like the Godot editor's docks
 	get:
 		return _tab_align
 	set(value):
@@ -46,7 +46,7 @@ var _panel_container := Container.new()
 var _split_container := Container.new()
 var _drag_n_drop_panel := DragNDropPanel.new()
 var _drag_panel: DockablePanel
-var _tab_align := TabBar.ALIGNMENT_CENTER
+var _tab_align := TabBar.ALIGNMENT_LEFT
 var _tabs_visible := true
 var _use_hidden_tabs_for_min_size := false
 var _current_panel_index := 0

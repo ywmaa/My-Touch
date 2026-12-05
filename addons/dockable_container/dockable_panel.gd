@@ -59,6 +59,17 @@ func set_leaf(value: DockableLayoutPanel) -> void:
 	if get_tab_count() > 0 and value:
 		current_tab = clampi(value.current_tab, 0, get_tab_count() - 1)
 	_leaf = value
+	_update_popup()
+
+
+## The menu button at the right of the tabs (like the Godot editor's docks): the current tab's
+## own menu, when its control has one (get_tab_menu() -> PopupMenu).
+func _update_popup() -> void:
+	if Engine.is_editor_hint():
+		return # The panels' scripts don't run in the editor
+	var ref := get_current_tab_control() as DockableReferenceControl
+	var control: Control = ref.reference_to if ref else null
+	set_popup(control.get_tab_menu() if control and control.has_method("get_tab_menu") else null)
 
 
 func get_leaf() -> DockableLayoutPanel:
@@ -70,11 +81,13 @@ func get_layout_minimum_size() -> Vector2:
 
 
 func _on_tab_selected(tab: int) -> void:
+	_update_popup()
 	if _leaf:
 		_leaf.current_tab = tab
 
 
 func _on_tab_changed(tab: int) -> void:
+	_update_popup()
 	if not _leaf:
 		return
 	var control := get_tab_control(tab)

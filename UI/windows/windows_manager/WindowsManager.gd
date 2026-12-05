@@ -19,6 +19,9 @@ var windows = [
 
 @onready var window_button : OptionButton = $VBoxContainer/WindowOptions
 @onready var panel : PanelContainer = $VBoxContainer/PanelContainer
+## Picks the panel shown here: the menu button at the right of the tabs (see DockablePanel). The
+## option button keeps the choice, hidden, so the tabs are the only row above the panel.
+var _menu := PopupMenu.new()
 
 func _process(_delta):
 	if $VBoxContainer/PanelContainer.get_child_count() == 0:
@@ -26,9 +29,13 @@ func _process(_delta):
 	if name != windows[window_button.get_selected_id()].name:
 		name = windows[window_button.get_selected_id()].name
 func _ready():
+	window_button.visible = false
 	window_button.connect("item_selected",change_window)
 	for window in windows:
 		window_button.add_item(window.name)
+		_menu.add_radio_check_item(window.name)
+	_menu.id_pressed.connect(change_window)
+	add_child(_menu)
 	change_window(init_window)
 
 
@@ -39,4 +46,10 @@ func change_window(index:int):
 		child.queue_free()
 	panel.add_child(windows[index].scene.instantiate())
 	window_button.select(index)
+	for i in _menu.item_count:
+		_menu.set_item_checked(i, i == index)
+
+## The dock's tab menu (DockablePanel shows it at the right of the tabs).
+func get_tab_menu() -> PopupMenu:
+	return _menu
 	

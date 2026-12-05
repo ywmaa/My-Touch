@@ -924,12 +924,8 @@ func set_painting_mode(on : bool) -> void:
 			layout.set_control_hidden(tab, graph_kept or !is_graph)
 			if is_graph and !graph_kept:
 				graph_kept = true
-				tab.window_button.visible = false # Its panel picker
 		layout.tabs_visible = false
 	else:
-		for tab in layout.get_tabs():
-			if tab is window_manager:
-				tab.window_button.visible = true
 		layout.tabs_visible = true
 		if _layout_before_painting:
 			layout.set_layout(_layout_before_painting)
