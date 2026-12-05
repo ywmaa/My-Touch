@@ -145,7 +145,7 @@ static func _show(caster : Dictionary, receiver : Dictionary, pair : Dictionary,
 static func _set_masks(caster : Dictionary, entries : Array, canvas_inverse : Transform2D) -> void:
 	var shadow_sprite : Sprite2D = caster.layer._shadow_sprite
 	var material := shadow_sprite.material as ShaderMaterial
-	if material == null or (entries.is_empty() and int(material.get_shader_parameter("receiver_count")) == 0):
+	if material == null or (entries.is_empty() and _mask_count(material) == 0):
 		return
 	var count := mini(entries.size(), MAX_MASKS)
 	var cuts := PackedFloat32Array()
@@ -184,7 +184,7 @@ static func _set_masks(caster : Dictionary, entries : Array, canvas_inverse : Tr
 ## Back to an ordinary ground shadow.
 static func _clear_masks(layer : base_layer) -> void:
 	var material := layer._shadow_sprite.material as ShaderMaterial
-	if material and int(material.get_shader_parameter("receiver_count")) != 0:
+	if material and _mask_count(material) != 0:
 		material.set_shader_parameter("receiver_count", 0)
 
 ## A transform's rows, for shaders: dot(row, vec3(p, 1)) is the result's x (or y).
@@ -193,3 +193,8 @@ static func _row_x(t : Transform2D) -> Vector3:
 
 static func _row_y(t : Transform2D) -> Vector3:
 	return Vector3(t.x.y, t.y.y, t.origin.y)
+
+## Receivers the caster's ground shadow is masked by now (null until first set: 0).
+static func _mask_count(material : ShaderMaterial) -> int:
+	var count = material.get_shader_parameter("receiver_count")
+	return int(count) if count != null else 0
