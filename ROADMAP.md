@@ -418,6 +418,14 @@ Projects and history:
   (drafts, recent projects with thumbnails, examples) over the whole window, with New canvas and
   Open file; it goes away as soon as any project is open. Runs for scripts and agents
   (`--run-file`, `--live-server`, `--mcp`) still start with a canvas.
+- ✅ **A start window like Blender's** (2026-12-06, replaces the projects view above and the
+  separate File > Projects window and welcome card): the app opens with a new canvas and, over
+  it, a window with the artwork on top (icon, name, version, the artist's credit) and below it
+  New canvas / Open file, the drafts and recent projects (a click opens one; right-click or a long
+  press: Open, Save as, Delete draft) and the examples when there's room. File > Projects...
+  opens it too. Always centered and as big as fits (up to 900 x 780), following the window when
+  it's resized or turned; narrow screens get one column without the examples. It closes on a
+  click outside or once a project is opened in any way.
 - ✅ **Thumbnails for saved projects** too: every save writes one (kept in the app data under
   `thumbnails/`, named by the project's path, so the user's folders get no extra files), and the
   Recent projects list in File > Projects shows them like the drafts.

@@ -244,14 +244,10 @@ func _ready():
 	$VBoxContainer/TopBar.move_child(live_indicator, $VBoxContainer/TopBar/VSeparator.get_index())
 
 	do_load_projects(OS.get_cmdline_args())
-	# Started without a project to open: the projects to pick from if there are any, else a new
-	# canvas. Runs for scripts and agents get the canvas, as they always did.
+	# Started without a project to open: a new canvas, with the start window over it (see
+	# start_screen) to pick a draft or recent project instead
 	if ProjectsManager.projects.is_empty():
-		var automated := ["--run-file", "--live-server", "--describe-md", "--mcp"].any(func(flag): return OS.get_cmdline_user_args().has(flag))
-		if !automated and ProjectsStartView.has_projects():
-			add_child(ProjectsStartView.new())
-		else:
-			new_project()
+		new_project()
 	
 	get_viewport().connect("files_dropped", on_files_dropped)
 	
@@ -272,7 +268,12 @@ func _ready():
 	if mt_globals.get_config("painting_mode"): # Left in painting mode last time
 		set_painting_mode(true)
 	await get_tree().process_frame
-	start_screen()
+	if !_automated_run():
+		start_screen()
+
+## Started by a script or an agent (no one at the screen for the start window).
+static func _automated_run() -> bool:
+	return ["--run-file", "--live-server", "--describe-md", "--mcp"].any(func(flag): return OS.get_cmdline_user_args().has(flag))
 
 const TOUCH_SPLIT_SEPARATION := 24
 
@@ -1191,18 +1192,13 @@ func about() -> void:
 
 
 ## File > Projects: drafts kept automatically and recent projects.
+## File > Projects...: the start window.
 func show_projects_window() -> void:
-	var window := PopupPanel.new()
-	window.set_script(load("res://UI/windows/projects_window/projects_window.gd"))
-	add_child(window)
-	window.popup_centered_ratio(0.7)
+	StartWindow.open()
 
+## The start window (artwork, drafts, recent projects, examples), over the canvas at startup.
 func start_screen() -> void:
-	#replace with preload
-	var start_screen = load("res://UI/windows/start_screen/start_screen.tscn").instantiate()
-	add_child(start_screen)
-	start_screen.connect("popup_hide", start_screen.queue_free)
-	start_screen.popup_centered()
+	StartWindow.open()
 
 
 
