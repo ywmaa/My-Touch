@@ -3,8 +3,9 @@ class_name ToolColors
 
 ## The current tool's two colors in the toolbar, each circle in its own button-sized square:
 ## stacked in a narrow toolbar, side by side in a wide one, with the swap arrow between them.
-## Tap a circle to pick its color (a color picker opens right there), tap the arrow to swap them, drag a circle to drop
-## its color on a picker or on the canvas, drop a color on a circle to set it.
+## Tap a circle to pick its color (a color picker opens right there), double tap it to paste a
+## copied color, hold it to copy its color and drag it onto a picker or the canvas (see ColorPress).
+## Tap the arrow to swap them, drop a color on a circle to set it.
 ## For tools without colors (e.g. the color picker), shows the last tool with colors.
 
 const PRIMARY_PROPERTY := "drawing_color1"
@@ -15,13 +16,16 @@ var _press_position := Vector2.INF
 var _picker_popup : PopupPanel
 var _picker : ColorPicker
 var _picking_property := ""
+var _press : ColorPress
 
 func _ready():
+	_press = ColorPress.new(self, _pressed_color, _set_pressed_color, _open_pressed_picker)
 	resized.connect(_update_minimum_size)
-	tooltip_text = "Tool colors: tap to pick a color, drag onto the canvas or a color picker, tap the arrow to swap"
+	tooltip_text = "Tool colors: tap to pick a color, double tap to paste one, hold to copy it and drag it onto the canvas or a color picker, tap the arrow to swap"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 func _process(_delta):
+	_press.process()
 	var tool := _tool()
 	var has_colors : bool = tool != null and PRIMARY_PROPERTY in tool
 	if visible != has_colors:
@@ -114,13 +118,14 @@ func _gui_input(event : InputEvent):
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_press_position = event.position
-		elif _press_position != Vector2.INF and event.position.distance_to(_press_position) < 8.0:
+		elif !event.canceled and _press_position != Vector2.INF and event.position.distance_to(_press_position) < 8.0 \
+				and _has_secondary() and event.position.distance_to(_swap_center()) <= maxf(_gap() * 0.7, 8.0):
 			_press_position = Vector2.INF
-			if _has_secondary() and event.position.distance_to(_swap_center()) <= maxf(_gap() * 0.7, 8.0):
-				_swap()
-			elif _color_at(event.position) != "":
-				_open_picker(_color_at(event.position))
+			_swap()
 			accept_event()
+			return
+	if _press.gui_input(event):
+		accept_event()
 
 ## A color picker for one of the colors, next to the circles. The tool's color follows it live.
 func _open_picker(property : String):
@@ -154,6 +159,21 @@ func _on_picker_closed():
 		_tool().changed.emit()
 	_picking_property = ""
 
+## The color of the circle under a position, or null (for ColorPress).
+func _pressed_color(at : Vector2):
+	var property := _color_at(at)
+	return _tool().get(property) if _tool() != null and property != "" else null
+
+func _set_pressed_color(at : Vector2, color : Color) -> void:
+	var property := _color_at(at)
+	if _tool() != null and property != "":
+		_tool().set(property, color)
+		_tool().changed.emit()
+
+func _open_pressed_picker(at : Vector2) -> void:
+	if _tool() != null and _color_at(at) != "":
+		_open_picker(_color_at(at))
+
 func _swap():
 	var tool := _tool()
 	if tool.has_method("switch_color"):
@@ -169,6 +189,7 @@ func _get_drag_data(at_position : Vector2):
 	if property == "":
 		return null
 	_press_position = Vector2.INF
+	_press.drag_started()
 	return ColorDrag.begin(self, _tool().get(property))
 
 func _can_drop_data(_at_position : Vector2, data) -> bool:
@@ -190,6 +211,9 @@ func _tool() -> ToolBase:
 
 ## Hovering a circle, Ctrl+C copies its color, Ctrl+V pastes one.
 func _input(event : InputEvent):
+	if _press.input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if !visible or _tool() == null:
 		return
 	var property := _color_at(get_local_mouse_position())

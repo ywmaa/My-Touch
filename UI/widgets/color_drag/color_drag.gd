@@ -50,12 +50,17 @@ static func handle_copy_paste(control : Control, event : InputEvent, get_color :
 		var color : Color = get_color.call()
 		DisplayServer.clipboard_set("#" + color.to_html(color.a < 1.0))
 	else:
-		var text := DisplayServer.clipboard_get().strip_edges()
-		var pasted := Color.from_string(text, Color(0, 0, 0, -1))
-		if pasted.a < 0.0 and !text.begins_with("#"):
-			pasted = Color.from_string("#" + text, Color(0, 0, 0, -1))
-		if pasted.a < 0.0:
+		var pasted = color_from_text(DisplayServer.clipboard_get())
+		if pasted == null:
 			return false # Not a color: let the normal paste happen
 		set_color.call(pasted)
 	control.get_viewport().set_input_as_handled() # Not the layer copy/paste
 	return true
+
+## The color written in a text ("#ff8800", "ff8800", "red"...), or null if it isn't one.
+static func color_from_text(text : String):
+	text = text.strip_edges()
+	var color := Color.from_string(text, Color(0, 0, 0, -1))
+	if color.a < 0.0 and !text.begins_with("#"):
+		color = Color.from_string("#" + text, Color(0, 0, 0, -1))
+	return color if color.a >= 0.0 else null
