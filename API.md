@@ -111,6 +111,23 @@ api.describe
 api.describe format=mcp
 ```
 
+### app
+
+#### `app.performance`
+
+How fast the app runs right now: frame times measured over a few seconds (or the engine's last-second FPS), memory, GPU memory, draw calls and nodes. For profiling, e.g. after many strokes.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `seconds` | float (0.0 to 5.0) | 1.0 | measure frame times over this long (0: only the counters, no waiting) |
+
+Returns: {fps, frame_ms: {average, worst, best} (when measured), process_ms, memory_mb, video_memory_mb, draw_calls, nodes, objects, platform, gpu}
+
+```
+app.performance
+app.performance seconds=3
+```
+
 ### brush
 
 #### `brush.clone_source`

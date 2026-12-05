@@ -117,6 +117,11 @@ static func register_all(r):
 	r.register("live_server.status", "The live server (AI agents over MCP): on or off, its address, whether it's in use, connected agents, request count.", [],
 		func(_a): return r.mcp_server.get_status()) \
 		.with_result("{state: off/online/in_use/working/error, url, listening, requests, seconds_since_last_request, agents, ...}")
+	r.register("app.performance", "How fast the app runs right now: frame times measured over a few seconds (or the engine's last-second FPS), memory, GPU memory, draw calls and nodes. For profiling, e.g. after many strokes.",
+		[MTCommand.param("seconds", "float", "measure frame times over this long (0: only the counters, no waiting)", 1.0, {"min": 0.0, "max": 5.0})],
+		func(a): return await app_performance(a)) \
+		.with_result("{fps, frame_ms: {average, worst, best} (when measured), process_ms, memory_mb, video_memory_mb, draw_calls, nodes, objects, platform, gpu}") \
+		.with_examples(["app.performance", "app.performance seconds=3"])
 	r.register("font.list", "The fonts installed on this computer, by name (for a TEXT layer's font).", [],
 		func(_a): return Array(OS.get_system_fonts())).with_result("list of font names") \
 		.with_examples(["font.list; layer.set layer=title font=\"Noto Kufi Arabic\" font_weight=700"])
@@ -634,6 +639,38 @@ static func color_pick(a : Dictionary):
 	await RenderingServer.frame_post_draw # Pick what the canvas shows now
 	var color := ToolsManager.pick_color(Vector2(a.x, a.y), tool, a.from_layer, "drawing_color2" if a.secondary else "drawing_color1")
 	return color if color.a > 0.0 else MTCommand.fail("Nothing at %d,%d to pick" % [a.x, a.y])
+
+## Frame times over `seconds`, and the engine's counters.
+static func app_performance(a : Dictionary) -> Dictionary:
+	var result := {}
+	var seconds : float = clampf(float(a.get("seconds", 1.0)), 0.0, 5.0)
+	if seconds > 0.0:
+		var tree := Engine.get_main_loop() as SceneTree
+		var times : Array[float] = []
+		var started := Time.get_ticks_usec()
+		var last := started
+		while Time.get_ticks_usec() - started < int(seconds * 1000000.0):
+			await tree.process_frame
+			var now := Time.get_ticks_usec()
+			times.append((now - last) / 1000.0)
+			last = now
+		var total := 0.0
+		for time in times:
+			total += time
+		var average := total / maxf(times.size(), 1)
+		result.frame_ms = {"average": snappedf(average, 0.01), "worst": snappedf(times.max(), 0.01), "best": snappedf(times.min(), 0.01), "frames": times.size()}
+		result.fps = snappedf(1000.0 / maxf(average, 0.001), 0.1)
+	else:
+		result.fps = Performance.get_monitor(Performance.TIME_FPS)
+	result.process_ms = snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.01)
+	result.memory_mb = snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1)
+	result.video_memory_mb = snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1)
+	result.draw_calls = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	result.nodes = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	result.objects = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	result.platform = OS.get_name()
+	result.gpu = RenderingServer.get_video_adapter_name()
+	return result
 
 static func layer_trim(a : Dictionary):
 	var layer : base_layer = find_layer(a.layer) if a.layer != "" else (ToolsManager.current_project.layers_container.get_active_layer() if ToolsManager.current_project else null)
