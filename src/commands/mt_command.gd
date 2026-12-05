@@ -21,6 +21,7 @@ const TYPES := {
 	"floats": "\"a b c ...\" (or [a, b, ...] in JSON)",
 	"enum": "one of the listed options (name or index)",
 	"gradient": "color ramp stops as offset:color, optionally after linear, constant or smooth: \"smooth 0:#000000 0.5:#ff0000 1:#ffffff\"",
+	"curves": "a curve per channel, channels separated by |, each its name (rgb, r, g, b) then x,y points from 0,0 to 1,1: \"rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9\" (channels left out stay straight)",
 	"layer": "a layer name",
 	"path": "a file path",
 }
@@ -125,6 +126,12 @@ static func coerce(value, spec : Dictionary) -> Array:
 				var parsed := GradientText.from_text(value)
 				return [parsed[0], "%s: %s" % [spec.name, parsed[1]] if parsed[1] != "" else ""]
 			return [null, "%s must be a color ramp like \"0:#000000 1:#ffffff\"" % spec.name]
+		"curves":
+			if value is Dictionary: return [LayerCurves.normalize(value), ""]
+			if value is String:
+				var parsed := LayerCurves.from_text(value)
+				return [parsed[0], "%s: %s" % [spec.name, parsed[1]] if parsed[1] != "" else ""]
+			return [null, "%s must be curves like \"rgb 0,0 0.5,0.6 1,1\"" % spec.name]
 		"vector2":
 			var numbers := _numbers(value)
 			if numbers.size() != 2:
@@ -261,6 +268,7 @@ static func _json_value(value):
 	if value is Vector2i: return [value.x, value.y]
 	if value is PackedStringArray: return Array(value)
 	if value is Gradient: return GradientText.to_text(value)
+	if value is Dictionary and value.has("rgb"): return LayerCurves.to_text(value) # Curves
 	return value
 
 ## Returned by a command's run to report a failure: return MTCommand.fail("why").

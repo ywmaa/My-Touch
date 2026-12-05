@@ -165,11 +165,11 @@ static func register_all(r):
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
 	# --- layer effects (color corrections and blur, drawn live: the pixels don't change)
-	r.register("layer.effect_add", "Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma or blur. Its setting is then a layer setting named like the effect (\"saturation\", or \"saturation_2\" for a second one): change it with layer.set, switch it off with <name>_enabled=false.",
+	r.register("layer.effect_add", "Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma, blur or curves. Its setting is then a layer setting named like the effect (\"saturation\", or \"saturation_2\" for a second one): change it with layer.set, switch it off with <name>_enabled=false.",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": LayerEffects.TYPES.keys()}),
-		MTCommand.param("value", "string", "its setting, a number (empty: the effect's default)", "")],
+		MTCommand.param("value", "string", "its setting: a number, or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the effect's default)", "")],
 		func(a): return layer_effect_add(a)).with_result("the effect's setting name") \
-		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12"])
+		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12", "layer.effect_add layer=sky type=curves value=\"rgb 0,0 0.25,0.18 0.75,0.85 1,1\""])
 	r.register("layer.effect_remove", "Removes an effect from a layer (undoable).",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("effect", "string", "the effect's setting name (see layer.effect_list)")],
 		func(a): return layer_effect_remove(a)).with_examples(["layer.effect_remove layer=sky effect=blur"])
@@ -360,6 +360,7 @@ static func spec_from_inspector(key : String, object : Object) -> Dictionary:
 		TYPE_COLOR: spec.type = "color"
 		TYPE_VECTOR2: spec.type = "vector2"
 		TYPE_OBJECT when value is Gradient: spec.type = "gradient"
+		TYPE_DICTIONARY when value.has("rgb"): spec.type = "curves"
 		_: return {} # Functions are actions, other resources aren't settable from text yet
 	for i in range(1, parts.size() - 1):
 		match parts[i]:
@@ -499,10 +500,17 @@ static func layer_effect_add(a : Dictionary):
 	var layer = _effect_layer(a)
 	if !(layer is base_layer): return layer
 	var type : String = LayerEffects.TYPES.keys()[a.type] if a.type is int else str(a.type) # (Enums come as their index)
-	var effect_name : String = layer.add_effect(type)
+	var value = null # The default
 	if str(a.value) != "":
-		layer.set(effect_name, float(a.value))
-	return effect_name
+		var spec := {"name": "value", "type": "curves" if LayerEffects.TYPES[type].get("curves", false) else "float"}
+		if spec.type == "float":
+			spec.min = LayerEffects.TYPES[type].min
+			spec.max = LayerEffects.TYPES[type].max
+		var converted := MTCommand.coerce(a.value, spec)
+		if converted[1] != "":
+			return MTCommand.fail(converted[1])
+		value = converted[0]
+	return layer.add_effect(type, value)
 
 static func layer_effect_remove(a : Dictionary):
 	var layer = _effect_layer(a)
@@ -518,7 +526,7 @@ static func layer_effect_list(a : Dictionary):
 	var result := []
 	for i in names.size():
 		var effect : Dictionary = layer.effects[i]
-		result.append({"name": names[i], "type": effect.type, "value": effect.value, "enabled": effect.get("enabled", true)})
+		result.append({"name": names[i], "type": effect.type, "value": MTCommand._json_value(effect.value), "enabled": effect.get("enabled", true)})
 	return result
 
 static func project_pack(a : Dictionary):

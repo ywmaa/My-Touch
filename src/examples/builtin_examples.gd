@@ -174,7 +174,52 @@ end
 selection.none
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, SCRIPT_SPIRAL]
+const LAYER_EFFECTS := """
+# title: Layer effects: curves, saturation, blur
+# description: The same little picture four times, each on its own paint layer with different effects: none, Curves (more contrast, cooler shadows), Saturation and Curves together (an old photo), and Blur. Effects change how a layer looks, not its pixels. Select a layer and open its Effect groups at the bottom of the Properties panel: drag the curve's points, switch an effect off, or use Add Effect.
+project.new width=800 height=520 name="Example - Layer effects"
+
+# Four copies of one picture: sky, sun, hill, a white cloud
+layer.add type=RASTER name=original
+layer.add type=RASTER name=curves
+layer.add type=RASTER name="old photo"
+layer.add type=RASTER name=blur
+set tiles = [["original", 20, 20], ["curves", 410, 20], ["old photo", 20, 270], ["blur", 410, 270]]
+for tile in tiles
+    set x = tile[1]
+    set y = tile[2]
+    selection.rect x={x} y={y} width=370 height=230
+    selection.fill color=#4a7fb5 layer={tile[0]}
+    selection.ellipse x={x + 230} y={y + 30} width=90 height=90
+    selection.fill color=#f2b84b layer={tile[0]}
+    # The hill: an ellipse cut to the tile
+    selection.ellipse x={x - 60} y={y + 140} width=330 height=200
+    selection.rect x={x} y={y} width=370 height=230 mode=intersect
+    selection.fill color=#4f9a4a layer={tile[0]}
+    selection.ellipse x={x + 40} y={y + 40} width=120 height=45
+    selection.fill color=#f4f4f0 layer={tile[0]}
+end
+selection.none
+
+# The effects (each one's setting is a layer setting: layer.set layer=blur blur=20)
+layer.effect_add layer=curves type=curves value="rgb 0,0 0.25,0.17 0.75,0.85 1,1 | b 0,0.08 1,0.95"
+layer.effect_add layer="old photo" type=saturation value=0
+layer.effect_add layer="old photo" type=curves value="rgb 0,0 0.3,0.2 0.7,0.85 1,1 | r 0,0.06 1,1 | g 0,0.03 1,0.94 | b 0,0 1,0.78"
+layer.effect_add layer=blur type=blur value=6
+
+# Labels
+layer.add type=TEXT name=labels
+layer.set layer=labels text="Original" position=30,222 color=#ffffff font_size=18
+layer.add type=TEXT name=label2
+layer.set layer=label2 text="Curves" position=420,222 color=#ffffff font_size=18
+layer.add type=TEXT name=label3
+layer.set layer=label3 text="Saturation + Curves" position=30,472 color=#ffffff font_size=18
+layer.add type=TEXT name=label4
+layer.set layer=label4 text="Blur" position=420,472 color=#ffffff font_size=18
+layer.select layer=curves
+"""
+
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")

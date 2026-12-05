@@ -705,10 +705,13 @@ func _effects_placement_changed() -> void:
 	if canvas:
 		canvas.rerender.call_deferred()
 
-## Adds an effect (one undo step) and returns its setting's name.
-func add_effect(type : String) -> String:
+## Adds an effect (one undo step) and returns its setting's name. value: its setting (null: the
+## type's default), already checked.
+func add_effect(type : String, value = null) -> String:
 	var list := effects.duplicate(true)
 	list.append(LayerEffects.make(type))
+	if value != null:
+		list[list.size() - 1].value = value
 	_set_effects_with_undo(list, "Add " + LayerEffects.TYPES[type].label)
 	return LayerEffects.names(list)[list.size() - 1]
 
@@ -759,7 +762,7 @@ func _get(property : StringName):
 		return null
 	var effect : Dictionary = effects[setting[0]]
 	match setting[1]:
-		"value": return float(effect.value)
+		"value": return LayerCurves.normalize(effect.value) if LayerEffects.is_curves(effect) else float(effect.value)
 		"enabled": return bool(effect.get("enabled", true))
 		_: return remove_effect.bind(LayerEffects.names(effects)[setting[0]])
 
@@ -768,7 +771,9 @@ func _set(property : StringName, value) -> bool:
 	if setting.is_empty() or setting[1] == "remove":
 		return false
 	var list := effects.duplicate(true)
-	if setting[1] == "value":
+	if setting[1] == "value" and LayerEffects.is_curves(list[setting[0]]):
+		list[setting[0]].value = LayerCurves.normalize(value)
+	elif setting[1] == "value":
 		var type : Dictionary = LayerEffects.TYPES.get(list[setting[0]].type, {})
 		list[setting[0]].value = clampf(float(value), type.get("min", -INF), type.get("max", INF))
 	else:
@@ -799,7 +804,10 @@ func _effects_inspector_properties(view : Array) -> void:
 			continue
 		var group : String = "Effect: " + names[i].capitalize()
 		view[0].append(group)
-		view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [names[i], type.min, type.max, type.step]] = group
+		if type.get("curves", false):
+			view[1][names[i]] = group
+		else:
+			view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [names[i], type.min, type.max, type.step]] = group
 		view[1][names[i] + "_enabled"] = group
 		view[1]["remove_%s_function" % names[i]] = group
 	view[0].append("Effects")

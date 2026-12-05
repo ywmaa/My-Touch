@@ -23,6 +23,10 @@ const TYPES := {
 	"gamma": {label = "Gamma", value = 1.0, min = 0.1, max = 5.0, step = 0.01,
 		desc = "above 1 brightens the midtones, below 1 darkens them; black and white stay",
 		glsl = "rgb = pow(max(rgb, vec3(0.0)), vec3(1.0 / max(v, 0.001)));"},
+	# Its setting is a LayerCurves value, not a number; LUT is its lookup texture
+	"curves": {label = "Curves", curves = true,
+		desc = "a curve per channel mapping input brightness to output: rgb for all three colors, then r, g, b each on its own. As text: \"rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9\" (points from 0,0 to 1,1, channels left out stay straight)",
+		glsl = "rgb = clamp(rgb, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0; rgb = vec3(texture(LUT, vec2(rgb.r, 0.5)).r, texture(LUT, vec2(rgb.g, 0.5)).g, texture(LUT, vec2(rgb.b, 0.5)).b);"},
 	"blur": {label = "Blur", value = 4.0, min = 0.0, max = 100.0, step = 0.5,
 		desc = "blur radius in canvas pixels (blurs come before the color effects, whatever their place)"},
 }
@@ -50,7 +54,15 @@ static func names(effects : Array) -> PackedStringArray:
 
 ## A new effect of a type, at its default setting.
 static func make(type : String) -> Dictionary:
-	return {type = type, value = TYPES[type].value, enabled = true}
+	return {type = type, value = default_value(type), enabled = true}
+
+## A type's default setting (a fresh copy).
+static func default_value(type : String):
+	return LayerCurves.identity() if TYPES[type].get("curves", false) else TYPES[type].value
+
+## Whether the effect's setting is curves (else a number).
+static func is_curves(effect : Dictionary) -> bool:
+	return TYPES.get(effect.get("type", ""), {}).get("curves", false)
 
 ## The enabled color effects' indices, in order.
 func _color_ops() -> Array:
@@ -111,11 +123,31 @@ func update() -> void:
 		_code = code
 	var effects : Array = layer.effects
 	for j in ops.size():
-		material.set_shader_parameter("v%d" % j, float(effects[ops[j]].value))
+		var effect : Dictionary = effects[ops[j]]
+		if is_curves(effect):
+			material.set_shader_parameter("v%d" % j, _lut(j, effect.value))
+		else:
+			material.set_shader_parameter("v%d" % j, float(effect.value))
 	material.set_shader_parameter("radius", radius)
 	group.use_mipmaps = radius > 0.0 # The blur reads smaller copies of the picture
 	group.fit_margin = 10.0 + radius # Blur spreads past the layer's edges
 	group.clear_margin = 10.0 + radius
+
+var _luts := {} # Color op slot -> [curves, ImageTexture]: remade only when its curves change
+
+## The lookup texture for the curves in color op slot j.
+func _lut(j : int, curves) -> ImageTexture:
+	var cached : Array = _luts.get(j, [])
+	if !cached.is_empty() and cached[0] == curves:
+		return cached[1]
+	var image := LayerCurves.lut_image(LayerCurves.normalize(curves))
+	var texture : ImageTexture = cached[1] if !cached.is_empty() else null
+	if texture:
+		texture.update(image)
+	else:
+		texture = ImageTexture.create_from_image(image)
+	_luts[j] = [curves.duplicate(true), texture]
+	return texture
 
 static var _shaders := {} # code -> Shader: layers with the same kind of effects share them
 
@@ -137,7 +169,10 @@ func _shader_code(ops : Array, blur : bool) -> String:
 		"uniform float radius = 0.0;",
 	])
 	for j in ops.size():
-		lines.append("uniform float v%d = 0.0;" % j)
+		if is_curves(effects[ops[j]]):
+			lines.append("uniform sampler2D v%d : filter_linear, repeat_disable;" % j)
+		else:
+			lines.append("uniform float v%d = 0.0;" % j)
 	if blur:
 		# A Gaussian (sigma a third of the radius) from 7 x 7 samples a third of the radius apart,
 		# read from the mipmap whose pixels are about that size: smooth at any radius, one pass
@@ -165,7 +200,11 @@ func _shader_code(ops : Array, blur : bool) -> String:
 		lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
 	lines.append("	vec3 rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
 	for j in ops.size():
-		lines.append("	{ float v = v%d; %s }" % [j, TYPES[effects[ops[j]].type].glsl])
+		var glsl : String = TYPES[effects[ops[j]].type].glsl
+		if is_curves(effects[ops[j]]):
+			lines.append("	{ %s }" % glsl.replace("LUT", "v%d" % j))
+		else:
+			lines.append("	{ float v = v%d; %s }" % [j, glsl])
 	lines.append("	COLOR = vec4(clamp(rgb, 0.0, 1.0), c.a);")
 	lines.append("}")
 	return "\n".join(lines)

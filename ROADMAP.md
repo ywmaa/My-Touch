@@ -531,8 +531,12 @@ Canvas:
     Lights and reference layers take no effects. Also fixed on the way: exported images (PNG,
     JPEG, `project.export_png`) saved the canvas's premultiplied pixels, so half-transparent
     parts came out too dark.
-  - ⬜ Curves (a curve editor in the Properties panel), the post-process layer (effects on
-    everything below it), the node graph.
+  - ✅ **Curves** (2026-12-06): a curve per channel (RGB, then R, G, B on their own), edited in
+    the Properties panel (pick the channel, click to add a point, drag it, double click or drag
+    it off to remove it, Reset) or as text (`layer.effect_add layer=sky type=curves value="rgb
+    0,0 0.25,0.2 0.75,0.85 1,1 | b 0,0.05 1,0.95"`). Smooth curves that don't overshoot their
+    points (monotone cubic), drawn through a 256 x 1 lookup texture. Example: "Layer effects".
+  - ⬜ The post-process layer (effects on everything below it), the node graph.
   - Edited mainly through **nodes**: every layer has its own node graph, similar to Blender's
     shader nodes. The **post-process layer** is only a quick way to add an effect.
   - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.

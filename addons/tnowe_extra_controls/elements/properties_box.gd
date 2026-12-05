@@ -35,6 +35,7 @@ func update():
 		#print(_keys[key])
 		var editor = _editors[index]
 		if _keys[key] is Callable: index += 1; continue
+		if editor is CurvesEdit: editor.curves = _keys[key]; index += 1; continue
 		if editor is ColorRampEdit: editor.gradient = _keys[key]; index += 1; continue
 		if editor is ColorPickerButton: editor.color = _keys[key]; index += 1; continue
 		if editor is ResourceEdit: index += 1;editor.current_resource = _keys[key]; editor._refresh(); continue
@@ -77,6 +78,20 @@ func add_gradient(key : StringName, value : Gradient):
 	box.add_child(editor)
 	_get_box().add_child(box)
 	editor.gradient_changed.connect(func(gradient): value_changed.emit(key, gradient))
+
+## Adds a curves editor (CurvesEdit, a LayerCurves value) under its name: it needs the whole width.
+func add_curves(key : StringName, value : Dictionary):
+	var editor := CurvesEdit.new()
+	editor.curves = value
+	_keys[key] = value
+	_editors.append(editor)
+	var box := VBoxContainer.new()
+	var label := Label.new()
+	label.text = String(key).replace("_", " ").capitalize()
+	box.add_child(label)
+	box.add_child(editor)
+	_get_box().add_child(box)
+	editor.curves_changed.connect(func(curves): value_changed.emit(key, curves))
 
 func add_resource(key : StringName, value : base_resource):
 	var editor : ResourceEdit = preload("res://UI/widgets/resource_edit/resource_edit.tscn").instantiate()

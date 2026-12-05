@@ -64,6 +64,7 @@ echo info.canvas_size
 - `floats`: "a b c ..." (or [a, b, ...] in JSON)
 - `enum`: one of the listed options (name or index)
 - `gradient`: color ramp stops as offset:color, optionally after linear, constant or smooth: "smooth 0:#000000 0.5:#ff0000 1:#ffffff"
+- `curves`: a curve per channel, channels separated by |, each its name (rgb, r, g, b) then x,y points from 0,0 to 1,1: "rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9" (channels left out stay straight)
 - `layer`: a layer name
 - `path`: a file path
 
@@ -563,19 +564,20 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma or blur. Its setting is then a layer setting named like the effect ("saturation", or "saturation_2" for a second one): change it with layer.set, switch it off with <name>_enabled=false.
+Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma, blur or curves. Its setting is then a layer setting named like the effect ("saturation", or "saturation_2" for a second one): change it with layer.set, switch it off with <name>_enabled=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / blur | saturation | the effect |
-| `value` | string |  | its setting, a number (empty: the effect's default) |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur | saturation | the effect |
+| `value` | string |  | its setting: a number, or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the effect's default) |
 
 Returns: the effect's setting name
 
 ```
 layer.effect_add layer=sky type=saturation value=1.5
 layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12
+layer.effect_add layer=sky type=curves value="rgb 0,0 0.25,0.18 0.75,0.85 1,1"
 ```
 
 #### `layer.effect_list`

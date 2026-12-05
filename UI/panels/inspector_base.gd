@@ -111,6 +111,9 @@ func create_ui():
 				if property_value is Color:
 					properties_box.add_color(property, property_value)
 					continue
+				if property_value is Dictionary and property_value.has("rgb"): # Curves (LayerCurves)
+					properties_box.add_curves(property, property_value)
+					continue
 				if property_value is Gradient:
 					properties_box.add_gradient(property, property_value)
 					continue
