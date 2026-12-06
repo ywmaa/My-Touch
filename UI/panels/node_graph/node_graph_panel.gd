@@ -50,6 +50,14 @@ var _swallow_release := MOUSE_BUTTON_NONE
 var _cutting := false
 var _cut_path := PackedVector2Array()
 var _cut_overlay := Control.new()
+## Node timings (Preferences > show_node_timings): the GPU timer, the label on each node, the last
+## times (node id -> ms) and total, and when the next measurement is due (ms; 0: none).
+var _profiler := EffectProfiler.new()
+var _timing_labels := {}
+var _times := {}
+var _total := -1.0
+var _profile_due := 0
+var _show_timings := false
 
 ## The nodes' body (the app theme only styles their title bar): links behind them don't show through.
 var _node_body := _body_style(Color(0.4, 0.4, 0.45))
@@ -103,6 +111,8 @@ func _ready() -> void:
 	_cut_overlay.mouse_filter = MOUSE_FILTER_IGNORE
 	_cut_overlay.draw.connect(_draw_cut)
 	add_child(_cut_overlay)
+	_profiler.measured.connect(_on_measured)
+	add_child(_profiler)
 	_build_add_menu()
 	_show(null)
 
@@ -113,6 +123,7 @@ func _process(_delta) -> void:
 		layer = project.layers_container.selected_layers.front()
 	if layer != _layer:
 		_show(layer)
+	_update_timings()
 
 ## Follows another layer (null: none).
 func _show(layer : base_layer) -> void:
@@ -124,6 +135,9 @@ func _show(layer : base_layer) -> void:
 	_add_button.disabled = !usable
 	_message.visible = !usable
 	_title.text = "" if layer == null else layer.name
+	_times = {}
+	_total = -1.0
+	_schedule_timing()
 	if layer and !usable:
 		_message.text = "This layer can't have effects."
 	elif layer == null:
@@ -136,6 +150,7 @@ func _show(layer : base_layer) -> void:
 	_frame_nodes()
 
 func _on_graph_changed() -> void:
+	_schedule_timing() # (Also value edits, which don't rebuild)
 	if _layer and _layer.effect_graph != _built:
 		_rebuild()
 
@@ -158,6 +173,7 @@ func _clear() -> void:
 			child.queue_free()
 	_in_ports.clear()
 	_out_ports.clear()
+	_timing_labels.clear()
 
 func _rebuild() -> void:
 	var selected := _selected_ids() # Kept across the rebuild (e.g. M on the selection)
@@ -168,6 +184,7 @@ func _rebuild() -> void:
 	var names := EffectGraph.names(graph)
 	for id in nodes:
 		_graph_edit.add_child(_make_node(graph, id, names.get(id, "")))
+	_show_times()
 	for link in EffectGraph.links(graph):
 		var from : int = _out_ports.get(link[0], []).find(link[1])
 		var to : int = _in_ports.get(link[2], []).find(link[3])
@@ -224,6 +241,12 @@ func _make_node(graph : Dictionary, id : int, node_name : String) -> GraphNode:
 			graph_node.set_slot(row, true, PORT_TYPES[input.type], PORT_COLORS[input.type], false, 0, Color.WHITE)
 			inputs.append(input.name)
 		row += 1
+	var timing := Label.new() # Filled in by _show_times
+	timing.add_theme_font_size_override("font_size", 11)
+	timing.modulate = Color(1, 1, 1, 0.55)
+	timing.visible = _show_timings and !(node.type in ["input", "output"])
+	graph_node.add_child(timing)
+	_timing_labels[id] = timing
 	_in_ports[id] = inputs
 	_out_ports[id] = outputs
 	return graph_node
@@ -769,3 +792,66 @@ func _cut_links(path : PackedVector2Array) -> void:
 		graph = EffectGraph.disconnect_input(graph, key[0], _in_ports[key[0]][key[1]])
 	if graph != _layer.effect_graph:
 		_commit(graph, "Cut Links")
+
+# -----------------------------------------------------------------------
+#                              Node timings
+# -----------------------------------------------------------------------
+
+## Measures again soon (after edits settle: dragging a value changes the graph every frame).
+func _schedule_timing() -> void:
+	_profile_due = Time.get_ticks_msec() + 400
+
+## Follows the preference, and measures when due, while the graph shows and the window is in use.
+func _update_timings() -> void:
+	var show : bool = mt_globals.get_config("show_node_timings")
+	if show != _show_timings:
+		_show_timings = show
+		for id in _timing_labels:
+			_timing_labels[id].visible = show and !(EffectGraph.nodes(_shown_graph()).get(id, {}).get("type", "") in ["input", "output"]) if _layer else false
+		if show:
+			_schedule_timing()
+		else:
+			_profiler.stop()
+		_show_times()
+	if !show or _profile_due == 0 or Time.get_ticks_msec() < _profile_due:
+		return
+	if _layer == null or !_graph_edit.is_visible_in_tree() or !ToolsManager.window_has_keys(get_window()):
+		return
+	_profile_due = 0
+	if EffectGraph.changes_picture(_layer.effect_graph):
+		_profiler.measure(_layer, _layer.effect_graph)
+	else:
+		_profiler.stop()
+		_times = {}
+		_total = -1.0
+		_show_times()
+
+func _on_measured(times : Dictionary, total : float) -> void:
+	_times = times
+	_total = total
+	_show_times()
+
+## Each node's time (or why it has none), and the total in the title.
+func _show_times() -> void:
+	if _layer == null:
+		return
+	_title.text = _layer.name
+	if _show_timings and _total >= 0.0:
+		_title.text += "   ·   effects %s" % _ms(_total)
+	var graph := _shown_graph()
+	var used := EffectGraph.evaluation_order(graph)
+	for id in _timing_labels:
+		var node : Dictionary = EffectGraph.nodes(graph).get(id, {})
+		var label : Label = _timing_labels[id]
+		if node.get("muted", false):
+			label.text = "muted"
+		elif !used.has(id):
+			label.text = "not connected to the output"
+		elif _times.has(id):
+			label.text = _ms(_times[id])
+		else:
+			label.text = "timing…"
+		label.tooltip_text = "GPU time to draw this node over the whole canvas, each frame the layer redraws"
+
+static func _ms(ms : float) -> String:
+	return "< 0.01 ms" if ms < 0.01 else "%.2f ms" % ms

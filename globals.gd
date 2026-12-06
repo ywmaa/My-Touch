@@ -74,6 +74,7 @@ const DEFAULT_CONFIG = {
 	tool_button_size = 0,
 	show_toolbar = true,
 	project_tabs = true, # Off by default on phones, see default_config()
+	show_node_timings = true,
 }
 
 

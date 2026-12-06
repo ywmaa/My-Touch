@@ -569,6 +569,10 @@ Canvas:
     frames the nodes, numpad . the selection, the wheel zooms. The add menu (Shift+A, right
     click, Add Node) starts with a search field: type to filter, arrows and Enter to pick.
     Commands: `layer.graph_duplicate`, `layer.graph_make_links`.
+  - ✅ **Node timings** (2026-12-06): each node shows its GPU time over the whole canvas, and the
+    panel title the whole graph's (Preferences: "Show how long each effect node takes"). Measured
+    in a hidden viewport by drawing the graph cut after each node; exact for chains, close for
+    branches. The Compatibility renderer may not time the GPU: then nothing shows.
 - ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
   its properties connected to the layer's input node, so the inspector looks the same as today:
   - a paint layer is a PNG image node, with its position and transform as inputs;
