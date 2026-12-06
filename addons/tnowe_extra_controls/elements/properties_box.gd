@@ -54,7 +54,8 @@ func add_button(key : StringName, value : Callable):
 	var editor = Button.new()
 	editor.text = String(key).trim_suffix("_function").trim_suffix("_dialog").capitalize() # e.g. switch_color_function: "Switch Color"
 	editor.pressed.connect(value)
-	_add_property_editor(key, value, editor, editor.pressed, _on_button_pressed)
+	# Not through _on_button_pressed: pressed has no value to pass it (it failed on every press)
+	_add_property_editor(key, value, editor, editor.pressed, _on_button_pressed, false)
 ## Adds a [CheckBox]. Retrieve the value with [method get_bool].
 func add_bool(key : StringName, value : bool = false):
 	var editor = CheckBox.new()
