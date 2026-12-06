@@ -44,7 +44,6 @@ material = SubResource("CanvasItemMaterial_nodqv")
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-tooltip_text = "canvas"
 focus_mode = 2
 mouse_filter = 0
 stretch = true
