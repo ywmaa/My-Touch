@@ -69,7 +69,9 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
 		return
 	axis_position = ToolsManager.current_project.layers_container.selected_layers[0].main_object.position
-	# Draw Axis
+	# Draw Axis (unless turned off in Preferences)
+	if !mt_globals.get_config("show_transform_axes"):
+		return
 	if direction == coordinates.x or direction == coordinates.xy:
 		image_view.draw_line(axis_position * Vector2(-100000,1), axis_position * Vector2(100000,1), Color(1,0,0), -1, true)
 	if direction == coordinates.y or direction == coordinates.xy:

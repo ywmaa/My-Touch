@@ -104,6 +104,11 @@ layout_mode = 2
 text = "Show how long each effect node takes (Node Editor)"
 config_variable = "show_node_timings"
 
+[node name="ShowTransformAxes" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Show the X / Y axis lines while moving or scaling a layer"
+config_variable = "show_transform_axes"
+
 [node name="ProjectTabs" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2
 text = "Open several projects in tabs"
