@@ -521,6 +521,11 @@ Canvas:
   one's corner handle resizes it, Delete removes it; moves are undo steps, the view is saved
   but not undone. Older projects' images get laid out side by side. Commands
   `reference_image.set` (move, scale) and `reference_image.frame`; `reference_image.add x y`.
+- ✅ **Quick effects tutorial** (2026-12-06, Help > Tutorials): paint, Add Effect on that layer and
+  change its setting, then a post-process layer with its own effect, its opacity and its eye to
+  compare. No nodes. Tutorial steps can now point at a docked panel (`panel:`) or a button by its
+  text (`button:`), and bring a panel's tab to the front (`show`). Also: File > New Layer selects
+  the new layer (as the Layers panel's + does), and adding a post-process layer is an undo step.
 - ✅ **Slow work shows it's still going** (2026-12-06): a spinner with "Filling…" / "Selecting…"
   by the pointer while a bucket fill or magic wand selection takes longer than 0.15 s
   (`BusyIndicator.begin/end`, for any other slow work too).

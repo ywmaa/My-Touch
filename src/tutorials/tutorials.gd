@@ -6,7 +6,10 @@ extends RefCounted
 ## A step: {
 ##   target: what to highlight: "tool:<tool_name>" (a toolbar button), "colors" (the toolbar's
 ##     color circles), "canvas", "menu:<name>" (a top menu), "toolbar_hide" / "toolbar_show"
-##     (the toolbar's hide arrow, the arrow that shows it again) or "" (nothing)
+##     (the toolbar's hide arrow, the arrow that shows it again), "panel:<name>" (a docked panel,
+##     e.g. "Properties"), "button:<text>" (a button showing that text, e.g. "Add Effect") or ""
+##     (nothing)
+##   show: a panel's name ("Properties", "Layers Panel") to bring to the front when the step starts
 ##   task: the line shown to the user (task_touch: instead, on phones and tablets)
 ##   done: func(start : Dictionary) -> bool, start being the app's state when the step began
 ##     (see state())
@@ -20,6 +23,7 @@ static func list() -> Array:
 	return [
 		{ id = "painting", title = "Painting", description = "Try the painting tools, their colors and shortcuts.", steps = painting_steps() },
 		{ id = "phone", title = "Phone and tablet gestures", description = "Try the finger gestures and touch shortcuts.", steps = phone_steps() },
+		{ id = "effects", title = "Quick effects", description = "Add effects (blur, colors...) to one layer, or to everything below a post-process layer.", steps = effects_steps() },
 	]
 
 ## The tutorial with this id, or an empty dictionary.
@@ -68,6 +72,28 @@ static func painting_steps() -> Array:
 			done = func(_s): return !ToolsManager.painting_mode },
 	]
 
+## Effects change how a layer looks, not its pixels: Add Effect on one layer, then a post-process
+## layer whose effects change every layer below it. No nodes: Add Effect wires them by itself.
+static func effects_steps() -> Array:
+	return [
+		{ target = "tool:Brush Tool", task = "Pick the Brush (B) and paint a few strokes: effects need something to change", task_touch = "Pick the Brush and paint a few strokes: effects need something to change",
+			done = func(s): return _did_something(s) and _tool_is("Brush Tool") },
+		{ target = "button:Add Effect", show = "Properties", task = "At the bottom of the Properties panel, press Add Effect and pick one (try Blur)",
+			done = func(s): return _active_layer() == s.layer and _effect_nodes(_active_layer()) > s.effects },
+		{ target = "panel:Properties", show = "Properties", task = "Change the effect's setting above the Add Effect button: only this layer changes",
+			done = func(s): return _active_layer() == s.layer and _effect_values(_active_layer()) != s.effect_values },
+		{ target = "menu:File", gesture = "key:Shift+A", gesture_touch = "tap", task = "Add a post-process layer: File > New Layer > Post-process Layer (or Shift+A over the canvas)", task_touch = "Add a post-process layer: File > New Layer > Post-process Layer",
+			done = func(s): return _post_process_layers() > s.post_layers },
+		{ target = "button:Add Effect", show = "Properties", task = "With the post-process layer selected, press Add Effect and pick one (try Saturation)",
+			done = func(s): return _active_layer() is post_process_layer and _effect_nodes(_active_layer()) > (s.effects if _active_layer() == s.layer else 0) },
+		{ target = "panel:Properties", show = "Properties", task = "Change its setting: every layer below the post-process layer changes",
+			done = func(s): return _active_layer() is post_process_layer and _active_layer() == s.layer and _effect_values(_active_layer()) != s.effect_values },
+		{ target = "panel:Properties", show = "Properties", task = "Lower the post-process layer's Opacity: its effects get weaker",
+			done = func(s): return _active_layer() is post_process_layer and _active_layer() == s.layer and _active_layer().opacity < s.opacity },
+		{ target = "panel:Layers Panel", show = "Layers Panel", task = "Hide the post-process layer with its eye, then show it again: before and after",
+			done = func(s): return s.layer is post_process_layer and s.seen_hidden.call() and !s.layer.hidden },
+	]
+
 static func phone_steps() -> Array:
 	return [
 		{ target = "canvas", gesture = "two_drag", task = "Move the canvas with two fingers",
@@ -102,10 +128,36 @@ static func phone_steps() -> Array:
 ## What a step's done() compares with: taken when the step starts. "fitted" turns true when the
 ## view is fitted during the step (TutorialOverlay sets it).
 static func state() -> Dictionary:
+	var layer := _active_layer()
+	var hidden_once := [false] # The last step: the layer was hidden at some point
 	return {
 		changes = _changes(), action = _current_action(), colors = _colors(), brush_size = _brush_size(),
 		view = _view(), fitted = false,
+		layer = layer, effects = _effect_nodes(layer), effect_values = _effect_values(layer),
+		opacity = layer.opacity if layer else 1.0, post_layers = _post_process_layers(),
+		seen_hidden = func():
+			if is_instance_valid(layer) and layer.hidden:
+				hidden_once[0] = true
+			return hidden_once[0],
 	}
+
+static func _active_layer() -> base_layer:
+	var project : Project = ProjectsManager.current_project
+	return project.layers_container.get_active_layer() if project else null
+
+## How many nodes the layer's effects have (Add Effect adds one).
+static func _effect_nodes(layer : base_layer) -> int:
+	return EffectGraph.nodes(layer.effect_graph).size() if layer else 0
+
+## The values of the layer's effect settings shown in Properties.
+static func _effect_values(layer : base_layer) -> Array:
+	return EffectGraph.inputs(layer.effect_graph).map(func(input): return input.get("value")) if layer else []
+
+static func _post_process_layers() -> int:
+	var project : Project = ProjectsManager.current_project
+	if project == null:
+		return 0
+	return project.layers_container.layers.filter(func(l): return l is post_process_layer).size()
 
 static func _changes() -> int:
 	var project : Project = ProjectsManager.current_project

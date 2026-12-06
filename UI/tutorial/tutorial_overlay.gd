@@ -121,6 +121,8 @@ func _next_step() -> void:
 	_start = Tutorials.state()
 	_step_started = _time
 	var shown : Dictionary = steps[step]
+	if shown.has("show"):
+		_bring_panel_forward(shown.show)
 	_task.text = shown.task_touch if TouchUI.is_touch_device() and shown.has("task_touch") else shown.task
 	_count.text = "%s  %d / %d" % [tutorial.title, step + 1, steps.size()]
 	_skip.text = "Skip"
@@ -168,9 +170,36 @@ func _target_rect() -> Rect2:
 		control = graph
 	elif target.begins_with("menu:"):
 		control = mt_globals.main_window.get_node_or_null(NodePath("VBoxContainer/TopBar/Menu/" + target.trim_prefix("menu:")))
-	if control == null or !control.is_visible_in_tree():
-		return Rect2()
+	elif target.begins_with("panel:"):
+		control = _panel(target.trim_prefix("panel:"))
+	elif target.begins_with("button:"):
+		control = _button(mt_globals.main_window, target.trim_prefix("button:"))
+	if control == null or !control.is_visible_in_tree() or control.get_window() != mt_globals.main_window.get_window():
+		return Rect2() # (Floating panels are in their own windows: nothing to outline here)
 	return control.get_global_rect()
+
+## A docked panel by its name ("Properties", "Layers Panel"): its window_manager, or null.
+func _panel(panel_name : String) -> Control:
+	for node in mt_globals.main_window.find_children("*", "Panel", true, false):
+		if node is window_manager and node.name == panel_name:
+			return node
+	return null
+
+## Shows a panel that's a hidden tab of its dock, so the step's part of it can be seen.
+func _bring_panel_forward(panel_name : String) -> void:
+	var panel := _panel(panel_name)
+	if panel and !panel.is_visible_in_tree() and panel.get_parent().has_method("set_control_as_current_tab"):
+		panel.get_parent().set_control_as_current_tab(panel)
+
+## The first shown button with this text under node, or null.
+func _button(node : Node, text : String) -> Control:
+	if node is Button and node.text == text and node.is_visible_in_tree():
+		return node
+	for child in node.get_children():
+		var found := _button(child, text)
+		if found:
+			return found
+	return null
 
 func _draw_shade() -> void:
 	var rect := _target_rect()
