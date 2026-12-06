@@ -2,7 +2,7 @@ extends Tree
 class_name LayersTree
 var layers = null
 var selected_items : Array[TreeItem]
-var just_selected : bool = false
+## A row's rename box is open (the rows don't rebuild meanwhile)
 var editing : bool = false
 
 const ICON_LAYER_PAINT = preload("res://UI/panels/layers/icons/layer_paint.tres")
@@ -202,11 +202,53 @@ func _make_custom_tooltip(for_text):
 	panel.set_layer(item.get_meta("layer"))
 	return panel
 
+## What the rows showed when they were last built (see [method _shown_state]).
+var _built_state : Array = []
+
+## Rebuilds the rows, only when something they show changed: rebuilding every frame cost
+## a lot with many layers, kept the app from idling, and reset hover and tooltips.
 func update_from_layers(layers_array : Array, selected_layers:Array[base_layer]) -> void:
-	if !editing:
-		selected_items.clear()
-		clear()
-		do_update_from_layers(layers_array, selected_layers, create_item())
+	var now_editing := _is_editing()
+	if now_editing != editing:
+		editing = now_editing
+		if !editing:
+			_built_state = [] # Rename done or cancelled (Escape): drop the editable row
+	if editing:
+		return # Rebuilding would close the rename box
+	var state := _shown_state(layers_array, selected_layers)
+	if state == _built_state:
+		return
+	_built_state = state
+	selected_items.clear()
+	clear()
+	do_update_from_layers(layers_array, selected_layers, create_item())
+
+## Forces a rebuild on the next update (e.g. the icon tint changed with the theme).
+func invalidate() -> void:
+	_built_state = []
+
+func _notification(what : int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED:
+		invalidate()
+
+## Everything a row shows, in row order: compared each frame to tell when to rebuild.
+## Thumbnail textures update by themselves, only a different texture needs a rebuild.
+func _shown_state(layers_array : Array, selected_layers : Array[base_layer], state : Array = []) -> Array:
+	for i in range(layers_array.size() - 1, -1, -1):
+		var l : base_layer = layers_array[i]
+		var thumbnail : Texture2D = l.get_thumbnail()
+		state.append_array([l.get_instance_id(), l.name, l.hidden, l.type,
+				thumbnail.get_instance_id() if thumbnail else 0, selected_layers.find(l),
+				l.children.size()])
+		_shown_state(l.children, selected_layers, state)
+	return state
+
+## Whether a row's rename box is open. Tree doesn't say, but the box is its internal popup.
+func _is_editing() -> bool:
+	for child in get_children(true):
+		if child is Popup and child.visible:
+			return true
+	return false
 
 ## Row height and thumbnail width: roomy rows like other photo apps (bigger for fingers).
 var _row_height : int = 56 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 44
@@ -379,18 +421,42 @@ func _on_tree_button_clicked(item, _column, _id, _mouse_button_index):
 	l.hidden = !l.hidden
 	_on_layers_changed()
 
+## Double click on a layer name renames it. Not on the eye button: a quick double toggle of
+## the visibility used to count as a rename that never started, which froze the list.
 func _on_Tree_gui_input(event):
-	if event is InputEventMouseButton and event.double_click == true:
-		for selected_item in selected_items:
-			if !(selected_item.get_meta("layer") is project_layer):
-				selected_item.set_editable(0, true)
-				editing = true
-		just_selected = false
+	if event is InputEventMouseButton and event.double_click and event.button_index == MOUSE_BUTTON_LEFT:
+		var item : TreeItem = get_item_at_position(event.position)
+		if item == null or get_column_at_position(event.position) != 0:
+			return
+		var layer : base_layer = item.get_meta("layer")
+		if !(layer is project_layer):
+			# After the Tree handles this click itself (it selects the row)
+			_start_rename.call_deferred(layer)
+
+## Opens the rename box on [param layer]'s row right away, without waiting for another click.
+func _start_rename(layer : base_layer) -> void:
+	var item := _find_item(layer, get_root())
+	if item == null:
+		return
+	item.set_editable(0, true)
+	set_selected(item, 0)
+	edit_selected(true)
+
+func _find_item(layer : base_layer, from : TreeItem) -> TreeItem:
+	if from == null:
+		return null
+	if from.has_meta("layer") and from.get_meta("layer") == layer:
+		return from
+	for child in from.get_children():
+		var found := _find_item(layer, child)
+		if found:
+			return found
+	return null
 
 func _on_Tree_item_edited():
-	for selected_item in selected_items:
-		selected_item.get_meta("layer").name = selected_item.get_text(0)
-	editing = false
+	var item : TreeItem = get_edited()
+	if item and item.has_meta("layer"):
+		item.get_meta("layer").name = item.get_text(0)
 
 func _on_layers_changed():
 	layers._on_layers_changed()
