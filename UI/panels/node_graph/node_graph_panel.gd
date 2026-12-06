@@ -693,11 +693,15 @@ func _copy() -> void:
 	if !copied.nodes.is_empty():
 		clipboard = copied
 
-## Pastes the copied nodes where they were copied from, as Blender does, selected (G moves them).
+## Pastes the copied nodes with their top left corner at the mouse, selected.
 func _paste() -> void:
 	if clipboard.get("nodes", {}).is_empty():
 		return
-	var pasted := EffectGraph.paste_nodes(_layer.effect_graph, clipboard, Vector2.ZERO)
+	var corner := Vector2(INF, INF)
+	for id in clipboard.nodes:
+		corner = corner.min(clipboard.nodes[id].get("pos", Vector2.ZERO))
+	var offset := (_mouse_in_graph() - corner).snapped(Vector2(10, 10))
+	var pasted := EffectGraph.paste_nodes(_layer.effect_graph, clipboard, offset)
 	_commit(pasted[0], "Paste Nodes")
 	_select_ids(pasted[1])
 

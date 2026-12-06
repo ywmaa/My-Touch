@@ -594,7 +594,7 @@ Canvas:
   - ✅ **Blender's shortcuts in the Node Editor** (2026-12-06), wherever the mouse is over it: G move
     (X / Y lock, Ctrl snaps, click or Enter places, right click or Esc cancels), Shift+A add (the
     node follows the mouse), X / Delete remove, Shift+D duplicate (Ctrl+Shift+D keeps the inputs'
-    links), Ctrl+C / Ctrl+V copy and paste (into any layer, where they were copied from), A / Alt+A / Ctrl+I
+    links), Ctrl+C / Ctrl+V copy and paste (into any layer, at the mouse), A / Alt+A / Ctrl+I
     select, Shift+click toggle, M mute, F make links, Ctrl + right drag cuts links, Home or C
     frames the nodes, numpad . the selection, the wheel zooms. The add menu (Shift+A, right
     click, Add Node) starts with a search field: type to filter, arrows and Enter to pick.
