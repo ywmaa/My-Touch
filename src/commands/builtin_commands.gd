@@ -384,13 +384,15 @@ static func settings_specs(object : Object) -> Array[Dictionary]:
 			specs.append(spec)
 	return specs
 
-## "name", "name:minvalue:0:maxvalue:1:step:0.01", "name,Option A,Option B", "scale:lock_aspect".
+## "name", "name:minvalue:0:maxvalue:1:step:0.01", "name,Option A,Option B" (or "name:dropdown,..."),
+## "scale:lock_aspect".
 static func spec_from_inspector(key : String, object : Object) -> Dictionary:
 	if key.contains(","):
 		var parts := key.split(",")
 		var options := Array(parts.slice(1))
-		return {"name": parts[0], "type": "enum", "options": options, "description": _description_of(object, parts[0]),
-			"required": false, "current": options[clampi(int(object.get(parts[0])), 0, options.size() - 1)]}
+		var property := parts[0].trim_suffix(":dropdown")
+		return {"name": property, "type": "enum", "options": options, "description": _description_of(object, property),
+			"required": false, "current": options[clampi(int(object.get(property)), 0, options.size() - 1)]}
 	var parts := key.split(":")
 	var property := parts[0]
 	var value = object.get(property)

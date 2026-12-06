@@ -40,10 +40,13 @@ func create_ui():
 				
 				if property.contains(","): # An Enum
 					var property_info : PackedStringArray = property.split(",")
-					var property_key = property_info[0]
-					var property_value = current_object.get(property_key)
+					var property_key : String = property_info[0]
 					property_info.remove_at(0)
-					properties_box.add_options(property_key, property_info, property_value)
+					if property_key.ends_with(":dropdown"): # "name:dropdown,A,B,C": a drop-down list, not buttons
+						property_key = property_key.trim_suffix(":dropdown")
+						properties_box.add_dropdown(property_key, property_info, current_object.get(property_key))
+						continue
+					properties_box.add_options(property_key, property_info, current_object.get(property_key))
 					continue
 				
 				# a string but actually an image path property

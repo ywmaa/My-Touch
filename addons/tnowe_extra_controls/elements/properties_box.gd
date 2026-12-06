@@ -40,6 +40,7 @@ func update():
 		if editor is ColorPickerButton: editor.color = _keys[key]; index += 1; continue
 		if editor is ResourceEdit: index += 1;editor.current_resource = _keys[key]; editor._refresh(); continue
 		if editor is ImageEdit: index += 1;editor.init(_keys[key]); continue
+		if editor is OptionButton: editor.select(int(_keys[key])); index += 1; continue # (Before Button: it is one)
 		if editor is Button: editor.button_pressed = _keys[key]; index += 1; continue
 		if editor is SpinBox: editor.value = _keys[key]; index += 1; continue
 		if editor is FloatEdit: editor.value = _keys[key]; index += 1; continue
@@ -186,6 +187,17 @@ func add_options(key : StringName, options : Array, default_value : int = 0, fla
 	editor.value = default_value
 	_add_property_editor(key, default_value, editor, editor.value_changed, _on_number_changed)
 
+## Adds a drop-down list ([OptionButton]) of options: for many options, where a row of buttons
+## would be too wide. The value is the option's index.
+func add_dropdown(key : StringName, options : Array, default_value : int = 0):
+	var editor := OptionButton.new()
+	for option in options:
+		editor.add_item(String(option))
+	editor.select(clampi(default_value, 0, options.size() - 1))
+	editor.fit_to_longest_item = false
+	editor.clip_text = true
+	_add_property_editor(key, default_value, editor, editor.item_selected, _on_number_changed)
+
 ## Adds an [UnfoldedOptionButton]. Retrieve the value with [method get_option].
 ## Option names are retrieved from a Locale Prefix, appending a 0-based index then translating.
 ## If it's "format_", the options are "format_0", "format_1", "format_2"...
@@ -250,6 +262,7 @@ func get_value_at(index : int) -> Variant:
 	var editor = _editors[index]
 	if editor is ResourceEdit: return editor.current_resource
 	if editor is ImageEdit: return editor.image_path
+	if editor is OptionButton: return editor.selected
 	if editor is Button: return editor.pressed
 	if editor is SpinBox: return editor.value
 	if editor is FloatEdit: return editor.value

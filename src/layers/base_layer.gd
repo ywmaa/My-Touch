@@ -794,7 +794,7 @@ func _effects_inspector_properties(view : Array) -> void:
 			EffectGraph.FLOAT:
 				view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [input.name, input.get("min", -100.0), input.get("max", 100.0), input.get("step", 0.01)]] = "Effects"
 			EffectGraph.ENUM:
-				view[1][input.name + "," + ",".join(input.get("options", []))] = "Effects"
+				view[1][input.name + ":dropdown," + ",".join(input.get("options", []))] = "Effects" # (Blend modes: many options)
 			_:
 				view[1][input.name] = "Effects"
 	view[1]["add_effect_function"] = "Effects"
