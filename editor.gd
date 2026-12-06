@@ -792,17 +792,17 @@ func get_export_file_name(extension: String) -> String:
 	var project_name := MTStorage.display_name(ProjectsManager.current_project.save_path).trim_suffix(".mt.tres")
 	return (project_name if project_name != "" else "image") + "." + extension
 
+## File > Open File Location: the file manager at the project's file, selected. Drafts and
+## unsaved projects live in the app data (user://), which the system only knows by its real path.
 func open_file_location():
-	if ProjectsManager.current_project != null:
-		if ProjectsManager.current_project.save_path != "" and !MTStorage.is_saf(ProjectsManager.current_project.save_path):
-			var path = ProjectsManager.current_project.save_path
-			var path_array = path.split("/")
-			path_array.remove_at(path_array.size()-1)
-			path = ""
-			for s in path_array:
-				path += s + "/"
-			
-			OS.shell_open(path)
+	var project := ProjectsManager.current_project
+	if project == null or project.save_path == "" or MTStorage.is_saf(project.save_path):
+		return
+	var path := ProjectSettings.globalize_path(project.save_path)
+	if !FileAccess.file_exists(path): # Never saved yet: its folder
+		path = path.get_base_dir()
+	if OS.shell_show_in_file_manager(path) != OK:
+		OS.shell_open(path if DirAccess.dir_exists_absolute(path) else path.get_base_dir())
 func close_project() -> void:
 	ProjectsManager.close_project(ProjectsManager.projects.find(ProjectsManager.current_project))
 
