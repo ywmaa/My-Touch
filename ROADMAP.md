@@ -560,8 +560,15 @@ Canvas:
       mix_mode=Multiply`). Commands: `layer.graph_get`, `layer.graph_add_node`,
       `layer.graph_connect`, `layer.graph_disconnect`; `api.describe` lists the node types.
     - The whole graph becomes one canvas shader. Limits: Blur reads the layer's picture itself,
-      so it only starts a chain (it can't blur another node's result); no node groups or copy
-      and paste yet.
+      so it only starts a chain (it can't blur another node's result); no node groups yet.
+  - ✅ **Blender's shortcuts in the Node Editor** (2026-12-06), wherever the mouse is over it: G move
+    (X / Y lock, Ctrl snaps, click or Enter places, right click or Esc cancels), Shift+A add (the
+    node follows the mouse), X / Delete remove, Shift+D duplicate (Ctrl+Shift+D keeps the inputs'
+    links), Ctrl+C / Ctrl+V copy and paste (into any layer, at the mouse), A / Alt+A / Ctrl+I
+    select, Shift+click toggle, M mute, F make links, Ctrl + right drag cuts links, Home or C
+    frames the nodes, numpad . the selection, the wheel zooms. The add menu (Shift+A, right
+    click, Add Node) starts with a search field: type to filter, arrows and Enter to pick.
+    Commands: `layer.graph_duplicate`, `layer.graph_make_links`.
 - ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
   its properties connected to the layer's input node, so the inspector looks the same as today:
   - a paint layer is a PNG image node, with its position and transform as inputs;

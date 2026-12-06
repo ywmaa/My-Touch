@@ -193,6 +193,17 @@ static func register_all(r):
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("to", "string", "node.input")],
 		func(a): return layer_graph_disconnect(a)).with_examples(["layer.graph_disconnect layer=sky to=mix.factor"])
 
+	r.register("layer.graph_duplicate", "Copies nodes of a layer's effect graph (undoable), with the links between them, into the same layer or another one (copy and paste). The input and output nodes aren't copied.",
+		[MTCommand.param("layer", "layer", "the layer to copy from"), MTCommand.param("nodes", "string", "node names, comma separated (see layer.graph_get)"),
+		MTCommand.param("to_layer", "string", "the layer to paste into (default: the same one)", ""),
+		MTCommand.param("x", "float", "how far right of the originals the copies go", 40.0), MTCommand.param("y", "float", "how far below the originals the copies go", 40.0),
+		MTCommand.param("keep_inputs", "bool", "also link the copies' inputs to what fed the originals (same layer only)", false)],
+		func(a): return layer_graph_duplicate(a)).with_result("the new nodes' names") \
+		.with_examples(["layer.graph_duplicate layer=sky nodes=exposure,contrast to_layer=ground"])
+	r.register("layer.graph_make_links", "Links nodes left to right, like Blender's Make Links (F): each node's first output goes into the next node's first free input of the same type (undoable).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("nodes", "string", "node names, comma separated")],
+		func(a): return layer_graph_make_links(a)).with_examples(["layer.graph_make_links layer=sky nodes=input,exposure,output"])
+
 	# --- pixel selection
 	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
 	r.register("selection.rect", "Selects a rectangle of pixels. Painting and fills then only change selected pixels.",
@@ -625,6 +636,42 @@ static func layer_graph_disconnect(a : Dictionary):
 	var to = _graph_port(layer, a.to, false)
 	if to is MTCommand.Failure: return to
 	layer.set_effect_graph_with_undo(EffectGraph.disconnect_input(layer.effect_graph, to[0], to[1]), "Disconnect Nodes")
+	return true
+
+## Node names (comma separated) in a layer's graph: their ids, or a Failure.
+static func _graph_ids(graph : Dictionary, text : String):
+	var ids : Array = []
+	for node_name in text.split(",", false):
+		var id := EffectGraph.id_named(graph, node_name.strip_edges())
+		if id < 0:
+			return MTCommand.fail("No node \"%s\" (see layer.graph_get)" % node_name.strip_edges())
+		ids.append(id)
+	return ids
+
+static func layer_graph_duplicate(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var target = layer
+	if str(a.to_layer) != "":
+		target = _effect_layer({"layer": a.to_layer})
+		if !(target is base_layer): return target
+	var ids = _graph_ids(layer.effect_graph, a.nodes)
+	if ids is MTCommand.Failure: return ids
+	var copied := EffectGraph.copy_nodes(layer.effect_graph, ids)
+	if copied.nodes.is_empty():
+		return MTCommand.fail("Nothing to copy: the input and output nodes can't be copied")
+	var pasted := EffectGraph.paste_nodes(target.effect_graph, copied, Vector2(a.x, a.y), a.keep_inputs and target == layer)
+	target.set_effect_graph_with_undo(pasted[0], "Duplicate Nodes")
+	var all := EffectGraph.names(pasted[0])
+	return pasted[1].map(func(id): return all[id])
+
+static func layer_graph_make_links(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var graph : Dictionary = layer.effect_graph if !EffectGraph.is_empty(layer.effect_graph) else EffectGraph.make_empty()
+	var ids = _graph_ids(graph, a.nodes)
+	if ids is MTCommand.Failure: return ids
+	layer.set_effect_graph_with_undo(EffectGraph.link_in_order(graph, ids), "Make Links")
 	return true
 
 static func project_pack(a : Dictionary):

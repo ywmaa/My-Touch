@@ -329,6 +329,84 @@ static func remove_node(graph : Dictionary, id : int) -> Dictionary:
 			return result
 	return {}
 
+## A copy of some nodes for pasting (the input and output nodes stay out): {nodes: {id: node},
+## links: [links between them], inputs: [links into them from other nodes]}. Plain data.
+static func copy_nodes(graph : Dictionary, ids : Array) -> Dictionary:
+	var copied := {}
+	for id in ids:
+		var node : Dictionary = nodes(graph).get(id, {})
+		if !node.is_empty() and !(node.type in ["input", "output"]):
+			copied[id] = node.duplicate(true)
+	var inner : Array = []
+	var inputs : Array = []
+	for link in links(graph):
+		if copied.has(link[2]):
+			if copied.has(link[0]):
+				inner.append(link.duplicate())
+			else:
+				inputs.append(link.duplicate())
+	return {nodes = copied, links = inner, inputs = inputs}
+
+## Adds a copy made by [method copy_nodes], moved by [param offset], with its links between the
+## copied nodes; with [param keep_inputs], also the links into them from nodes still in the graph.
+## Returns [graph, the new ids].
+static func paste_nodes(graph : Dictionary, copied : Dictionary, offset : Vector2, keep_inputs := false) -> Array:
+	if copied.get("nodes", {}).is_empty():
+		return [graph, []]
+	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
+	var new_ids := {}
+	var old_ids : Array = copied.nodes.keys()
+	old_ids.sort() # Keeps their names in the same order
+	for old in old_ids:
+		var node : Dictionary = copied.nodes[old].duplicate(true)
+		node.pos = node.get("pos", Vector2.ZERO) + offset
+		var id : int = result.get("next_id", 1)
+		result.next_id = id + 1
+		result.nodes[id] = node
+		new_ids[old] = id
+	for link in copied.get("links", []):
+		result = connect_ports(result, new_ids[link[0]], link[1], new_ids[link[2]], link[3])
+	if keep_inputs:
+		for link in copied.get("inputs", []):
+			result = connect_ports(result, link[0], link[1], new_ids[link[2]], link[3])
+	return [result, new_ids.values()]
+
+## Links the nodes left to right (by position), like Blender's Make Links: each node's first output
+## goes into the next node's first free input of the same type (else its first of that type).
+static func link_in_order(graph : Dictionary, ids : Array) -> Dictionary:
+	var sorted := ids.filter(func(id): return nodes(graph).has(id))
+	sorted.sort_custom(func(a, b): return nodes(graph)[a].get("pos", Vector2.ZERO).x < nodes(graph)[b].get("pos", Vector2.ZERO).x)
+	var result := graph
+	for i in sorted.size() - 1:
+		var from : int = sorted[i]
+		var to : int = sorted[i + 1]
+		var outputs : Array = TYPES.get(nodes(result)[from].type, {}).get("outputs", [])
+		if outputs.is_empty():
+			continue
+		var port := _input_for(result, to, outputs[0][1])
+		if port != "":
+			result = connect_ports(result, from, outputs[0][0], to, port)
+	return result
+
+## A node's input port to link a [param type] output into: the first free one of that type, else
+## the first of that type, else the first free port.
+static func _input_for(graph : Dictionary, id : int, type : String) -> String:
+	var same : Array = []
+	var free : Array = []
+	for input in TYPES.get(nodes(graph)[id].type, {}).get("inputs", []):
+		if !is_port(input):
+			continue
+		var unlinked := link_into(graph, id, input.name).is_empty()
+		if input.type == type:
+			if unlinked:
+				return input.name
+			same.append(input.name)
+		elif unlinked:
+			free.append(input.name)
+	if !same.is_empty():
+		return same[0]
+	return free[0] if !free.is_empty() else ""
+
 ## Adds an effect at the end of the chain (before the output) and returns [graph, id]: what fed the
 ## output's color goes into its chain input. Blur reads the layer's picture, so it goes at the start
 ## instead, and the output's alpha comes from it.

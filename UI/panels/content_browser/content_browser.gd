@@ -116,7 +116,8 @@ func _on_Config_pressed():
 		mt_globals.main_window.open_edit_resource_popup(get_selected_content())
 
 func _input(_event):
-	if Input.is_action_just_pressed("delete"):
+	# Over the Node Editor, Delete removes nodes, not layers
+	if Input.is_action_just_pressed("delete") and !NodeGraphPanel.mouse_over_any(get_tree()):
 		_on_Remove_pressed()
 
 func _on_mouse_entered():

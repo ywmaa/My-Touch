@@ -1,23 +1,24 @@
 extends VBoxContainer
+class_name NodeGraphPanel
 
 ## The Node Editor panel: the active layer's effect graph (base_layer.effect_graph, see EffectGraph)
-## as nodes to connect, like Blender's shader editor. Right click (or Add Node) adds a node, drag
-## from an output to an input links them, drag a link's end off an input unlinks it, Delete (or a
-## node's x) removes the selected nodes, the checkbox in a node's title switches it off. Every
-## change is one undo step on the layer, so the Properties panel and layer.graph_* commands see
-## the same graph.
+## as nodes to connect, like Blender's shader editor, with Blender's shortcuts while the mouse is
+## over the graph (see [method _on_key]). Drag from an output to an input links them, drag a link's
+## end off an input unlinks it, the checkbox in a node's title switches it off. Every change is one
+## undo step on the layer, so the Properties panel and layer.graph_* commands see the same graph.
 
 ## Port colors, as in Blender: colors yellow, numbers gray.
 const PORT_COLORS := {EffectGraph.COLOR: Color(0.78, 0.78, 0.16), EffectGraph.FLOAT: Color(0.63, 0.63, 0.63)}
 const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1}
 ## Value edits closer together than this (ms) on the same setting are one undo step (dragging).
 const MERGE_TIME := 500
+## Copied nodes (EffectGraph.copy_nodes), shared by every Node Editor: paste into another layer.
+static var clipboard : Dictionary = {}
 
 var _graph_edit := GraphEdit.new()
 var _title := Label.new()
-var _add_button := MenuButton.new()
+var _add_button := Button.new()
 var _message := Label.new()
-var _add_menu := PopupMenu.new()
 
 ## The layer shown, and the graph the nodes were built from (a change from elsewhere rebuilds them).
 var _layer : base_layer
@@ -25,12 +26,30 @@ var _built : Dictionary = {}
 ## Per node id: the names of its linkable inputs and of its outputs, in port order.
 var _in_ports := {}
 var _out_ports := {}
-## Where a node added from the right-click menu goes (graph units); null: the middle of the view.
+## Where a node from the add menu goes (graph units); null: the middle of the view.
 var _add_position = null
-## The add menu's item ids, as node types.
-var _menu_types : Array = []
+## Whether the node added from the add menu then follows the mouse (opened over the graph).
+var _grab_after_add := false
 var _last_edit := ""
 var _last_edit_time := 0
+
+## The add menu: a search field (focused, so typing searches right away) over the node types.
+var _add_popup := PopupPanel.new()
+var _search := LineEdit.new()
+var _results := Tree.new()
+
+## Grab (G): the moved node ids with their start positions, the mouse start (graph units), the
+## axis lock, and the undo step to merge into (the add or duplicate that started it) or "".
+var _grab_start := {}
+var _grab_mouse := Vector2.ZERO
+var _grab_axis := Vector2.ONE
+var _grab_action := ""
+## A mouse button whose release the graph mustn't see (it confirmed or cancelled a grab).
+var _swallow_release := MOUSE_BUTTON_NONE
+## Cutting links (Ctrl + right drag): the path drawn, in the graph's own coordinates.
+var _cutting := false
+var _cut_path := PackedVector2Array()
+var _cut_overlay := Control.new()
 
 ## The nodes' body (the app theme only styles their title bar): links behind them don't show through.
 var _node_body := _body_style(Color(0.4, 0.4, 0.45))
@@ -49,6 +68,7 @@ static func _body_style(border : Color) -> StyleBoxFlat:
 	return style
 
 func _ready() -> void:
+	add_to_group("node_editors")
 	size_flags_horizontal = SIZE_EXPAND_FILL
 	size_flags_vertical = SIZE_EXPAND_FILL
 	var bar := HBoxContainer.new()
@@ -56,8 +76,9 @@ func _ready() -> void:
 	_title.clip_text = true
 	bar.add_child(_title)
 	_add_button.text = "Add Node"
-	_add_button.flat = false
-	_add_button.tooltip_text = "Add a node to the layer's effect graph (or right click the graph)"
+	_add_button.tooltip_text = "Add a node to the layer's effect graph (or Shift+A / right click over the graph)"
+	_add_button.pressed.connect(func():
+		_open_add_menu(Vector2(_add_button.get_screen_position()) + Vector2(0, _add_button.size.y), null, false))
 	bar.add_child(_add_button)
 	add_child(bar)
 	_message.text = "Select a layer to edit its effects as nodes."
@@ -69,6 +90,7 @@ func _ready() -> void:
 	_graph_edit.right_disconnects = true
 	_graph_edit.show_arrange_button = false
 	_graph_edit.minimap_enabled = false # Docks are small: it would cover the nodes
+	_graph_edit.panning_scheme = GraphEdit.SCROLL_ZOOMS # The wheel zooms, as in Blender
 	_graph_edit.add_valid_connection_type(0, 1) # A color's brightness as a number, a number as gray
 	_graph_edit.add_valid_connection_type(1, 0)
 	_graph_edit.connection_request.connect(_on_connection_request)
@@ -77,12 +99,11 @@ func _ready() -> void:
 	_graph_edit.end_node_move.connect(_on_end_node_move)
 	_graph_edit.popup_request.connect(_on_popup_request)
 	add_child(_graph_edit)
-	_fill_add_menu(_add_button.get_popup())
-	_add_button.get_popup().id_pressed.connect(func(id): _add_position = null; _add_node(id))
-	_add_button.about_to_popup.connect(func(): _add_position = null)
-	_fill_add_menu(_add_menu)
-	_add_menu.id_pressed.connect(_add_node)
-	add_child(_add_menu)
+	_cut_overlay.top_level = true
+	_cut_overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	_cut_overlay.draw.connect(_draw_cut)
+	add_child(_cut_overlay)
+	_build_add_menu()
 	_show(null)
 
 func _process(_delta) -> void:
@@ -139,6 +160,7 @@ func _clear() -> void:
 	_out_ports.clear()
 
 func _rebuild() -> void:
+	var selected := _selected_ids() # Kept across the rebuild (e.g. M on the selection)
 	_clear()
 	_built = _layer.effect_graph
 	var graph := _shown_graph()
@@ -151,6 +173,7 @@ func _rebuild() -> void:
 		var to : int = _in_ports.get(link[2], []).find(link[3])
 		if from >= 0 and to >= 0:
 			_graph_edit.connect_node(str(link[0]), from, str(link[2]), to)
+	_select_ids(selected)
 
 ## Scrolls so the nodes are in view.
 func _frame_nodes() -> void:
@@ -329,33 +352,420 @@ func _on_end_node_move() -> void:
 		_commit(graph, "Move nodes", false, false)
 
 func _on_popup_request(at_position : Vector2) -> void:
-	_add_position = (at_position + _graph_edit.scroll_offset) / _graph_edit.zoom
-	_add_menu.position = Vector2i(get_screen_position() + _graph_edit.position + at_position)
-	_add_menu.reset_size()
-	_add_menu.popup()
+	_open_add_menu(_graph_edit.get_screen_position() + at_position, _to_graph(at_position), true)
 
-## Every node type that can be added, by category.
-func _fill_add_menu(menu : PopupMenu) -> void:
-	menu.clear()
-	_menu_types.clear()
-	var categories : Array = []
-	for type in EffectGraph.TYPES:
-		var category : String = EffectGraph.TYPES[type].category
-		if category != "" and !categories.has(category):
-			categories.append(category)
-	for category in categories:
-		menu.add_separator(category)
-		for type in EffectGraph.TYPES:
-			if EffectGraph.TYPES[type].category == category:
-				menu.add_item(EffectGraph.TYPES[type].label, _menu_types.size())
-				menu.set_item_tooltip(menu.item_count - 1, EffectGraph.TYPES[type].desc)
-				_menu_types.append(type)
+## Graph units (node positions) of a point in the graph view's own coordinates.
+func _to_graph(local : Vector2) -> Vector2:
+	return (local + _graph_edit.scroll_offset) / _graph_edit.zoom
 
-func _add_node(index : int) -> void:
-	if _layer == null or index < 0 or index >= _menu_types.size():
+func _mouse_in_graph() -> Vector2:
+	return _to_graph(_graph_edit.get_local_mouse_position())
+
+func _add_node(type : String) -> void:
+	if _layer == null or !EffectGraph.TYPES.has(type):
 		return
 	var pos : Vector2 = _add_position if _add_position != null \
-		else (_graph_edit.scroll_offset + _graph_edit.size / 2.0) / _graph_edit.zoom - Vector2(80, 40)
-	var type : String = _menu_types[index]
+		else _to_graph(_graph_edit.size / 2.0) - Vector2(80, 40)
+	var action : String = "Add " + EffectGraph.TYPES[type].label
 	var added := EffectGraph.add_node(_layer.effect_graph, type, pos.snapped(Vector2(10, 10)))
-	_commit(added[0], "Add " + EffectGraph.TYPES[type].label)
+	_commit(added[0], action)
+	_select_ids([added[1]])
+	if _grab_after_add:
+		_start_grab(action) # It follows the mouse until a click, like Blender
+
+# -----------------------------------------------------------------------
+#                       The add menu, with search
+# -----------------------------------------------------------------------
+
+func _build_add_menu() -> void:
+	var box := VBoxContainer.new()
+	_search.placeholder_text = "Search nodes…"
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(_fill_results)
+	_search.text_submitted.connect(func(_t): _add_selected_result())
+	_search.gui_input.connect(_on_search_input)
+	box.add_child(_search)
+	_results.hide_root = true
+	_results.custom_minimum_size = Vector2(240, 300)
+	_results.size_flags_vertical = SIZE_EXPAND_FILL
+	_results.item_mouse_selected.connect(func(_p, _b): _add_selected_result())
+	_results.item_activated.connect(_add_selected_result)
+	box.add_child(_results)
+	_add_popup.add_child(box)
+	add_child(_add_popup)
+
+## Opens the add menu at a screen position; the node goes at [param graph_position] (null: the
+## middle of the view), then follows the mouse if [param grab].
+func _open_add_menu(screen_position : Vector2, graph_position, grab : bool) -> void:
+	if _layer == null or !_layer.supports_effects():
+		return
+	_add_position = graph_position
+	_grab_after_add = grab
+	_search.clear()
+	_fill_results("")
+	_add_popup.reset_size()
+	var window_size := Vector2(get_window().size)
+	var popup_size := Vector2(_add_popup.get_contents_minimum_size()) + Vector2(16, 16)
+	var at := screen_position.clamp(Vector2.ZERO, (window_size - popup_size).max(Vector2.ZERO))
+	_add_popup.popup(Rect2i(Vector2i(at), Vector2i(popup_size)))
+	_search.grab_focus()
+
+## Lists the node types by category, or with a search, the matching ones (name starts first).
+func _fill_results(search : String) -> void:
+	_results.clear()
+	var root := _results.create_item()
+	search = search.strip_edges().to_lower()
+	var first : TreeItem = null
+	if search == "":
+		var categories : Array = []
+		for type in EffectGraph.TYPES:
+			var category : String = EffectGraph.TYPES[type].category
+			if category != "" and !categories.has(category):
+				categories.append(category)
+		for category in categories:
+			var header := _results.create_item(root)
+			header.set_text(0, category)
+			header.set_selectable(0, false)
+			header.set_custom_color(0, Color(1, 1, 1, 0.5))
+			for type in EffectGraph.TYPES:
+				if EffectGraph.TYPES[type].category == category:
+					var item := _result_item(root, type)
+					if first == null:
+						first = item
+	else:
+		var starts : Array = []
+		var contains : Array = []
+		for type in EffectGraph.TYPES:
+			var info : Dictionary = EffectGraph.TYPES[type]
+			if info.category == "":
+				continue
+			var label : String = info.label.to_lower()
+			if label.begins_with(search) or type.begins_with(search):
+				starts.append(type)
+			elif label.contains(search) or info.category.to_lower().contains(search) or info.desc.to_lower().contains(search):
+				contains.append(type)
+		for type in starts + contains:
+			var item := _result_item(root, type)
+			if first == null:
+				first = item
+	if first:
+		first.select(0)
+
+func _result_item(root : TreeItem, type : String) -> TreeItem:
+	var info : Dictionary = EffectGraph.TYPES[type]
+	var item := _results.create_item(root)
+	item.set_text(0, "    " + info.label if _search.text.strip_edges() == "" else "%s  (%s)" % [info.label, info.category])
+	item.set_tooltip_text(0, info.desc)
+	item.set_metadata(0, type)
+	return item
+
+## Up and down pick a result while typing.
+func _on_search_input(event : InputEvent) -> void:
+	if !(event is InputEventKey) or !event.pressed:
+		return
+	if event.keycode == KEY_DOWN or event.keycode == KEY_UP:
+		var items : Array[TreeItem] = []
+		var item := _results.get_root().get_first_child() if _results.get_root() else null
+		while item:
+			if item.is_selectable(0):
+				items.append(item)
+			item = item.get_next_in_tree()
+		if items.is_empty():
+			return
+		var index := items.find(_results.get_selected())
+		index = clampi(index + (1 if event.keycode == KEY_DOWN else -1), 0, items.size() - 1)
+		items[index].select(0)
+		_results.scroll_to_item(items[index])
+		_search.accept_event()
+
+func _add_selected_result() -> void:
+	var item := _results.get_selected()
+	if item == null or item.get_metadata(0) == null:
+		return
+	_add_popup.hide()
+	_add_node(item.get_metadata(0))
+
+# -----------------------------------------------------------------------
+#                    Blender's shortcuts (mouse over the graph)
+# -----------------------------------------------------------------------
+
+## Whether the mouse is over a Node Editor's graph that takes keys (the layers panel's Delete
+## leaves the keys to it then).
+static func mouse_over_any(tree : SceneTree) -> bool:
+	for panel in tree.get_nodes_in_group("node_editors"):
+		if panel._takes_keys():
+			return true
+	return false
+
+func _takes_keys() -> bool:
+	if _layer == null or !_graph_edit.is_visible_in_tree() or _add_popup.visible:
+		return false
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit:
+		return false
+	return Rect2(Vector2.ZERO, _graph_edit.size).has_point(_graph_edit.get_local_mouse_position())
+
+## Before the panels and the app's own shortcuts (M, Shift+D... pick tools there).
+func _input(event : InputEvent) -> void:
+	if _swallow_release != MOUSE_BUTTON_NONE and event is InputEventMouseButton and !event.pressed \
+			and event.button_index == _swallow_release:
+		_swallow_release = MOUSE_BUTTON_NONE
+		get_viewport().set_input_as_handled()
+		return
+	if !_grab_start.is_empty():
+		_grab_input(event)
+		return
+	if _cutting:
+		_cut_input(event)
+		return
+	if !_takes_keys():
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.ctrl_pressed:
+			_cutting = true
+			_cut_path = PackedVector2Array([_graph_edit.get_local_mouse_position()])
+			get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.shift_pressed and _shift_click(event):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and !event.echo:
+		if _on_key(event):
+			get_viewport().set_input_as_handled()
+
+## The keys: G move, Shift+A add, X / Delete / Ctrl+X remove, Shift+D duplicate (Ctrl+Shift+D
+## keeping the inputs' links), Ctrl+C / Ctrl+V copy and paste, A / Alt+A / Ctrl+I select all /
+## none / inverse, M mute, F make links, Home or C frame all, numpad . frame the selection.
+func _on_key(event : InputEventKey) -> bool:
+	var key : Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
+	var ctrl : bool = event.ctrl_pressed or event.meta_pressed
+	var shift : bool = event.shift_pressed
+	var alt : bool = event.alt_pressed
+	var plain := !ctrl and !shift and !alt
+	match key:
+		KEY_G when plain:
+			_start_grab("")
+		KEY_A when shift and !ctrl and !alt:
+			_open_add_menu(get_screen_position_of_mouse(), _mouse_in_graph() - Vector2(20, 15), true)
+		KEY_A when plain:
+			_select_ids(_node_ids())
+		KEY_A when alt and !ctrl and !shift:
+			_select_ids([])
+		KEY_I when ctrl and !shift and !alt:
+			var selected := _selected_ids()
+			_select_ids(_node_ids().filter(func(id): return !selected.has(id)))
+		KEY_X when !shift and !alt:
+			_remove_nodes(_selected_ids())
+		KEY_DELETE when !ctrl and !alt:
+			_remove_nodes(_selected_ids())
+		KEY_D when shift and !alt:
+			_duplicate(ctrl)
+		KEY_C when ctrl and !shift and !alt:
+			_copy()
+		KEY_V when ctrl and !shift and !alt:
+			_paste()
+		KEY_M when plain:
+			_toggle_mute()
+		KEY_F when plain:
+			_make_links()
+		KEY_HOME when plain:
+			_frame(_node_ids())
+		KEY_C when plain: # The app's Center View key: here it centers the nodes, not the canvas
+			_frame(_node_ids())
+		KEY_KP_PERIOD when plain:
+			_frame(_selected_ids())
+		_:
+			return false
+	return true
+
+func get_screen_position_of_mouse() -> Vector2:
+	return _graph_edit.get_screen_position() + _graph_edit.get_local_mouse_position()
+
+## Shift+click on a node toggles it in the selection (not on its fields and buttons).
+func _shift_click(_event : InputEventMouseButton) -> bool:
+	var hovered := get_viewport().gui_get_hovered_control()
+	var control := hovered
+	while control and !(control is GraphNode):
+		if !(control is Label or control is HBoxContainer or control is VBoxContainer):
+			return false
+		control = control.get_parent() as Control
+	if control == null or control.get_parent() != _graph_edit:
+		return false
+	control.selected = !control.selected
+	return true
+
+func _graph_nodes() -> Array[GraphNode]:
+	var result : Array[GraphNode] = []
+	for child in _graph_edit.get_children():
+		if child is GraphNode:
+			result.append(child)
+	return result
+
+func _node_ids() -> Array:
+	return _graph_nodes().map(func(n): return int(String(n.name)))
+
+func _selected_ids() -> Array:
+	return _graph_nodes().filter(func(n): return n.selected).map(func(n): return int(String(n.name)))
+
+func _select_ids(ids : Array) -> void:
+	for node in _graph_nodes():
+		node.selected = ids.has(int(String(node.name)))
+
+func _copy() -> void:
+	var copied := EffectGraph.copy_nodes(_shown_graph(), _selected_ids())
+	if !copied.nodes.is_empty():
+		clipboard = copied
+
+## Pastes the copied nodes with their top left corner at the mouse, selected.
+func _paste() -> void:
+	if clipboard.get("nodes", {}).is_empty():
+		return
+	var corner := Vector2(INF, INF)
+	for id in clipboard.nodes:
+		corner = corner.min(clipboard.nodes[id].get("pos", Vector2.ZERO))
+	var offset := (_mouse_in_graph() - corner).snapped(Vector2(10, 10))
+	var pasted := EffectGraph.paste_nodes(_layer.effect_graph, clipboard, offset)
+	_commit(pasted[0], "Paste Nodes")
+	_select_ids(pasted[1])
+
+## Copies of the selected nodes, following the mouse; [param keep_inputs]: linked to what fed them.
+func _duplicate(keep_inputs : bool) -> void:
+	var copied := EffectGraph.copy_nodes(_shown_graph(), _selected_ids())
+	if copied.nodes.is_empty():
+		return
+	var pasted := EffectGraph.paste_nodes(_layer.effect_graph, copied, Vector2.ZERO, keep_inputs)
+	_commit(pasted[0], "Duplicate Nodes")
+	_select_ids(pasted[1])
+	_start_grab("Duplicate Nodes")
+
+## M: mutes the selected nodes, or unmutes them if they all are.
+func _toggle_mute() -> void:
+	var ids := _selected_ids().filter(func(id): return !(EffectGraph.nodes(_shown_graph())[id].type in ["input", "output"]))
+	if ids.is_empty():
+		return
+	var all_muted := ids.all(func(id): return EffectGraph.nodes(_layer.effect_graph)[id].get("muted", false))
+	var graph := _layer.effect_graph
+	for id in ids:
+		graph = EffectGraph.set_muted(graph, id, !all_muted)
+	_commit(graph, "Unmute Nodes" if all_muted else "Mute Nodes")
+
+func _make_links() -> void:
+	var ids := _selected_ids()
+	if ids.size() < 2:
+		return
+	var graph := EffectGraph.link_in_order(_shown_graph(), ids)
+	if graph != _shown_graph():
+		_commit(graph, "Make Links")
+
+## Zooms and scrolls so the nodes fit the view (all of them when none are given).
+func _frame(ids : Array) -> void:
+	var rect := Rect2()
+	var first := true
+	for node in _graph_nodes():
+		if ids.has(int(String(node.name))):
+			var node_rect := Rect2(node.position_offset, node.size)
+			rect = node_rect if first else rect.merge(node_rect)
+			first = false
+	if first:
+		return
+	var room := (_graph_edit.size - Vector2(60, 100)).max(Vector2(50, 50))
+	var fit := minf(room.x / maxf(rect.size.x, 1.0), room.y / maxf(rect.size.y, 1.0))
+	_graph_edit.zoom = clampf(fit, _graph_edit.zoom_min, 1.0)
+	_graph_edit.scroll_offset = rect.get_center() * _graph_edit.zoom - _graph_edit.size / 2.0
+
+# -----------------------------------------------------------------------
+#                    Grab (G) and cutting links (Ctrl + right drag)
+# -----------------------------------------------------------------------
+
+## Moves the selected nodes with the mouse until a click (or Enter) places them; right click or
+## Escape puts them back. X / Y lock the axis. [param action]: the undo step it belongs to.
+func _start_grab(action : String) -> void:
+	_grab_start.clear()
+	for node in _graph_nodes():
+		if node.selected:
+			_grab_start[int(String(node.name))] = node.position_offset
+	_grab_mouse = _mouse_in_graph()
+	_grab_axis = Vector2.ONE
+	_grab_action = action
+
+func _grab_input(event : InputEvent) -> void:
+	get_viewport().set_input_as_handled() # Nothing else while moving, as in Blender
+	if event is InputEventMouseMotion:
+		_update_grab(event.ctrl_pressed)
+	elif event is InputEventMouseButton and event.pressed:
+		_swallow_release = event.button_index
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_finish_grab(true)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_finish_grab(false)
+	elif event is InputEventKey and event.pressed and !event.echo:
+		match event.keycode:
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				_finish_grab(true)
+			KEY_ESCAPE:
+				_finish_grab(false)
+			KEY_X:
+				_grab_axis = Vector2.ONE if _grab_axis == Vector2(1, 0) else Vector2(1, 0)
+				_update_grab(event.ctrl_pressed)
+			KEY_Y:
+				_grab_axis = Vector2.ONE if _grab_axis == Vector2(0, 1) else Vector2(0, 1)
+				_update_grab(event.ctrl_pressed)
+
+## Ctrl snaps to the grid.
+func _update_grab(snap : bool) -> void:
+	var delta := (_mouse_in_graph() - _grab_mouse) * _grab_axis
+	for node in _graph_nodes():
+		var id := int(String(node.name))
+		if _grab_start.has(id):
+			var pos : Vector2 = _grab_start[id] + delta
+			node.position_offset = pos.snapped(Vector2(20, 20)) if snap else pos
+
+func _finish_grab(confirm : bool) -> void:
+	var start := _grab_start.duplicate()
+	_grab_start.clear()
+	if !confirm or EffectGraph.is_empty(_layer.effect_graph):
+		for node in _graph_nodes(): # Back where they were
+			var id := int(String(node.name))
+			if start.has(id):
+				node.position_offset = start[id]
+		return
+	var graph := _layer.effect_graph
+	for node in _graph_nodes():
+		var id := int(String(node.name))
+		if start.has(id):
+			graph = EffectGraph.set_position(graph, id, node.position_offset)
+	if graph != _layer.effect_graph:
+		var merge := _grab_action != ""
+		_commit(graph, _grab_action if merge else "Move Nodes", merge, false)
+
+func _cut_input(event : InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+	if event is InputEventMouseMotion:
+		_cut_path.append(_graph_edit.get_local_mouse_position())
+		_cut_overlay.global_position = _graph_edit.global_position
+		_cut_overlay.size = _graph_edit.size
+		_cut_overlay.queue_redraw()
+	elif event is InputEventMouseButton and !event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_cutting = false
+		_cut_links(_cut_path)
+		_cut_path = PackedVector2Array()
+		_cut_overlay.queue_redraw()
+
+func _draw_cut() -> void:
+	if _cut_path.size() >= 2:
+		_cut_overlay.draw_polyline(_cut_path, Color(1, 0.35, 0.3), 2.0, true)
+
+## Unlinks every link the path crosses (one undo step).
+func _cut_links(path : PackedVector2Array) -> void:
+	if EffectGraph.is_empty(_layer.effect_graph):
+		return
+	var cut := {}
+	for i in range(1, path.size()):
+		var steps := maxi(1, ceili(path[i - 1].distance_to(path[i]) / 3.0))
+		for s in steps + 1:
+			var link : Dictionary = _graph_edit.get_closest_connection_at_point(path[i - 1].lerp(path[i], float(s) / steps), 5.0)
+			if !link.is_empty():
+				cut[[int(String(link.to_node)), int(link.to_port)]] = true
+	var graph := _layer.effect_graph
+	for key in cut:
+		graph = EffectGraph.disconnect_input(graph, key[0], _in_ports[key[0]][key[1]])
+	if graph != _layer.effect_graph:
+		_commit(graph, "Cut Links")

@@ -676,6 +676,25 @@ Removes the link into a node's input (undoable): it uses its own value again (or
 layer.graph_disconnect layer=sky to=mix.factor
 ```
 
+#### `layer.graph_duplicate`
+
+Copies nodes of a layer's effect graph (undoable), with the links between them, into the same layer or another one (copy and paste). The input and output nodes aren't copied.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer to copy from |
+| `nodes` | string | required | node names, comma separated (see layer.graph_get) |
+| `to_layer` | string |  | the layer to paste into (default: the same one) |
+| `x` | float | 40.0 | how far right of the originals the copies go |
+| `y` | float | 40.0 | how far below the originals the copies go |
+| `keep_inputs` | bool | false | also link the copies' inputs to what fed the originals (same layer only) |
+
+Returns: the new nodes' names
+
+```
+layer.graph_duplicate layer=sky nodes=exposure,contrast to_layer=ground
+```
+
 #### `layer.graph_get`
 
 A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).
@@ -685,6 +704,19 @@ A layer's effect graph: its nodes (with their settings) and the links between th
 | `layer` | layer | required | the layer's name |
 
 Returns: {nodes: [{name, type, position, settings, enabled}], links: [{from: "node.port", to: "node.port"}]}
+
+#### `layer.graph_make_links`
+
+Links nodes left to right, like Blender's Make Links (F): each node's first output goes into the next node's first free input of the same type (undoable).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `nodes` | string | required | node names, comma separated |
+
+```
+layer.graph_make_links layer=sky nodes=input,exposure,output
+```
 
 #### `layer.import_image`
 
