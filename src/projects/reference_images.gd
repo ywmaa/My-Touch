@@ -1,41 +1,100 @@
 class_name ReferenceImages
 
-## The images in the Reference Panel: kept with the project (copied into its data folder's
-## "references" folder; older projects have them at the top of it) in
-## project.reference_images = [{file, zoom, center}], plus the colors picked from them in
-## project.reference_colors (newest first). zoom 1 = the whole image fits; center = the image
-## point (0..1) in the middle of the view.
+## The images on the Reference Panel's board: kept with the project (copied into its data
+## folder's "references" folder; older projects have them at the top of it) in
+## project.reference_images = [{file, position, scale, size}]: where the image's top-left corner
+## is on the board, its scale (board units per image pixel) and its size in pixels. Later ones are
+## drawn on top. The board's view is project.reference_view = {offset, zoom} (the board point in
+## the middle of the panel). Plus the colors picked from them in project.reference_colors (newest
+## first).
 
 const MAX_COLORS := 8
+## New images are scaled down to this longest side (board units), so huge photos don't fill the board.
+const PLACE_SIZE := 600.0
+## Space between images placed side by side.
+const GAP := 40.0
 
 static var _textures : Dictionary = {} # absolute path -> ImageTexture
 static var _images : Dictionary = {} # absolute path -> Image (for picking colors)
 
-## Adds an image file (copied into the project). Returns its index, or -1 if it can't be read.
-static func add_file(project : Project, path : String) -> int:
+## Adds an image file (copied into the project), centered on the board point [param at], or
+## right of the other images without one. Returns its index, or -1 if it can't be read.
+static func add_file(project : Project, path : String, at := Vector2.INF) -> int:
 	var image := MTStorage.load_image(path)
 	if image == null or image.is_empty():
 		return -1
-	var file := _unused_file_name(project, MTStorage.image_file_name(path).get_basename(), "png")
-	_save(project, image, file)
-	return _add_entry(project, file)
+	return add_image(project, image, MTStorage.image_file_name(path).get_basename(), at)
 
-## Adds an image (e.g. pasted). Returns its index.
-static func add_image(project : Project, image : Image, base_name := "pasted") -> int:
+## Adds an image (e.g. pasted), like add_file. Returns its index.
+static func add_image(project : Project, image : Image, base_name := "pasted", at := Vector2.INF) -> int:
 	var file := _unused_file_name(project, base_name, "png")
 	_save(project, image, file)
-	return _add_entry(project, file)
+	ensure_layout(project)
+	var image_size := Vector2(image.get_size())
+	var scale := minf(1.0, PLACE_SIZE / maxf(image_size.x, image_size.y))
+	var position : Vector2
+	if at.is_finite():
+		position = at - image_size * scale * 0.5
+	elif project.reference_images.is_empty():
+		position = Vector2.ZERO
+	else:
+		var all := bounds(project)
+		position = Vector2(all.end.x + GAP, all.position.y)
+	var entries : Array = project.reference_images.duplicate(true)
+	entries.append({"file": file, "position": position, "scale": scale, "size": image_size})
+	_commit(project, entries, "Add Reference Image")
+	return entries.size() - 1
 
 static func _save(project : Project, image : Image, file : String) -> void:
 	var path := project.data_file_path(Project.REFERENCES_FOLDER, file)
 	MTStorage.make_dir(path.get_base_dir())
 	image.save_png(path)
 
-static func _add_entry(project : Project, file : String) -> int:
+## Where an image is on the board.
+static func rect(project : Project, index : int) -> Rect2:
+	var entry : Dictionary = project.reference_images[index]
+	if !entry.has("position"):
+		ensure_layout(project)
+	return Rect2(entry.position, entry.size * float(entry.scale))
+
+## All the images' area on the board (empty without images).
+static func bounds(project : Project) -> Rect2:
+	var all := Rect2()
+	for i in project.reference_images.size():
+		all = rect(project, i) if i == 0 else all.merge(rect(project, i))
+	return all
+
+## Images from before the board (one shown at a time) get places: side by side, in order.
+## Not an undo step: it's how they always looked on the board.
+static func ensure_layout(project : Project) -> void:
+	var x := 0.0
+	for i in project.reference_images.size():
+		var entry : Dictionary = project.reference_images[i]
+		if entry.has("position"):
+			x = maxf(x, entry.position.x + entry.size.x * float(entry.scale) + GAP)
+			continue
+		var source := image(project, i)
+		var image_size := Vector2(source.get_size()) if source else Vector2(256, 256)
+		entry.erase("zoom")
+		entry.erase("center")
+		entry.size = image_size
+		entry.scale = minf(1.0, PLACE_SIZE / maxf(image_size.x, image_size.y))
+		entry.position = Vector2(x, 0)
+		x += image_size.x * entry.scale + GAP
+
+## Moves and scales an image: one undo step. [param old] is how it was before (the panel changes
+## the entry live while dragging).
+static func place(project : Project, index : int, position : Vector2, scale : float, old := {}) -> bool:
+	if index < 0 or index >= project.reference_images.size() or scale <= 0.0:
+		return false
+	var before : Array = project.reference_images.duplicate(true)
+	if !old.is_empty():
+		before[index] = old.duplicate()
 	var entries : Array = project.reference_images.duplicate(true)
-	entries.append({"file": file, "zoom": 1.0, "center": Vector2(0.5, 0.5)})
-	_commit(project, entries, "Add Reference Image")
-	return entries.size() - 1
+	entries[index].position = position
+	entries[index].scale = scale
+	_commit(project, entries, "Move Reference Image", before)
+	return true
 
 ## Removes an image from the panel (one undo step; its file stays for undo).
 static func remove(project : Project, index : int) -> bool:
@@ -46,10 +105,10 @@ static func remove(project : Project, index : int) -> bool:
 	_commit(project, entries, "Remove Reference Image")
 	return true
 
-static func _commit(project : Project, entries : Array, action : String) -> void:
+static func _commit(project : Project, entries : Array, action : String, before := []) -> void:
 	project.history.create_action(action)
 	project.history.add_do_property(project, "reference_images", entries)
-	project.history.add_undo_property(project, "reference_images", project.reference_images.duplicate(true))
+	project.history.add_undo_property(project, "reference_images", before if !before.is_empty() else project.reference_images.duplicate(true))
 	project.history.commit_action()
 	project.need_save = true
 

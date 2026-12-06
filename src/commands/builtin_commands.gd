@@ -267,11 +267,23 @@ static func register_all(r):
 		func(_a): return reference_info())
 
 	# --- Reference Panel images (kept with the project, never part of the picture)
-	r.register("reference_image.add", "Adds an image file to the Reference Panel (copied into the project, undoable). Returns its index.",
-		[MTCommand.param("path", "path", "the image file")],
-		func(a): return reference_image_add(a)).with_examples(["reference_image.add path=/home/me/refs/hands.jpg"])
-	r.register("reference_image.list", "The Reference Panel's images: index, file (in the project's data folder), zoom, center; and the colors picked from them.", [],
+	r.register("reference_image.add", "Adds an image file to the Reference Panel's board (copied into the project, undoable), scaled down to 600 board units at most. Returns its index.",
+		[MTCommand.param("path", "path", "the image file"),
+			MTCommand.param("x", "float", "board point the image is centered on; leave x and y out to place it right of the other images", ""),
+			MTCommand.param("y", "float", "board point the image is centered on", "")],
+		func(a): return reference_image_add(a)).with_examples(["reference_image.add path=/home/me/refs/hands.jpg",
+			"reference_image.add path=/home/me/refs/sky.png x=0 y=-800"])
+	r.register("reference_image.list", "The Reference Panel's images: index, file (in the project's data folder), position (top-left corner on the board), scale (board units per image pixel), size (pixels); the board's view (offset: the board point in the middle, zoom); and the colors picked from them.", [],
 		func(_a): return reference_image_list())
+	r.register("reference_image.set", "Moves and scales an image on the Reference Panel's board (undoable).",
+		[MTCommand.param("index", "int", "its index (reference_image.list)"),
+			MTCommand.param("x", "float", "left edge on the board; leave out to keep it", ""),
+			MTCommand.param("y", "float", "top edge on the board; leave out to keep it", ""),
+			MTCommand.param("scale", "float", "board units per image pixel; leave out to keep it", "")],
+		func(a): return reference_image_set(a)).with_examples(["reference_image.set index=0 x=0 y=0 scale=0.5"])
+	r.register("reference_image.frame", "Fits the Reference Panel's view on one image, or on all of them (like its Fit button or C).",
+		[MTCommand.param("index", "int", "the image's index, -1 for all", -1)],
+		func(a): return reference_image_frame(a)).with_examples(["reference_image.frame", "reference_image.frame index=2"])
 	r.register("reference_image.remove", "Removes an image from the Reference Panel (undoable).",
 		[MTCommand.param("index", "int", "its index (reference_image.list)")],
 		func(a): return reference_image_remove(a))
@@ -1100,17 +1112,43 @@ static func reference_remove(a : Dictionary):
 
 static func reference_image_add(a : Dictionary):
 	if _needs_project(): return _needs_project()
-	var index := ReferenceImages.add_file(ToolsManager.current_project, a.path)
+	var at := Vector2(a.x, a.y) if !(a.x is String) and !(a.y is String) else Vector2.INF # ("" = not given)
+	var index := ReferenceImages.add_file(ToolsManager.current_project, a.path, at)
 	return index if index >= 0 else MTCommand.fail("Can't read an image at " + a.path)
 
 static func reference_image_list():
 	if _needs_project(): return _needs_project()
 	var project := ToolsManager.current_project
+	ReferenceImages.ensure_layout(project)
 	var images : Array = []
 	for i in project.reference_images.size():
 		var entry : Dictionary = project.reference_images[i]
-		images.append({"index": i, "file": entry.file, "zoom": entry.get("zoom", 1.0), "center": entry.get("center", Vector2(0.5, 0.5))})
-	return {"images": images, "colors": project.reference_colors.map(func(c): return "#" + c.to_html(c.a < 1.0))}
+		images.append({"index": i, "file": entry.file, "position": entry.position, "scale": entry.scale, "size": entry.size})
+	return {"images": images, "view": {"offset": project.reference_view.get("offset", Vector2.ZERO), "zoom": project.reference_view.get("zoom", 1.0)},
+		"colors": project.reference_colors.map(func(c): return "#" + c.to_html(c.a < 1.0))}
+
+static func reference_image_set(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if a.index < 0 or a.index >= project.reference_images.size():
+		return MTCommand.fail("No reference image %d" % a.index)
+	var entry : Dictionary = project.reference_images[a.index]
+	ReferenceImages.ensure_layout(project)
+	# ("" = not given: kept)
+	var corner := Vector2(entry.position.x if a.x is String else a.x, entry.position.y if a.y is String else a.y)
+	if !ReferenceImages.place(project, a.index, corner, entry.scale if a.scale is String else a.scale):
+		return MTCommand.fail("The scale must be more than 0")
+	return true
+
+static func reference_image_frame(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if a.index >= project.reference_images.size() or a.index < -1:
+		return MTCommand.fail("No reference image %d" % a.index)
+	if ReferencePanel.shown.is_empty():
+		return MTCommand.fail("The Reference Panel isn't open")
+	ReferencePanel.shown[0].frame(a.index)
+	return project.reference_view
 
 static func reference_image_remove(a : Dictionary):
 	if _needs_project(): return _needs_project()

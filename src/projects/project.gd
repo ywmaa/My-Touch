@@ -9,8 +9,10 @@ class_name Project
 @export var reference_background : Dictionary = {}
 ## Guides over the canvas: [{"vertical": bool, "position": canvas pixels}]. Never exported.
 @export var guides : Array = []
-## The Reference Panel's images: [{file (in the data folder), zoom, center}] (see ReferenceImages).
+## The Reference Panel's images: [{file (in the data folder), position, scale, size}] on its board (see ReferenceImages).
 @export var reference_images : Array = []
+## The Reference Panel board's view: {offset, zoom} (see ReferenceImages). Saved, not undone.
+@export var reference_view : Dictionary = {}
 ## Colors picked from the reference images, newest first.
 @export var reference_colors : Array = []
 ## The color ramp last sampled from a reference image (Reference Panel's gradient strip).

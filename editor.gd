@@ -1246,7 +1246,7 @@ func on_files_dropped(files : PackedStringArray) -> void:
 	var at := get_drop_position()
 	for panel in find_children("*", "PanelContainer", true, false):
 		if panel.has_method("add_files") and panel.is_visible_in_tree() and panel.get_global_rect().has_point(at):
-			panel.add_files(files)
+			panel.add_files(files, at)
 			return
 	# Images dropped on the project tabs open as new projects instead of layers.
 	open_files(files, $VBoxContainer/ProjectTabs.get_global_rect().has_point(get_drop_position()))

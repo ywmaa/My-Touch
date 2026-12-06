@@ -1282,19 +1282,35 @@ reference.set opacity=0.5
 
 #### `reference_image.add`
 
-Adds an image file to the Reference Panel (copied into the project, undoable). Returns its index.
+Adds an image file to the Reference Panel's board (copied into the project, undoable), scaled down to 600 board units at most. Returns its index.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `path` | path | required | the image file |
+| `x` | float |  | board point the image is centered on; leave x and y out to place it right of the other images |
+| `y` | float |  | board point the image is centered on |
 
 ```
 reference_image.add path=/home/me/refs/hands.jpg
+reference_image.add path=/home/me/refs/sky.png x=0 y=-800
+```
+
+#### `reference_image.frame`
+
+Fits the Reference Panel's view on one image, or on all of them (like its Fit button or C).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | -1 | the image's index, -1 for all |
+
+```
+reference_image.frame
+reference_image.frame index=2
 ```
 
 #### `reference_image.list`
 
-The Reference Panel's images: index, file (in the project's data folder), zoom, center; and the colors picked from them.
+The Reference Panel's images: index, file (in the project's data folder), position (top-left corner on the board), scale (board units per image pixel), size (pixels); the board's view (offset: the board point in the middle, zoom); and the colors picked from them.
 
 #### `reference_image.remove`
 
@@ -1303,6 +1319,21 @@ Removes an image from the Reference Panel (undoable).
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `index` | int | required | its index (reference_image.list) |
+
+#### `reference_image.set`
+
+Moves and scales an image on the Reference Panel's board (undoable).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | its index (reference_image.list) |
+| `x` | float |  | left edge on the board; leave out to keep it |
+| `y` | float |  | top edge on the board; leave out to keep it |
+| `scale` | float |  | board units per image pixel; leave out to keep it |
+
+```
+reference_image.set index=0 x=0 y=0 scale=0.5
+```
 
 ### script
 

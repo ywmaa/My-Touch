@@ -512,6 +512,21 @@ Canvas:
 - ✅ **Fixed: starting in painting mode showed panels beside the canvas** (2026-12-06): the
   remembered painting mode hid the panels right after the saved layout loaded, before the layout
   could look the names up, so the hiding was dropped.
+- ✅ **The Reference Panel is an endless board** (2026-12-06), like the Node Editor's space:
+  images sit where they're put (dropped and pasted ones under the pointer, + adds them right of
+  the others, scaled down to 600 units at most). Wheel zooms, dragging empty space (or middle /
+  Shift drag) pans, pinch and two-finger pan on touchpads; double-click frames an image, empty
+  space (or C, or Fit) frames them all. Clicking an image still picks colors, Gradient still
+  samples ramps (across images too). "Move" (or Ctrl / right drag) moves images, the selected
+  one's corner handle resizes it, Delete removes it; moves are undo steps, the view is saved
+  but not undone. Older projects' images get laid out side by side. Commands
+  `reference_image.set` (move, scale) and `reference_image.frame`; `reference_image.add x y`.
+- ✅ **Where things are kept** (2026-12-06): the brushes are the app's, in `user://brushes`
+  (built-in ones installed there, imported and canvas brushes in `custom/`), no longer copied
+  into every project. A project's data folder keeps reference images in `references/` and the
+  undo history pictures in `history/`. Older projects still open (their brush copies and
+  top-level files are found), their history moves into `history/` on the next save, and
+  packages keep the subfolders.
 - ✅ **The Layer Inspector is now the Properties panel** (2026-12-05): its name was easy to mix up
   with the Layers Panel. Layouts saved with the old name (saved layouts, project layouts, the
   last layout) still find it.
