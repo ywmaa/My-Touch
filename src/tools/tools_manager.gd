@@ -328,7 +328,8 @@ func is_paintable(layer : base_layer) -> bool:
 	return layer != null and (layer.type == base_layer.LAYER_TYPE.RASTER or layer.type == base_layer.LAYER_TYPE.BRUSH)
 
 ## The layer to paint on: the active one if it can be painted, else the first paintable layer,
-## else a new raster layer.
+## else a new raster layer. Switching to another layer selects only it, so the layers that were
+## selected (and what other tools would apply to) don't stay selected under it.
 func get_paint_layer() -> base_layer:
 	var selected := ToolsManager.current_project.layers_container.selected_layers
 	if selected.is_empty() or !is_paintable(selected[0]):
@@ -336,15 +337,21 @@ func get_paint_layer() -> base_layer:
 	return ToolsManager.current_project.layers_container.selected_layers[0]
 
 func select_or_create_paint_layer():
-	for layer in ToolsManager.current_project.layers_container.layers:
+	var container : layers_manager = ToolsManager.current_project.layers_container
+	for layer in container.layers:
 		if is_paintable(layer):
-			ToolsManager.current_project.layers_container.selected_layers.insert(0, layer)
+			_select_only(container, layer)
 			return
 	if !ProjectsManager.current_project:
 		return
 	var new_layer := raster_layer.new()
-	new_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
-	ToolsManager.current_project.layers_container.selected_layers.insert(0, new_layer)
+	new_layer.init(container.get_unused_layer_name(), ProjectsManager.current_project)
+	_select_only(container, new_layer)
+
+func _select_only(container : layers_manager, layer : base_layer) -> void:
+	container.selected_layers.clear()
+	container.selected_layers.append(layer)
+	container._on_layers_changed()
 
 func get_tool(p_tool_name : String) -> ToolBase:
 	for tool in TOOLS:
