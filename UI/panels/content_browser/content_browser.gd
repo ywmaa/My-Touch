@@ -13,6 +13,7 @@ func _ready():
 	self.connect("mouse_entered",_on_mouse_entered)
 	self.connect("mouse_exited",_on_mouse_exited)
 	group_option_button.connect("item_selected", func(index:int): _refresh())
+	BrushLibrary.events.changed.connect(func(): if resources_container: _refresh())
 func _process(_delta):
 	if !ProjectsManager.current_project:
 		visible = false
@@ -35,7 +36,7 @@ func _refresh():
 	var selected_group = group_option_button.selected
 	for child in flow_container.get_children():
 		child.queue_free()
-	for resource in resources_container.resources:
+	for resource in BrushLibrary.available(ProjectsManager.current_project): # The app's brushes, then the project's own
 		if !group_list.has(resource.group_name):
 			group_list.append(resource.group_name)
 		if group_list[selected_group] != "All" and resource.group_name != group_list[selected_group]:

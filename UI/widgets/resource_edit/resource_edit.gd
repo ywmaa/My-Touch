@@ -19,6 +19,8 @@ func init(value: base_resource) -> void:
 	current_resource = value
 	get_resources_list()
 	ToolsManager.current_project.resources_container.resources_changed.connect(get_resources_list)
+	BrushLibrary.events.changed.connect(get_resources_list)
+	tree_exiting.connect(func(): BrushLibrary.events.changed.disconnect(get_resources_list))
 	option_button.selected = resources_list.find(value)
 	group_option_button.connect("item_selected", func(index:int): _refresh())
 	option_button.connect("item_selected", func(index:int): current_resource = resources_list[option_button.get_selected_id()]; resource_changed.emit(current_resource))
@@ -27,7 +29,7 @@ func init(value: base_resource) -> void:
 	
 func get_resources_list():
 	resources_list.clear()
-	for resource in ToolsManager.current_project.resources_container.resources:
+	for resource in BrushLibrary.available(ToolsManager.current_project): # The app's brushes, then the project's own
 		if resource.get_script() == filter: # check if they are the same custom resource
 			resources_list.append(resource)
 	_refresh()

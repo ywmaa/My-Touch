@@ -14,7 +14,9 @@ func init(p_image_path:String):
 	image_path = p_image_path
 	image_name.text = image_path
 	var current_project := ToolsManager.current_project
-	var load_image = Image.load_from_file(current_project.project_folder_abs_path + "/" + image_path)
+	# A brush from the app's brush library has its full path, other images are in the project
+	var path := image_path if image_path.contains("://") else current_project.project_folder_abs_path + "/" + image_path
+	var load_image = Image.load_from_file(path) if FileAccess.file_exists(path) else null
 	texture_rect.texture = ImageTexture.new()
 	texture_rect.texture.set_image(load_image)
 

@@ -383,9 +383,30 @@ func add_resource_context_menu_item_pressed(id: int):
 		0: #import image
 			if !ProjectsManager.current_project:
 				return
-			var new_resource = brush_texture_resource.new()
-			new_resource.init(ProjectsManager.current_project.resources_container.get_unused_resource_name(), "default", ProjectsManager.default_icon.get_file(), ProjectsManager.current_project)
-			open_edit_resource_popup(new_resource)
+			_import_brush_image()
+
+## Picks an image and adds it to the brush library (custom brushes, kept for every project), then
+## paints with it.
+func _import_brush_image() -> void:
+	var dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
+	dialog.min_size = Vector2(500, 500)
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.add_filter("*.png,*.jpg,*.jpeg,*.webp,*.svg,*.tga;Images")
+	dialog.system_picker = true
+	add_child(dialog)
+	var files = await dialog.select_files()
+	if files.is_empty():
+		return
+	var image := MTStorage.load_image(files[0])
+	if image == null or image.is_empty():
+		return
+	_use_brush(BrushLibrary.add_custom(image, MTStorage.image_file_name(files[0]).get_basename()))
+
+func _use_brush(brush : brush_texture_resource) -> void:
+	for tool in ToolsManager.TOOLS:
+		if tool.tool_name == "Brush Tool":
+			tool.current_brush_texture_resource = brush
 
 func open_edit_resource_popup(resource: base_resource) -> void:
 	var popup := PopupPanel.new()
@@ -401,20 +422,11 @@ func open_edit_resource_popup(resource: base_resource) -> void:
 func canvas_custom_brush() -> void:
 	if !ProjectsManager.current_project:
 		return
-	var new_resource = brush_texture_resource.new()
-	var resource_name : String = ProjectsManager.current_project.resources_container.get_unused_resource_name()
 	var rendering_window : Viewport = $AppRender
-	var image : Image = Image.new() #create(graph_edit.canvas_size.x,graph_edit.canvas_size.y,true,Image.FORMAT_BPTC_RGBA)
 	# Wait until the frame has finished before getting the texture.
 	await RenderingServer.frame_post_draw
-	image = rendering_window.get_texture().get_image()
-	var image_file_name : String = resource_name + "canvas_image.png"
-	image.save_png(ProjectsManager.current_project.project_folder_abs_path + "/" + image_file_name)
-	new_resource.init(resource_name, "canvas brush", image_file_name, ProjectsManager.current_project)
-	open_edit_resource_popup(new_resource)
-	for tool in ToolsManager.TOOLS:
-		if tool.tool_name == "Brush Tool":
-			tool.current_brush_texture_resource = new_resource
+	var image : Image = rendering_window.get_texture().get_image()
+	_use_brush(BrushLibrary.add_custom(image, "canvas brush")) # In the brush library, for every project
 var popup : PopupPanel = PopupPanel.new()
 func create_temp_properties_panel(pos:Vector2 = get_global_mouse_position()):
 	add_child(popup)

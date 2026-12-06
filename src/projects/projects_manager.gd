@@ -32,54 +32,12 @@ func new_project(canvas_size: Vector2 = Vector2(mt_globals.default_width,mt_glob
 	projects.append(new_project)
 	new_project.save_path = project_get_unused_save_path(project_name)
 	new_project.clear_data_folder()
-	#default layer
-	#var new_layer : base_layer = base_layer.new()
-	var new_image_path : String = new_project.project_folder_abs_path + "/" + default_icon.get_file()
-	var texture : Texture2D = load(default_icon)
-	texture.get_image().save_png(new_image_path)
-	#DirAccess.copy_absolute(default_icon, new_image_path)
-	if add_default_layer:
+	if add_default_layer: # An image layer showing the app icon
+		var texture : Texture2D = load(default_icon)
+		texture.get_image().save_png(new_project.project_folder_abs_path + "/" + default_icon.get_file())
 		image_layer.new().init(new_project.layers_container.get_unused_layer_name(), default_icon.get_file(), new_project)
-	#new_layer.init(new_project.layers_container.get_unused_layer_name(), default_icon.get_file(), new_project ,base_layer.layer_type.image)
-	brush_texture_resource.new().init("default brush texture", "default", default_icon.get_file(), new_project)
+	# The brushes aren't copied into the project: they're the app's (BrushLibrary)
 	current_project = new_project
-	get_all_default_brushes()
-
-func get_all_default_brushes():
-	const main_brushes_path : String = "res://builtins/brushes"
-	var brush_directories: PackedStringArray = DirAccess.get_directories_at(main_brushes_path)
-	for folder in brush_directories:
-		var files : PackedStringArray = DirAccess.get_files_at(main_brushes_path + "/" + folder)
-		for file in files:
-			if file.get_extension() == "png":
-				var file_path : String = main_brushes_path + "/" + folder + "/" + file
-				var new_brush_path : String = current_project.project_folder_abs_path + "/" + file
-				# very costly in computation time
-				#var texture : Texture2D = load(file_path)
-				#texture.get_image().save_png(new_brush_path)
-				
-				#this works on both android and PC
-				copy_png_raw(file_path, new_brush_path)
-				
-				# only works for pc
-				#DirAccess.copy_absolute(file_path, new_brush_path)
-				brush_texture_resource.new().init(file.get_file().get_basename(), "default/" + folder, file.get_file(), current_project)
-
-func copy_png_raw(res_path: String, dest_path: String) -> bool:
-	var input = FileAccess.open(res_path, FileAccess.READ)
-	if not input:
-		print("❌ Could not open source: ", res_path)
-		return false
-	var data = input.get_buffer(input.get_length())
-	input.close()
-
-	var output = FileAccess.open(dest_path, FileAccess.WRITE)
-	if not output:
-		print("❌ Could not open destination: ", dest_path)
-		return false
-	output.store_buffer(data)
-	output.close()
-	return true
 
 ## Creates a new project sized to the image, with the image filling the canvas.
 func new_project_from_image(path: String) -> bool:

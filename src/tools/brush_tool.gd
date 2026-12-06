@@ -81,7 +81,7 @@ func _init():
 
 func get_inspector_properties():
 	if !current_brush_texture_resource and ToolsManager.current_project: # Also asked with no project (api.describe)
-		for resource in ToolsManager.current_project.resources_container.resources:
+		for resource in BrushLibrary.available(ToolsManager.current_project):
 			if resource is brush_texture_resource: 
 				current_brush_texture_resource = resource
 				break
