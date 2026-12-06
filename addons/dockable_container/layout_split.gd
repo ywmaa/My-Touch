@@ -82,7 +82,7 @@ func get_percent() -> float:
 
 
 func get_names() -> PackedStringArray:
-	var names := _first.get_names()
+	var names := _first.get_names().duplicate() # (A copy: appending to the leaf's own list added the names to it)
 	names.append_array(_second.get_names())
 	return names
 

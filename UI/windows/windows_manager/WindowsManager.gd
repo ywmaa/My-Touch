@@ -5,7 +5,8 @@ class_name window_manager
 var init_window : int = 0
 
 
-var windows = [
+## The panels a dock tab can show (their names are the tabs' names).
+const WINDOWS := [
 	{scene=preload("res://UI/panels/layers/layers.tscn"),name="Layers Panel"},
 	{scene=preload("res://UI/panels/layer_inspector/LayerInspector.tscn"),name="Properties"},
 	{scene=preload("res://UI/panels/graph/graph.tscn"),name="Graph"},
@@ -17,6 +18,7 @@ var windows = [
 	{scene=preload("res://UI/widgets/live_server/live_server_status.tscn"),name="Live Server"},
 	{scene=preload("res://UI/panels/node_graph/node_graph_panel.tscn"),name="Node Editor"},
 ]
+var windows : Array = WINDOWS
 
 @onready var window_button : OptionButton = $VBoxContainer/WindowOptions
 @onready var panel : PanelContainer = $VBoxContainer/PanelContainer
@@ -35,7 +37,10 @@ func _ready():
 	for window in windows:
 		window_button.add_item(window.name)
 		_menu.add_radio_check_item(window.name)
-	_menu.id_pressed.connect(change_window)
+	_menu.add_separator()
+	_menu.add_item("Close", CLOSE_ID)
+	_menu.id_pressed.connect(func(id): close_panel() if id == CLOSE_ID else change_window(id))
+	_menu.about_to_popup.connect(func(): _menu.set_item_disabled(_menu.get_item_index(CLOSE_ID), !can_close()))
 	add_child(_menu)
 	change_window(init_window)
 
@@ -53,4 +58,24 @@ func change_window(index:int):
 ## The dock's tab menu (DockablePanel shows it at the right of the tabs).
 func get_tab_menu() -> PopupMenu:
 	return _menu
+
+const CLOSE_ID := 1000
+
+## Every panel can close but the last canvas (Graph): the app needs one.
+func can_close() -> bool:
+	if windows[window_button.get_selected_id()].name != "Graph":
+		return true
+	for sibling in get_parent().get_children():
+		if sibling != self and sibling is window_manager and !sibling.is_queued_for_deletion() \
+				and sibling.windows[sibling.window_button.get_selected_id()].name == "Graph":
+			return true
+	return false
+
+## Closes this panel (its tab's menu, or right-click on the tab). Layouts that name it open it again.
+func close_panel() -> void:
+	if !can_close():
+		return
+	var container := get_parent()
+	container.remove_child(self)
+	queue_free()
 	

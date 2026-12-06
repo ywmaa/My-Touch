@@ -261,7 +261,7 @@ func _ready():
 	
 	var saved_layout : DockableLayout = ResourceLoader.load(SAVED_LAYOUT_PATH)
 	if saved_layout:
-		layout.set_layout(saved_layout.clone())
+		use_layout(saved_layout.clone())
 	else:
 		print("Warning: Can't User Load Layout")
 		if OS.get_name() == "Android" or OS.get_name() == "iOS":
@@ -1004,7 +1004,7 @@ func set_painting_mode(on : bool) -> void:
 	else:
 		layout.tabs_visible = true
 		if _layout_before_painting:
-			layout.set_layout(_layout_before_painting)
+			use_layout(_layout_before_painting)
 			_layout_before_painting = null
 	ToolsManager.painting_mode = on
 	mt_globals.set_config("painting_mode", on)
@@ -1019,7 +1019,7 @@ func graph_only_mode() -> void:
 	if saved_layout:
 		var clone = saved_layout.clone()
 		clone.resource_name = "graph_only_layout"
-		layout.set_layout(clone)
+		use_layout(clone)
 	else:
 		print("Error: Can't Load Layout")
 	view_center()
@@ -1032,12 +1032,12 @@ func touch_mode_switch() -> void:
 		if size.x > size.y and layout._layout.resource_name != "touch_layout":
 			var clone = saved_layout.clone()
 			clone.resource_name = "touch_layout"
-			layout.set_layout(clone)
+			use_layout(clone)
 			view_center()
 		if size.x < size.y and layout._layout.resource_name != "vertical_touch_layout":
 			var clone = saved_layout_vertical.clone()
 			clone.resource_name = "vertical_touch_layout"
-			layout.set_layout(clone)
+			use_layout(clone)
 			view_center()
 	else:
 		print("Error: Can't Load Layout")
@@ -1050,7 +1050,7 @@ func apply_layout_file(path : String, layout_name : String) -> void:
 		return
 	var clone := saved_layout.clone()
 	clone.resource_name = layout_name
-	layout.set_layout(clone)
+	use_layout(clone)
 	# The view changes size once the layout has sorted itself: fit after that
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1062,7 +1062,7 @@ func default_mode_switch() -> void:
 	if saved_layout:
 		var clone = saved_layout.clone()
 		clone.resource_name = "default_layout"
-		layout.set_layout(clone)
+		use_layout(clone)
 	else:
 		print("Error: Can't Load Layout")
 	view_center()
@@ -1088,7 +1088,41 @@ func _apply_project_layout(project : Project) -> void:
 	if ToolsManager.painting_mode:
 		_layout_before_painting = stored # Shown when painting mode ends
 	else:
-		layout.set_layout(stored)
+		use_layout(stored)
+
+## Shows a layout with exactly its panels: the ones it names that aren't open yet are made (a
+## Node Editor in the Blender-like layout, a panel closed before), the ones it leaves out are
+## closed. Panels are window_managers named after what they show ("Graph", "Graph2"...).
+func use_layout(new_layout : DockableLayout) -> void:
+	var wanted := Array(DockableLayout.renamed_panels(new_layout.get_names()))
+	var panel_names : Array = window_manager.WINDOWS.map(func(w): return w.name)
+	var open := {}
+	for child in layout.get_children():
+		if child is window_manager:
+			open[String(child.name)] = child
+	# Never left without a canvas: if the layout has none, the open ones stay
+	var keeps_graph := wanted.any(func(n): return _panel_kind(n, panel_names) == "Graph")
+	for panel_name in open:
+		var panel : window_manager = open[panel_name]
+		if !wanted.has(panel_name) and !panel.is_queued_for_deletion() and (keeps_graph or _panel_kind(panel_name, panel_names) != "Graph"):
+			layout.remove_child(panel)
+			panel.queue_free()
+	for panel_name in wanted:
+		var kind := _panel_kind(panel_name, panel_names)
+		if open.has(panel_name) or kind == "":
+			continue
+		var panel : window_manager = preload("res://UI/windows/windows_manager/WindowsManager.tscn").instantiate()
+		panel.init_window = panel_names.find(kind)
+		panel.name = panel_name
+		layout.add_child(panel)
+	layout.set_layout(new_layout)
+
+## What a panel name shows ("Graph2" -> "Graph"), "" if it's no panel's.
+static func _panel_kind(panel_name : String, panel_names : Array) -> String:
+	var base := panel_name
+	while base.length() > 0 and base[-1] >= "0" and base[-1] <= "9":
+		base = base.left(-1)
+	return base if panel_names.has(base) else ""
 
 ## The layout the user arranged: in painting mode the panels are hidden, so the one from before.
 func get_layout_to_save() -> DockableLayout:

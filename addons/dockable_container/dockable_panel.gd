@@ -14,6 +14,25 @@ var _leaf: DockableLayoutPanel
 
 func _ready() -> void:
 	drag_to_rearrange_enabled = true
+	get_tab_bar().tab_rmb_clicked.connect(_on_tab_rmb_clicked)
+
+
+## Right-click on a tab (long press on touch screens): a menu to close that panel, when its
+## control can close (close_panel(), can_close()).
+func _on_tab_rmb_clicked(tab: int) -> void:
+	if Engine.is_editor_hint():
+		return
+	var ref := get_tab_control(tab) as DockableReferenceControl
+	var control: Control = ref.reference_to if ref else null
+	if control == null or !control.has_method("close_panel"):
+		return
+	var menu := PopupMenu.new()
+	menu.add_item("Close " + str(control.name))
+	menu.set_item_disabled(0, control.has_method("can_close") and !control.can_close())
+	menu.id_pressed.connect(func(_id): control.close_panel())
+	menu.popup_hide.connect(menu.queue_free)
+	get_window().add_child(menu) # (Not a child here: the tab container takes its children for tabs)
+	menu.popup_on_parent(Rect2i(Vector2i(get_global_mouse_position()), Vector2i.ZERO)) # (Its window may be a floating one)
 
 
 func _enter_tree() -> void:

@@ -1,16 +1,17 @@
 class_name MTLayouts
 
 ## Named panel layouts, app-wide (not per project): View > Layouts and the layout.* commands.
-## Default, Tablet, Mobile, Photoshop-like and Clip Studio Paint-like are built in and can't be
+## Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like and Blender-like are built in and can't be
 ## deleted or replaced; saved layouts are
 ## files in the app data (layouts/<name>.tres). The layout in use when the app closes still comes
 ## back at the next start, whichever it is, and each project keeps its own (ProjectLayouts).
 
-const BUILTIN := ["Default", "Tablet", "Mobile", "Photoshop-like", "Clip Studio Paint-like"]
+const BUILTIN := ["Default", "Tablet", "Mobile", "Photoshop-like", "Clip Studio Paint-like", "Blender-like"]
 ## Built-in layouts that are plain layout files (the others adapt to the window in editor.gd).
 const BUILTIN_FILES := {
 	"photoshop-like": "res://photoshop_like_layout.tres",
 	"clip studio paint-like": "res://clip_studio_like_layout.tres",
+	"blender-like": "res://blender_like_layout.tres",
 }
 const FOLDER := "user://layouts"
 
@@ -56,7 +57,7 @@ static func apply(layout_name : String) -> bool:
 			editor.set_painting_mode(false)
 			var clone : DockableLayout = saved_layout.clone()
 			clone.resource_name = "" # A user layout: kept for the next start like any change
-			editor.layout.set_layout(clone)
+			editor.use_layout(clone)
 			editor.view_center()
 	return true
 

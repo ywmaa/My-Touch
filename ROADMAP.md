@@ -507,6 +507,15 @@ Canvas:
   that never had one keeps the layout in use. New projects nobody saved are remembered only while
   open (their `unnamed` paths get reused). Also fixed: layouts loaded from files kept the name
   "Layout" instead of theirs (so Tablet didn't adapt to the window after a restart).
+- ✅ **Panels close from their tab** (2026-12-06): right-click a tab (long press on touch) or its ⋮
+  menu > Close; the last canvas can't close. Layouts now bring exactly their panels: the ones they
+  name are opened if closed, the others close. **Blender-like layout** (View > Layouts): canvas with
+  the Node Editor under it, Layers top right, Properties / Tool Settings / Project Settings below.
+  Fixed: a layout split's `get_names()` added names to its first leaf.
+- ✅ **Small fixes** (2026-12-06): no "canvas" tooltip over the canvas; File > New Canvas is New
+  Project; Create Custom Brush from Canvas has its own group above Save; File > Open File Location
+  shows the project file (drafts and unsaved projects too, they're in the app data); Preferences
+  can hide the X / Y axis lines shown while moving or scaling a layer (shown by default).
 - ✅ **Space opens and closes the bottom drawer** (2026-12-06, input action `toggle_drawer`), from
   anywhere but text fields; it no longer presses the last clicked button.
 - ✅ **Fixed: starting in painting mode showed panels beside the canvas** (2026-12-06): the
