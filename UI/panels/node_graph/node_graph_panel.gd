@@ -4,12 +4,21 @@ class_name NodeGraphPanel
 ## The Node Editor panel: the active layer's effect graph (base_layer.effect_graph, see EffectGraph)
 ## as nodes to connect, like Blender's shader editor, with Blender's shortcuts while the mouse is
 ## over the graph (see [method _on_key]). Drag from an output to an input links them, drag a link's
-## end off an input unlinks it, the checkbox in a node's title switches it off. Every change is one
-## undo step on the layer, so the Properties panel and layer.graph_* commands see the same graph.
+## end off an input unlinks it, the checkbox in a node's title switches it off. Linking an input to
+## the Layer Input node's empty socket exposes it: it becomes a layer setting, the only kind the
+## Properties panel shows (as Blender's modifier panel shows a node group's inputs). Every change
+## is one undo step on the layer, so the Properties panel and layer.graph_* commands see the same graph.
 
 ## Port colors, as in Blender: colors yellow, numbers gray.
-const PORT_COLORS := {EffectGraph.COLOR: Color(0.78, 0.78, 0.16), EffectGraph.FLOAT: Color(0.63, 0.63, 0.63)}
-const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1}
+## Settings (curves, options, a setting's color) have sockets too, which only take an exposed input
+## of their kind; EMPTY is the Layer Input node's empty socket, which exposes what it's linked to.
+const PORT_COLORS := {EffectGraph.COLOR: Color(0.78, 0.78, 0.16), EffectGraph.FLOAT: Color(0.63, 0.63, 0.63),
+	EffectGraph.CURVES: Color(0.65, 0.45, 0.9), EffectGraph.ENUM: Color(0.25, 0.65, 0.55),
+	EffectGraph.COLOR_SETTING: Color(0.9, 0.6, 0.2)}
+const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1, EffectGraph.CURVES: 2, EffectGraph.ENUM: 3, EffectGraph.COLOR_SETTING: 4}
+const EMPTY_PORT := 9
+## The empty socket's port name (EffectGraph.RESERVED_NAMES has it).
+const EMPTY_NAME := "+"
 ## Value edits closer together than this (ms) on the same setting are one undo step (dragging).
 const MERGE_TIME := 500
 ## Copied nodes (EffectGraph.copy_nodes), shared by every Node Editor: paste into another layer.
@@ -101,6 +110,8 @@ func _ready() -> void:
 	_graph_edit.panning_scheme = GraphEdit.SCROLL_ZOOMS # The wheel zooms, as in Blender
 	_graph_edit.add_valid_connection_type(0, 1) # A color's brightness as a number, a number as gray
 	_graph_edit.add_valid_connection_type(1, 0)
+	for type in PORT_TYPES.values():
+		_graph_edit.add_valid_connection_type(EMPTY_PORT, type)
 	_graph_edit.connection_request.connect(_on_connection_request)
 	_graph_edit.disconnection_request.connect(_on_disconnection_request)
 	_graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
@@ -232,14 +243,26 @@ func _make_node(graph : Dictionary, id : int, node_name : String) -> GraphNode:
 		graph_node.set_slot(row, false, 0, Color.WHITE, true, PORT_TYPES[output[1]], PORT_COLORS[output[1]])
 		outputs.append(output[0])
 		row += 1
+	if node.type == "input":
+		for exposed in EffectGraph.inputs(graph):
+			graph_node.add_child(_make_exposed_row(exposed))
+			graph_node.set_slot(row, false, 0, Color.WHITE, true, PORT_TYPES.get(exposed.type, 1), PORT_COLORS.get(exposed.type, Color.WHITE))
+			outputs.append(exposed.name)
+			row += 1
+		var empty := Label.new()
+		empty.text = " "
+		empty.tooltip_text = "Drag a node's input here to show it in the Properties panel (it becomes a layer setting)"
+		empty.mouse_filter = MOUSE_FILTER_PASS
+		graph_node.add_child(empty)
+		graph_node.set_slot(row, false, 0, Color.WHITE, true, EMPTY_PORT, Color(1, 1, 1, 0.35))
+		outputs.append(EMPTY_NAME)
+		row += 1
 	var inputs : Array = []
 	for input in type.get("inputs", []):
 		var linked := !EffectGraph.link_into(graph, id, input.name).is_empty()
-		var port := EffectGraph.is_port(input)
-		graph_node.add_child(_make_input_row(graph, id, input, linked and port))
-		if port:
-			graph_node.set_slot(row, true, PORT_TYPES[input.type], PORT_COLORS[input.type], false, 0, Color.WHITE)
-			inputs.append(input.name)
+		graph_node.add_child(_make_input_row(graph, id, input, linked))
+		graph_node.set_slot(row, true, PORT_TYPES[input.type], PORT_COLORS[input.type], false, 0, Color.WHITE)
+		inputs.append(input.name)
 		row += 1
 	var timing := Label.new() # Filled in by _show_times
 	timing.add_theme_font_size_override("font_size", 11)
@@ -341,9 +364,42 @@ func _on_connection_request(from_node : StringName, from_port : int, to_node : S
 	var graph := _shown_graph()
 	if EffectGraph.would_loop(graph, from_id, to_id):
 		return
+	if _out_ports[from_id][from_port] == EMPTY_NAME: # The empty socket: expose that input
+		var exposed := EffectGraph.expose(graph, to_id, _in_ports[to_id][to_port], "", _layer.effect_names_taken())
+		if exposed[1] != "":
+			_commit(exposed[0], "Expose " + exposed[1].capitalize())
+		return
 	var linked := EffectGraph.connect_ports(graph, from_id, _out_ports[from_id][from_port], to_id, _in_ports[to_id][to_port])
 	if linked != graph:
 		_commit(linked, "Link nodes")
+
+## An exposed input on the Layer Input node: its name (edit it to rename the setting) and a button
+## removing it.
+func _make_exposed_row(exposed : Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	var remove := Button.new()
+	remove.text = "×"
+	remove.flat = true
+	remove.focus_mode = FOCUS_NONE
+	remove.tooltip_text = "Stop exposing it (the inputs it feeds keep its value)"
+	remove.pressed.connect(func(): _commit(EffectGraph.unexpose(_layer.effect_graph, exposed.name), "Remove Input " + exposed.name))
+	row.add_child(remove)
+	var field := LineEdit.new()
+	field.text = exposed.name
+	field.flat = true
+	field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	field.size_flags_horizontal = SIZE_EXPAND_FILL
+	field.custom_minimum_size.x = 110
+	field.tooltip_text = "A layer setting (Properties panel, layer.set): %s. Edit to rename it." % exposed.get("desc", "")
+	var rename := func(text : String):
+		if text != exposed.name and _layer:
+			var renamed := EffectGraph.rename_input(_layer.effect_graph, exposed.name, text, _layer.effect_names_taken())
+			if renamed[1] != "" and renamed[0] != _layer.effect_graph: # (Not again when the rebuild drops the field's focus)
+				_commit(renamed[0], "Rename Input")
+	field.text_submitted.connect(func(text): field.release_focus(); rename.call(text))
+	field.focus_exited.connect(func(): rename.call(field.text))
+	row.add_child(field)
+	return row
 
 func _on_disconnection_request(_from_node : StringName, _from_port : int, to_node : StringName, to_port : int) -> void:
 	var to_id := int(String(to_node))

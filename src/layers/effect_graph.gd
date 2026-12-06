@@ -6,8 +6,12 @@ extends RefCounted
 ## result. LayerEffects turns it into one shader. Plain data, so it saves with the project and
 ## undoes as one value:
 ##   {nodes: {id: {type, pos: Vector2, values: {setting: value}, muted: bool}},
-##    links: [[from_id, from_port, to_id, to_port], ...], next_id: int}
-## An input port takes one link; unlinked, it uses its value (or the layer's picture, see "layer").
+##    links: [[from_id, from_port, to_id, to_port], ...], next_id: int,
+##    inputs: [{name, type, value, min, max, step, options, desc}]}
+## An input takes one link; unlinked, it uses its value (or the layer's picture, see "layer").
+## "inputs" are the exposed inputs, like a Blender node group's: more outputs of the Layer Input
+## node, linked to node inputs (settings too: a curve, a blend mode), and the layer's settings in
+## the Properties panel and for layer.set. Only they show there, not the nodes' own values.
 ## {} is no graph (no effects). These functions return changed copies (the layer sets the whole
 ## graph, which is how undo works).
 
@@ -132,6 +136,40 @@ static func output_type(type : String, port : String) -> String:
 			return output[1]
 	return ""
 
+## A node's output type in this graph: the Layer Input node also gives the exposed inputs.
+static func output_type_in(graph : Dictionary, id : int, port : String) -> String:
+	var type : String = nodes(graph).get(id, {}).get("type", "")
+	if type == "input" and !(port in ["color", "alpha"]):
+		return exposed(graph, port).get("type", "")
+	return output_type(type, port)
+
+## The exposed inputs (see the top).
+static func inputs(graph : Dictionary) -> Array:
+	return graph.get("inputs", [])
+
+## The exposed input with this name, or {}.
+static func exposed(graph : Dictionary, input_name : String) -> Dictionary:
+	for input in inputs(graph):
+		if input.name == input_name:
+			return input
+	return {}
+
+## The exposed input a node's input is linked to, or {}.
+static func exposed_into(graph : Dictionary, id : int, port : String) -> Dictionary:
+	var link := link_into(graph, id, port)
+	if link.is_empty() or nodes(graph).get(link[0], {}).get("type", "") != "input" or link[1] in ["color", "alpha"]:
+		return {}
+	return exposed(graph, link[1])
+
+## Whether an output of this type can go into this input: colors and numbers mix (converted);
+## settings (curves, options, a setting's color) only take an exposed input of their own type.
+static func accepts(input : Dictionary, from_type : String) -> bool:
+	if input.is_empty() or from_type == "":
+		return false
+	if is_port(input):
+		return from_type in [COLOR, FLOAT]
+	return from_type == input.type
+
 ## A setting's default (a fresh copy).
 static func default_value(input : Dictionary):
 	if input.type == CURVES:
@@ -167,6 +205,9 @@ static func link_into(graph : Dictionary, id : int, port : String) -> Array:
 
 ## A setting's value on a node (its default if never set).
 static func value_of(graph : Dictionary, id : int, setting : String):
+	var exposed_input := exposed_into(graph, id, setting)
+	if !exposed_input.is_empty():
+		return exposed_input.value
 	var node : Dictionary = nodes(graph).get(id, {})
 	var values : Dictionary = node.get("values", {})
 	if values.has(setting):
@@ -251,7 +292,7 @@ static func changes_picture(graph : Dictionary) -> bool:
 ## A graph with only the input and output nodes, the picture passing through.
 static func make_empty() -> Dictionary:
 	return {nodes = {1: {type = "input", pos = Vector2(0, 0)}, 2: {type = "output", pos = Vector2(480, 0)}},
-		links = [[1, "color", 2, "color"], [1, "alpha", 2, "alpha"]], next_id = 3}
+		links = [[1, "color", 2, "color"], [1, "alpha", 2, "alpha"]], next_id = 3, inputs = []}
 
 ## Adds a node (not linked) and returns [graph, its id].
 static func add_node(graph : Dictionary, type : String, pos : Vector2) -> Array:
@@ -266,7 +307,7 @@ static func add_node(graph : Dictionary, type : String, pos : Vector2) -> Array:
 static func connect_ports(graph : Dictionary, from_id : int, from_port : String, to_id : int, to_port : String) -> Dictionary:
 	if !nodes(graph).has(from_id) or !nodes(graph).has(to_id) or would_loop(graph, from_id, to_id):
 		return graph
-	if output_type(nodes(graph)[from_id].type, from_port) == "" or !is_port(input_def(nodes(graph)[to_id].type, to_port)):
+	if !accepts(input_def(nodes(graph)[to_id].type, to_port), output_type_in(graph, from_id, from_port)):
 		return graph
 	var result := disconnect_input(graph, to_id, to_port)
 	result.links.append([from_id, from_port, to_id, to_port])
@@ -324,6 +365,7 @@ static func remove_node(graph : Dictionary, id : int) -> Dictionary:
 		kept.append(link)
 	result.links = kept
 	result.nodes.erase(id)
+	result = _drop_unused_inputs(result, graph)
 	for other in result.nodes:
 		if !(result.nodes[other].type in ["input", "output"]):
 			return result
@@ -407,6 +449,135 @@ static func _input_for(graph : Dictionary, id : int, type : String) -> String:
 		return same[0]
 	return free[0] if !free.is_empty() else ""
 
+# -----------------------------------------------------------------------
+#                    Exposed inputs (the layer's settings)
+# -----------------------------------------------------------------------
+
+## Names an exposed input can't have: the Layer Input node's own outputs (and "+", its empty one).
+const RESERVED_NAMES := ["color", "alpha", "+"]
+
+## Exposes a node's input (links it to a new output of the Layer Input node, starting at the
+## input's current value) and returns [graph, the name]. [param input_name]: the wanted name
+## (default: the input's), made unique and a valid setting name; [param taken]: names to avoid too
+## (the layer's own properties).
+static func expose(graph : Dictionary, id : int, port : String, input_name := "", taken : Array = []) -> Array:
+	var input := input_def(nodes(graph).get(id, {}).get("type", ""), port)
+	if input.is_empty():
+		return [graph, ""]
+	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
+	if !result.has("inputs"):
+		result.inputs = []
+	var source := find_type(result, "input")
+	if source < 0:
+		return [graph, ""]
+	var value = value_of(result, id, port)
+	if value is String: # A picture input: exposed as a color to pick
+		value = Color(0.5, 0.5, 0.5)
+	var entry := {name = unique_input_name(result, input_name if input_name != "" else port, taken),
+		type = input.type, value = value, desc = input.get("desc", port.capitalize())}
+	for key in ["min", "max", "step", "options"]:
+		if input.has(key):
+			entry[key] = input[key]
+	result.inputs.append(entry)
+	result = disconnect_input(result, id, port)
+	result.links.append([source, entry.name, id, port])
+	return [result, entry.name]
+
+## A valid setting name (lowercase letters, digits, _) not used yet.
+static func unique_input_name(graph : Dictionary, wanted : String, taken : Array = []) -> String:
+	var base := ""
+	for ch in wanted.strip_edges().to_lower().replace(" ", "_"):
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") or ch == "_":
+			base += ch
+	if base == "" or (base[0] >= "0" and base[0] <= "9"):
+		base = "input_" + base
+	var result := base
+	var n := 2
+	while !exposed(graph, result).is_empty() or RESERVED_NAMES.has(result) or taken.has(result):
+		result = "%s_%d" % [base, n]
+		n += 1
+	return result
+
+## Removes an exposed input: the inputs it fed keep its value as their own.
+static func unexpose(graph : Dictionary, input_name : String) -> Dictionary:
+	var entry := exposed(graph, input_name)
+	if entry.is_empty():
+		return graph
+	var result := graph.duplicate(true)
+	var source := find_type(result, "input")
+	for link in links(graph):
+		if link[0] == source and link[1] == input_name:
+			result = set_value(result, link[2], link[3], entry.value)
+	result.links = links(result).filter(func(l): return !(l[0] == source and l[1] == input_name))
+	result.inputs = inputs(result).filter(func(i): return i.name != input_name)
+	return result
+
+## Renames an exposed input (made unique, see [method unique_input_name]); returns [graph, name].
+static func rename_input(graph : Dictionary, old_name : String, new_name : String, taken : Array = []) -> Array:
+	if exposed(graph, old_name).is_empty():
+		return [graph, ""]
+	if new_name == old_name:
+		return [graph, old_name]
+	var final_name := unique_input_name(graph, new_name, taken)
+	var result := graph.duplicate(true)
+	var source := find_type(result, "input")
+	for input in result.inputs:
+		if input.name == old_name:
+			input.name = final_name
+	for link in result.links:
+		if link[0] == source and link[1] == old_name:
+			link[1] = final_name
+	return [result, final_name]
+
+static func set_input_value(graph : Dictionary, input_name : String, value) -> Dictionary:
+	var result := graph.duplicate(true)
+	for input in result.get("inputs", []):
+		if input.name == input_name:
+			input.value = value
+	return result
+
+## Exposed inputs no node reads any more go (after removing a node: an effect added from the
+## Properties panel takes its settings with it). [param before]: the graph before, to tell which
+## were in use then (ones never linked stay).
+static func _drop_unused_inputs(graph : Dictionary, before : Dictionary) -> Dictionary:
+	var source := find_type(before, "input")
+	var used_before := {}
+	for link in links(before):
+		if link[0] == source:
+			used_before[link[1]] = true
+	var used_now := {}
+	for link in links(graph):
+		if link[0] == source:
+			used_now[link[1]] = true
+	if graph.has("inputs"):
+		graph.inputs = graph.inputs.filter(func(i): return used_now.has(i.name) or !used_before.has(i.name))
+	return graph
+
+## Exposes what "Add effect" shows of a node: every input but the picture it works on, named like
+## the layer settings were ("saturation" for the main one, "mix_b" for others). Returns the graph.
+static func expose_settings(graph : Dictionary, id : int, taken : Array = []) -> Dictionary:
+	var type : Dictionary = TYPES.get(nodes(graph).get(id, {}).get("type", ""), {})
+	var node_name : String = names(graph).get(id, "")
+	var result := graph
+	for input in type.get("inputs", []):
+		if input.name == type.get("chain", "") or input.get("value") is String or !link_into(result, id, input.name).is_empty():
+			continue
+		var wanted : String = node_name if type.get("main", "") == input.name else "%s_%s" % [node_name, input.name]
+		result = expose(result, id, input.name, wanted, taken)[0]
+	return result
+
+## Graphs saved before exposed inputs: every node's unlinked settings were layer settings, so they
+## become exposed inputs with the same names (the Properties panel and layer.set stay the same).
+static func upgrade(graph : Dictionary) -> Dictionary:
+	if is_empty(graph) or graph.has("inputs"):
+		return graph
+	var result := graph.duplicate(true)
+	result.inputs = []
+	for id in display_order(result):
+		if !(nodes(result)[id].type in ["input", "output"]):
+			result = expose_settings(result, id)
+	return result
+
 ## Adds an effect at the end of the chain (before the output) and returns [graph, id]: what fed the
 ## output's color goes into its chain input. Blur reads the layer's picture, so it goes at the start
 ## instead, and the output's alpha comes from it.
@@ -488,7 +659,8 @@ static func from_list(effects : Array) -> Dictionary:
 		var added := add_to_chain(graph, type)
 		graph = set_value(added[0], added[1], TYPES[type].main, effect.get("value"))
 		graph = set_muted(graph, added[1], !effect.get("enabled", true))
-	return graph
+	graph.erase("inputs") # Their settings were all layer settings: upgrade exposes them
+	return upgrade(graph)
 
 ## The node types for api.describe: [{type, label, description, inputs: [{name, type, setting,
 ## default, min, max, options}], outputs: [{name, type}]}].

@@ -155,7 +155,7 @@ func _build(graph : Dictionary) -> Dictionary:
 		body.append("	" + code)
 		if node.type == "blur":
 			uses_blur = true
-			var linked := !EffectGraph.link_into(graph, id, "radius").is_empty()
+			var linked := !EffectGraph.link_into(graph, id, "radius").is_empty() and EffectGraph.exposed_into(graph, id, "radius").is_empty()
 			max_radius = maxf(max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, "radius")))
 	var lines := PackedStringArray([
 		"shader_type canvas_item;",
@@ -212,7 +212,8 @@ func _build(graph : Dictionary) -> Dictionary:
 func _input_expr(graph : Dictionary, id : int, port : String, type : String, uniforms : Dictionary, declarations : PackedStringArray) -> String:
 	var link := EffectGraph.link_into(graph, id, port)
 	var nodes := EffectGraph.nodes(graph)
-	if !link.is_empty() and nodes.has(link[0]):
+	var from_exposed := !EffectGraph.exposed_into(graph, id, port).is_empty()
+	if !link.is_empty() and nodes.has(link[0]) and !from_exposed: # (Exposed: a value, below)
 		var from : Dictionary = nodes[link[0]]
 		var from_type := EffectGraph.output_type(from.type, link[1])
 		var expr := ""
@@ -226,9 +227,9 @@ func _input_expr(graph : Dictionary, id : int, port : String, type : String, uni
 			return ("vec3(%s)" % expr) if type == COLOR_TYPE else ("luma(%s)" % expr)
 	var input := EffectGraph.input_def(nodes[id].type, port)
 	var value = input.get("value", 0.0)
-	if value is String and value == "layer":
+	if value is String and value == "layer" and !from_exposed:
 		return "layer_rgb"
-	if value is String and value == "layer_alpha":
+	if value is String and value == "layer_alpha" and !from_exposed:
 		return "layer_a"
 	var uniform := "u%d_%s" % [id, port]
 	var current = EffectGraph.value_of(graph, id, port)

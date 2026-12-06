@@ -672,13 +672,12 @@ signal effect_graph_changed
 
 ## The layer's effects as a node graph (see EffectGraph; {} for none). They change the layer as
 ## drawn (with its children), not its pixels. Set the whole graph to change it (that's how undo
-## does it). Each node's settings are also layer settings (see _effect_setting): "<node>" for its
-## main one ("saturation", "blur_2"...), "<node>_<setting>" for the others, "<node>_enabled" to
-## switch it off.
+## does it). Its exposed inputs (EffectGraph.inputs, like a Blender node group's) are also layer
+## settings, by name: the Properties panel shows them, layer.set changes them.
 @export var effect_graph : Dictionary = {}:
 	set(v):
 		var was_active := _effects != null and _effects.active()
-		effect_graph = v
+		effect_graph = EffectGraph.upgrade(v) # (Graphs saved before exposed inputs)
 		if _effects == null and !EffectGraph.is_empty(effect_graph):
 			_effects = LayerEffects.new(self)
 		if _effects:
@@ -710,13 +709,16 @@ func _effects_placement_changed() -> void:
 	if canvas:
 		canvas.rerender.call_deferred()
 
-## Adds an effect at the end of the chain (one undo step) and returns its node's name. value: its
-## main setting (null: the type's default), already checked.
+## Adds an effect at the end of the chain (one undo step) and returns its node's name. Its
+## settings get exposed (Blender's quick way: they show in the Properties panel right away), the
+## main one named like the node ("blur"), the others <node>_<setting>. value: its main setting
+## (null: the type's default), already checked.
 func add_effect(type : String, value = null) -> String:
 	var added := EffectGraph.add_to_chain(effect_graph, type)
 	var graph : Dictionary = added[0]
 	if value != null:
 		graph = EffectGraph.set_value(graph, added[1], EffectGraph.TYPES[type].main, value)
+	graph = EffectGraph.expose_settings(graph, added[1], effect_names_taken())
 	set_effect_graph_with_undo(graph, "Add " + EffectGraph.TYPES[type].label)
 	return EffectGraph.names(graph)[added[1]]
 
@@ -739,69 +741,35 @@ func set_effect_graph_with_undo(graph : Dictionary, action_name : String, merge 
 	history.add_undo_property(self, "effect_graph", effect_graph.duplicate(true))
 	history.commit_action()
 
-## What a setting name is about: [node id, setting name / "enabled" / "remove"], or [] for other
-## names. "<node>" is the node's main setting, "<node>_<setting>" another, "<node>_enabled" its
-## switch, "remove_<node>_function" the Remove button.
-func _effect_setting(property : String) -> Array:
-	if EffectGraph.is_empty(effect_graph):
-		return []
-	var all := EffectGraph.names(effect_graph)
-	var nodes := EffectGraph.nodes(effect_graph)
-	for id in all: # Whole names first ("math_2" is a node, not math's setting "2")
-		var type : Dictionary = EffectGraph.TYPES.get(nodes[id].type, {})
-		if property == all[id] and type.has("main"):
-			return [id, type.main]
-	for id in all:
-		if nodes[id].type in ["input", "output"]:
-			continue
-		var node_name : String = all[id]
-		if property == node_name + "_enabled":
-			return [id, "enabled"]
-		if property == "remove_%s_function" % node_name:
-			return [id, "remove"]
-		if property.begins_with(node_name + "_"):
-			var setting := property.trim_prefix(node_name + "_")
-			if !EffectGraph.input_def(nodes[id].type, setting).is_empty():
-				return [id, setting]
-	return []
+## Names an exposed input can't take: the layer's own properties (they'd hide it).
+func effect_names_taken() -> Array:
+	return get_property_list().map(func(p): return p.name)
 
 func _get(property : StringName):
 	if property == &"add_effect_function":
 		return _open_add_effect_menu if supports_effects() else null
-	var setting := _effect_setting(property)
-	if setting.is_empty():
+	var input := EffectGraph.exposed(effect_graph, property)
+	if input.is_empty():
 		return null
-	var id : int = setting[0]
-	match setting[1]:
-		"enabled": return !EffectGraph.nodes(effect_graph)[id].get("muted", false)
-		"remove": return remove_effect.bind(EffectGraph.names(effect_graph)[id])
-	var input := EffectGraph.input_def(EffectGraph.nodes(effect_graph)[id].type, setting[1])
-	var value = EffectGraph.value_of(effect_graph, id, setting[1])
-	match input.type:
-		EffectGraph.CURVES: return LayerCurves.normalize(value)
-		EffectGraph.ENUM: return int(value)
-		EffectGraph.FLOAT: return float(value)
-	return value
+	return _effect_value(input, input.value)
 
 func _set(property : StringName, value) -> bool:
 	if property == &"effects": # Projects from before the graph: an effect list
 		effect_graph = EffectGraph.from_list(value if value is Array else [])
 		return true
-	var setting := _effect_setting(property)
-	if setting.is_empty() or setting[1] == "remove":
+	var input := EffectGraph.exposed(effect_graph, property)
+	if input.is_empty():
 		return false
-	var id : int = setting[0]
-	if setting[1] == "enabled":
-		effect_graph = EffectGraph.set_muted(effect_graph, id, !bool(value))
-		return true
-	var input := EffectGraph.input_def(EffectGraph.nodes(effect_graph)[id].type, setting[1])
-	match input.type:
-		EffectGraph.CURVES: value = LayerCurves.normalize(value)
-		EffectGraph.ENUM: value = clampi(int(value), 0, input.options.size() - 1)
-		EffectGraph.FLOAT: value = clampf(float(value), input.get("min", -INF), input.get("max", INF))
-		_: value = value if value is Color else Color(0.5, 0.5, 0.5)
-	effect_graph = EffectGraph.set_value(effect_graph, id, setting[1], value)
+	effect_graph = EffectGraph.set_input_value(effect_graph, property, _effect_value(input, value))
 	return true
+
+## A value for an exposed input (or a node setting) of this kind, made valid.
+static func _effect_value(input : Dictionary, value):
+	match input.type:
+		EffectGraph.CURVES: return LayerCurves.normalize(value)
+		EffectGraph.ENUM: return clampi(int(value), 0, input.get("options", [""]).size() - 1)
+		EffectGraph.FLOAT: return clampf(float(value), input.get("min", -INF), input.get("max", INF))
+	return value if value is Color else Color(0.5, 0.5, 0.5)
 
 ## The "Add effect" button: a menu of the effects at the pointer.
 func _open_add_effect_menu() -> void:
@@ -814,53 +782,30 @@ func _open_add_effect_menu() -> void:
 	mt_globals.main_window.add_child(menu)
 	menu.popup(Rect2i(Vector2i(mt_globals.main_window.get_global_mouse_position()), Vector2i.ZERO))
 
-## One group per node (its settings whose ports aren't linked, on/off, remove), then "Add effect".
-## Their groups start with "Effect" (the Properties panel shows them last).
+## The exposed inputs (only they: the nodes' own values are edited in the Node Editor, as in
+## Blender's modifier panel), then "Add effect". The group starts with "Effect" (the Properties
+## panel shows it last).
 func _effects_inspector_properties(view : Array) -> void:
 	if !supports_effects():
 		return
-	var all := EffectGraph.names(effect_graph)
-	for id in EffectGraph.display_order(effect_graph):
-		var node : Dictionary = EffectGraph.nodes(effect_graph)[id]
-		var type : Dictionary = EffectGraph.TYPES.get(node.type, {})
-		if type.is_empty() or node.type in ["input", "output"]:
-			continue
-		var group : String = "Effect: " + all[id].capitalize()
-		view[0].append(group)
-		for input in type.inputs:
-			var key := _effect_setting_key(all[id], type, input)
-			if key == "" or !EffectGraph.link_into(effect_graph, id, input.name).is_empty():
-				continue
-			match input.type:
-				EffectGraph.FLOAT:
-					view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [key, input.min, input.max, input.step]] = group
-				EffectGraph.ENUM:
-					view[1][key + "," + ",".join(input.options)] = group
-				EffectGraph.COLOR:
-					if input.get("value") is Color: # (Not the ones taking the layer's picture)
-						view[1][key] = group
-				_:
-					view[1][key] = group
-		view[1][all[id] + "_enabled"] = group
-		view[1]["remove_%s_function" % all[id]] = group
 	view[0].append("Effects")
+	for input in EffectGraph.inputs(effect_graph):
+		match input.type:
+			EffectGraph.FLOAT:
+				view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [input.name, input.get("min", -100.0), input.get("max", 100.0), input.get("step", 0.01)]] = "Effects"
+			EffectGraph.ENUM:
+				view[1][input.name + "," + ",".join(input.get("options", []))] = "Effects"
+			_:
+				view[1][input.name] = "Effects"
 	view[1]["add_effect_function"] = "Effects"
 
-## A node setting's layer setting name: the node's name for its main setting, else name_setting.
-static func _effect_setting_key(node_name : String, type : Dictionary, input : Dictionary) -> String:
-	return node_name if type.get("main", "") == input.name else "%s_%s" % [node_name, input.name]
-
-## Descriptions of the effect settings, for get_property_descriptions().
+## Descriptions of the exposed inputs, for get_property_descriptions().
 func _effect_descriptions() -> Dictionary:
 	var result := {}
+	var source := EffectGraph.find_type(effect_graph, "input")
 	var all := EffectGraph.names(effect_graph)
-	for id in all:
-		var node : Dictionary = EffectGraph.nodes(effect_graph)[id]
-		var type : Dictionary = EffectGraph.TYPES.get(node.type, {})
-		if type.is_empty() or node.type in ["input", "output"]:
-			continue
-		for input in type.inputs:
-			var text : String = input.get("desc", input.name.capitalize())
-			result[_effect_setting_key(all[id], type, input)] = "%s node: %s" % [type.label, text]
-		result[all[id] + "_enabled"] = "the %s node is on (off: it passes its input on)" % type.label.to_lower()
+	for input in EffectGraph.inputs(effect_graph):
+		var targets : Array = EffectGraph.links(effect_graph).filter(func(l): return l[0] == source and l[1] == input.name) \
+			.map(func(l): return "%s.%s" % [all.get(l[2], "?"), l[3]])
+		result[input.name] = "%s (effect input%s)" % [input.get("desc", input.name), (" into " + ", ".join(targets)) if !targets.is_empty() else ", not linked"]
 	return result

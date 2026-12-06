@@ -583,7 +583,7 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its main setting is then a layer setting named like the node ("saturation", or "saturation_2" for a second one), its other settings <name>_<setting> ("mix_b"): change them with layer.set, switch the node off with <name>_enabled=false.
+Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -695,6 +695,22 @@ Returns: the new nodes' names
 layer.graph_duplicate layer=sky nodes=exposure,contrast to_layer=ground
 ```
 
+#### `layer.graph_expose`
+
+Exposes a node's input in a layer's effect graph (undoable), like dragging it onto the Layer Input node's empty socket: it becomes a layer setting (Properties panel, layer.set) starting at its current value. Settings work too (curves, a blend mode).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `to` | string | required | node.input, e.g. blur.radius or mix.mode |
+| `name` | string |  | the setting's name (default: the input's; made unique) |
+
+Returns: the setting's name
+
+```
+layer.graph_expose layer=sky to=blur.radius name=softness; layer.set layer=sky softness=8
+```
+
 #### `layer.graph_get`
 
 A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).
@@ -703,7 +719,7 @@ A layer's effect graph: its nodes (with their settings) and the links between th
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
 
-Returns: {nodes: [{name, type, position, settings, enabled}], links: [{from: "node.port", to: "node.port"}]}
+Returns: {nodes: [{name, type, position, settings, enabled}], links: [{from: "node.port", to: "node.port"}], inputs: [{name, type, value}] (exposed inputs: input.<name> in links)}
 
 #### `layer.graph_make_links`
 
@@ -716,6 +732,51 @@ Links nodes left to right, like Blender's Make Links (F): each node's first outp
 
 ```
 layer.graph_make_links layer=sky nodes=input,exposure,output
+```
+
+#### `layer.graph_rename_input`
+
+Renames an exposed input of a layer's effect graph (undoable); the name is made a valid, unique setting name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `name` | string | required | the exposed input's name |
+| `new_name` | string | required | the new name |
+
+Returns: the new name
+
+```
+layer.graph_rename_input layer=sky name=blur new_name=softness
+```
+
+#### `layer.graph_set`
+
+Sets a node's own value in a layer's effect graph (undoable), for inputs that aren't linked; setting=enabled switches the node on or off. Exposed inputs are layer settings instead: layer.set.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `node` | string | required | the node's name (see layer.graph_get) |
+| `setting` | string | required | the input's name, or enabled |
+| `value` | string | required | a number, a color (#ff8800), an option's name, true/false, or curves text |
+
+```
+layer.graph_set layer=sky node=math setting=operation value=Multiply
+layer.graph_set layer=sky node=blur setting=enabled value=false
+```
+
+#### `layer.graph_unexpose`
+
+Removes an exposed input of a layer's effect graph (undoable): the inputs it fed keep its value as their own.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `name` | string | required | the exposed input's name |
+
+```
+layer.graph_unexpose layer=sky name=softness
 ```
 
 #### `layer.import_image`

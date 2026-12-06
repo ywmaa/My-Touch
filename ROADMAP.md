@@ -555,12 +555,19 @@ Canvas:
       title switches it off; unlinked inputs are edited on the node. Each change is one undo step.
     - Nodes: Exposure, Contrast, Saturation, Gamma, Curves, Blur, Mix (9 blend modes), Math (10
       operations), Value, Color, Separate RGB, Combine RGB.
-    - "Add Effect" in the Properties panel still puts a node at the end of the chain, and each
-      node's unlinked settings show there as layer settings (`layer.set layer=sky saturation=1.5
-      mix_mode=Multiply`). Commands: `layer.graph_get`, `layer.graph_add_node`,
-      `layer.graph_connect`, `layer.graph_disconnect`; `api.describe` lists the node types.
+    - "Add Effect" in the Properties panel still puts a node at the end of the chain.
+      Commands: `layer.graph_get`, `layer.graph_add_node`, `layer.graph_connect`,
+      `layer.graph_disconnect`; `api.describe` lists the node types.
     - The whole graph becomes one canvas shader. Limits: Blur reads the layer's picture itself,
       so it only starts a chain (it can't blur another node's result); no node groups yet.
+  - ✅ **Exposed inputs, like a Blender node group's** (2026-12-06): the Properties panel shows
+    only the graph's exposed inputs, not the nodes' own values. Drag a node's input onto the Layer
+    Input node's empty socket to expose it (settings too: a curve, a blend mode); it becomes a
+    layer setting, renamed or removed on the Layer Input node. "Add Effect" exposes the new node's
+    settings right away (`blur`, `mix_b`... the names layer settings had before), and removing the
+    node takes them along. Projects saved before open with their settings exposed under the same
+    names. Commands: `layer.graph_expose`, `layer.graph_unexpose`, `layer.graph_rename_input`,
+    `layer.graph_set` (a node's own value, or `setting=enabled`).
   - ✅ **Blender's shortcuts in the Node Editor** (2026-12-06), wherever the mouse is over it: G move
     (X / Y lock, Ctrl snaps, click or Enter places, right click or Esc cancels), Shift+A add (the
     node follows the mouse), X / Delete remove, Shift+D duplicate (Ctrl+Shift+D keeps the inputs'
