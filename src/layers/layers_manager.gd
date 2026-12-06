@@ -91,7 +91,7 @@ func duplicate_layer(source_layer, parent:base_layer=null) -> void:
 	source_layer.parent = parent
 	source_layer.parent_project = ToolsManager.current_project
 	var layer = source_layer.get_copy(get_unused_layer_name())
-	layer.effects = source_layer.effects.duplicate(true)
+	layer.effect_graph = source_layer.effect_graph.duplicate(true)
 	if source_layer == parent:
 		layer.children.clear()
 	var history : ProjectHistory = ToolsManager.current_project.history

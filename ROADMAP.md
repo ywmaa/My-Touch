@@ -518,7 +518,7 @@ Canvas:
 
 ## Phase 9: post-processing and nodes (requested 2026-12-05)
 
-- 🚧 **Post-processing: color correction per layer or for the whole canvas.**
+- ✅ **Post-processing: color correction per layer or for the whole canvas.**
   - ✅ **Effects on a layer** (2026-12-06): Exposure, Contrast, Saturation, Gamma and Blur, added
     from the Properties panel ("Add Effect": one group per effect with its setting, on/off and
     Remove, after the layer's own settings) or `layer.effect_add / effect_remove / effect_list`;
@@ -545,20 +545,23 @@ Canvas:
     (transparent canvas turned black). Limits: at the top of the layers tree only (inside another
     layer it does nothing yet), 17 at most; a new one shows the layers unprocessed for its first
     frame. In the "Layer effects" example.
-  - ⬜ The node graph.
-  - Edited mainly through **nodes**: every layer has its own node graph, similar to Blender's
-    shader nodes. The **post-process layer** is only a quick way to add an effect.
-  - First nodes: **Saturation, Contrast, Gamma, Curves, Exposure, Blur**.
-  - Adding an effect (e.g. Saturation) drops the node in and connects its inputs to the layer's
-    **input node** (the inputs of the whole layer), which shows them in the Properties panel as
-    ordinary settings. Editing the graph is for going further.
-  - Notes for the build:
-    - Effects are canvas shaders on the layer's pixels (Compatibility renderer: no compute
-      shaders, see Running Godot).
-    - Curves: a small lookup texture made from the curve points.
-    - Blur: separable passes (horizontal, then vertical) for big radii.
-    - Effect settings are layer properties, so the inspector, `layer.set`, undo and saving work
-      as for other settings.
+  - ✅ **The node graph** (2026-12-06): every layer's effects are a node graph, like Blender's
+    shader nodes (`effect_graph`, saved with the project; projects with the old effect lists
+    open as a simple chain). New **Node Editor** panel (pick it from a dock's menu) showing the
+    active layer's graph, from a Layer Input node to a Layer Output node:
+    - right click or Add Node adds a node; drag from an output to an input links them (a color
+      into a number input gives its brightness, a number into a color input gives gray); drag a
+      link's end off an input unlinks it; Delete or a node's x removes it; the checkbox in its
+      title switches it off; unlinked inputs are edited on the node. Each change is one undo step.
+    - Nodes: Exposure, Contrast, Saturation, Gamma, Curves, Blur, Mix (9 blend modes), Math (10
+      operations), Value, Color, Separate RGB, Combine RGB.
+    - "Add Effect" in the Properties panel still puts a node at the end of the chain, and each
+      node's unlinked settings show there as layer settings (`layer.set layer=sky saturation=1.5
+      mix_mode=Multiply`). Commands: `layer.graph_get`, `layer.graph_add_node`,
+      `layer.graph_connect`, `layer.graph_disconnect`; `api.describe` lists the node types.
+    - The whole graph becomes one canvas shader. Limits: Blur reads the layer's picture itself,
+      so it only starts a chain (it can't blur another node's result); no node groups or copy
+      and paste yet.
 - ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
   its properties connected to the layer's input node, so the inspector looks the same as today:
   - a paint layer is a PNG image node, with its position and transform as inputs;

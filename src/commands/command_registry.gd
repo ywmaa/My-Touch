@@ -254,6 +254,7 @@ func describe() -> Dictionary:
 		"scripts": MTScript.describe(),
 		"param_types": MTCommand.TYPES,
 		"layer_types": base_layer.LAYER_TYPE.keys(),
+		"graph_node_types": EffectGraph.describe_types(),
 		"tools": BuiltinCommands.describe_tools(),
 		"project": BuiltinCommands.project_state(),
 		"commands": commands,
@@ -286,7 +287,13 @@ func describe_markdown() -> String:
 	md += "- Every command is an MCP tool, named with _ for the dots (`layer_add` is `layer.add`). `canvas_snapshot` returns an image. Commands that save or overwrite files ask the user first (Preferences).\n\n## Parameter types\n\n"
 	for type in api.param_types:
 		md += "- `%s`: %s\n" % [type, api.param_types[type]]
-	md += "\n## Layer types\n\n" + ", ".join(api.layer_types) + "\n\n## Tools\n\n"
+	md += "\n## Layer types\n\n" + ", ".join(api.layer_types) + "\n\n## Effect graph node types\n\nEvery layer that draws a picture has an effect graph (layer.graph_get): Layer Input gives its picture, Layer Output takes what it draws. Inputs marked (setting) can't be linked.\n\n"
+	for node in api.graph_node_types:
+		var ins : PackedStringArray = []
+		for input in node.inputs:
+			ins.append("`%s` (%s%s)" % [input.name, input.type, ", setting" if input.setting else ""])
+		md += "- `%s` (%s): %s. In: %s. Out: %s\n" % [node.type, node.label, node.description, ", ".join(ins) if !ins.is_empty() else "none", ", ".join(node.outputs.map(func(o): return "`%s` (%s)" % [o.name, o.type])) if !node.outputs.is_empty() else "none"]
+	md += "\n## Tools\n\n"
 	for tool in api.tools:
 		md += "- **%s** (`%s`): %s\n" % [tool.name, tool.id, tool.description]
 	var category := ""

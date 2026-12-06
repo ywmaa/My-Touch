@@ -165,18 +165,33 @@ static func register_all(r):
 	layer_set.open_params = true
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
-	# --- layer effects (color corrections and blur, drawn live: the pixels don't change)
-	r.register("layer.effect_add", "Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma, blur or curves. Its setting is then a layer setting named like the effect (\"saturation\", or \"saturation_2\" for a second one): change it with layer.set, switch it off with <name>_enabled=false.",
-		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": LayerEffects.TYPES.keys()}),
-		MTCommand.param("value", "string", "its setting: a number, or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the effect's default)", "")],
-		func(a): return layer_effect_add(a)).with_result("the effect's setting name") \
+	# --- layer effects: a node graph per layer (drawn live: the pixels don't change)
+	r.register("layer.effect_add", "Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its main setting is then a layer setting named like the node (\"saturation\", or \"saturation_2\" for a second one), its other settings <name>_<setting> (\"mix_b\"): change them with layer.set, switch the node off with <name>_enabled=false.",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": EffectGraph.chain_types()}),
+		MTCommand.param("value", "string", "its main setting: a number, or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the default)", "")],
+		func(a): return layer_effect_add(a)).with_result("the node's name") \
 		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12", "layer.effect_add layer=sky type=curves value=\"rgb 0,0 0.25,0.18 0.75,0.85 1,1\""])
-	r.register("layer.effect_remove", "Removes an effect from a layer (undoable).",
-		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("effect", "string", "the effect's setting name (see layer.effect_list)")],
+	r.register("layer.effect_remove", "Removes a node from a layer's effect graph (undoable); what went through it carries on.",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("effect", "string", "the node's name (see layer.effect_list)")],
 		func(a): return layer_effect_remove(a)).with_examples(["layer.effect_remove layer=sky effect=blur"])
-	r.register("layer.effect_list", "A layer's effects, first to last (each one works on what the previous ones made).",
+	r.register("layer.effect_list", "A layer's effect nodes: the ones making the picture first, in order (each works on what the ones before made), then the unconnected ones.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_effect_list(a)) \
 		.with_result("[{name, type, value, enabled}]")
+	r.register("layer.graph_get", "A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).",
+		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_graph_get(a)) \
+		.with_result("{nodes: [{name, type, position, settings, enabled}], links: [{from: \"node.port\", to: \"node.port\"}]}")
+	r.register("layer.graph_add_node", "Adds a node to a layer's effect graph, unconnected (undoable): connect it with layer.graph_connect, set its settings with layer.set <name>_<setting>=... (its main one: <name>=...).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the node type", "math", {"options": addable_node_types()}),
+		MTCommand.param("x", "float", "position in the node editor", 0.0), MTCommand.param("y", "float", "position in the node editor", 200.0)],
+		func(a): return layer_graph_add_node(a)).with_result("the node's name") \
+		.with_examples(["layer.graph_add_node layer=sky type=math; layer.set layer=sky math_operation=Multiply math_b=2"])
+	r.register("layer.graph_connect", "Links a node's output to another node's input in a layer's effect graph (undoable), replacing the input's link. Numbers and colors convert (a color as a number is its brightness). Refused if it would make a loop.",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("from", "string", "node.output, e.g. input.color or math.value"),
+		MTCommand.param("to", "string", "node.input, e.g. saturation.saturation or output.alpha")],
+		func(a): return layer_graph_connect(a)).with_examples(["layer.graph_connect layer=sky from=input.alpha to=mix.factor"])
+	r.register("layer.graph_disconnect", "Removes the link into a node's input (undoable): it uses its own value again (or the layer's picture).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("to", "string", "node.input")],
+		func(a): return layer_graph_disconnect(a)).with_examples(["layer.graph_disconnect layer=sky to=mix.factor"])
 
 	# --- pixel selection
 	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
@@ -500,13 +515,14 @@ static func _effect_layer(a : Dictionary):
 static func layer_effect_add(a : Dictionary):
 	var layer = _effect_layer(a)
 	if !(layer is base_layer): return layer
-	var type : String = LayerEffects.TYPES.keys()[a.type] if a.type is int else str(a.type) # (Enums come as their index)
+	var type : String = EffectGraph.chain_types()[a.type] if a.type is int else str(a.type) # (Enums come as their index)
 	var value = null # The default
 	if str(a.value) != "":
-		var spec := {"name": "value", "type": "curves" if LayerEffects.TYPES[type].get("curves", false) else "float"}
+		var input := EffectGraph.input_def(type, EffectGraph.TYPES[type].main)
+		var spec := {"name": "value", "type": "curves" if input.type == EffectGraph.CURVES else "float"}
 		if spec.type == "float":
-			spec.min = LayerEffects.TYPES[type].min
-			spec.max = LayerEffects.TYPES[type].max
+			spec.min = input.min
+			spec.max = input.max
 		var converted := MTCommand.coerce(a.value, spec)
 		if converted[1] != "":
 			return MTCommand.fail(converted[1])
@@ -517,18 +533,99 @@ static func layer_effect_remove(a : Dictionary):
 	var layer = _effect_layer(a)
 	if !(layer is base_layer): return layer
 	if !layer.remove_effect(a.effect):
-		return MTCommand.fail("\"%s\" has no effect named \"%s\" (see layer.effect_list)" % [a.layer, a.effect])
+		return MTCommand.fail("\"%s\" has no effect node named \"%s\" (see layer.effect_list; the input and output nodes stay)" % [a.layer, a.effect])
 	return true
 
 static func layer_effect_list(a : Dictionary):
 	var layer = _effect_layer(a)
 	if !(layer is base_layer): return layer
-	var names := LayerEffects.names(layer.effects)
+	var graph : Dictionary = layer.effect_graph
+	var all := EffectGraph.names(graph)
 	var result := []
-	for i in names.size():
-		var effect : Dictionary = layer.effects[i]
-		result.append({"name": names[i], "type": effect.type, "value": MTCommand._json_value(effect.value), "enabled": effect.get("enabled", true)})
+	for id in EffectGraph.display_order(graph):
+		var node : Dictionary = EffectGraph.nodes(graph)[id]
+		var type : Dictionary = EffectGraph.TYPES.get(node.type, {})
+		if node.type in ["input", "output"] or type.is_empty():
+			continue
+		var value = EffectGraph.value_of(graph, id, type.main) if type.has("main") else null
+		result.append({"name": all[id], "type": node.type, "value": MTCommand._json_value(value), "enabled": !node.get("muted", false)})
 	return result
+
+## The node types layer.graph_add_node takes (not the input and output nodes).
+static func addable_node_types() -> Array:
+	return EffectGraph.TYPES.keys().filter(func(t): return EffectGraph.TYPES[t].category != "")
+
+static func layer_graph_get(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var graph : Dictionary = layer.effect_graph
+	var all := EffectGraph.names(graph)
+	var nodes := []
+	for id in EffectGraph.display_order(graph):
+		var node : Dictionary = EffectGraph.nodes(graph)[id]
+		var settings := {}
+		for input in EffectGraph.TYPES.get(node.type, {}).get("inputs", []):
+			var value = EffectGraph.value_of(graph, id, input.name)
+			if input.type == EffectGraph.ENUM:
+				value = input.options[clampi(int(value), 0, input.options.size() - 1)]
+			if !(value is String and value.begins_with("layer")): # (Ports taking the layer's picture)
+				settings[input.name] = MTCommand._json_value(value)
+		nodes.append({"name": all[id], "type": node.type, "position": MTCommand._json_value(node.get("pos", Vector2.ZERO)),
+			"settings": settings, "enabled": !node.get("muted", false)})
+	var links := []
+	for link in EffectGraph.links(graph):
+		if all.has(link[0]) and all.has(link[2]):
+			links.append({"from": "%s.%s" % [all[link[0]], link[1]], "to": "%s.%s" % [all[link[2]], link[3]]})
+	return {"nodes": nodes, "links": links}
+
+static func layer_graph_add_node(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var type : String = addable_node_types()[a.type] if a.type is int else str(a.type)
+	if !addable_node_types().has(type):
+		return MTCommand.fail("No node type \"%s\" (types: %s)" % [type, ", ".join(addable_node_types())])
+	var added := EffectGraph.add_node(layer.effect_graph, type, Vector2(a.x, a.y))
+	layer.set_effect_graph_with_undo(added[0], "Add %s Node" % EffectGraph.TYPES[type].label)
+	return EffectGraph.names(added[0])[added[1]]
+
+## "node.port" in a layer's graph: [id, port], or a Failure.
+static func _graph_port(layer : base_layer, text : String, output : bool):
+	var parts := text.split(".")
+	var graph : Dictionary = layer.effect_graph
+	if parts.size() != 2:
+		return MTCommand.fail("\"%s\" isn't node.port (e.g. saturation.color)" % text)
+	if EffectGraph.is_empty(graph):
+		graph = EffectGraph.make_empty()
+	var id := EffectGraph.id_named(graph, parts[0])
+	if id < 0:
+		return MTCommand.fail("No node \"%s\" (see layer.graph_get)" % parts[0])
+	var type : String = EffectGraph.nodes(graph)[id].type
+	if output and EffectGraph.output_type(type, parts[1]) == "":
+		return MTCommand.fail("%s has no output \"%s\" (outputs: %s)" % [parts[0], parts[1], ", ".join(EffectGraph.TYPES[type].outputs.map(func(o): return o[0]))])
+	if !output and !EffectGraph.is_port(EffectGraph.input_def(type, parts[1])):
+		return MTCommand.fail("%s has no input \"%s\" (inputs: %s)" % [parts[0], parts[1], ", ".join(EffectGraph.TYPES[type].inputs.filter(EffectGraph.is_port).map(func(i): return i.name))])
+	return [id, parts[1]]
+
+static func layer_graph_connect(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var from = _graph_port(layer, a.from, true)
+	if from is MTCommand.Failure: return from
+	var to = _graph_port(layer, a.to, false)
+	if to is MTCommand.Failure: return to
+	var graph : Dictionary = layer.effect_graph if !EffectGraph.is_empty(layer.effect_graph) else EffectGraph.make_empty()
+	if EffectGraph.would_loop(graph, from[0], to[0]):
+		return MTCommand.fail("Linking %s to %s would make a loop" % [a.from, a.to])
+	layer.set_effect_graph_with_undo(EffectGraph.connect_ports(graph, from[0], from[1], to[0], to[1]), "Connect Nodes")
+	return true
+
+static func layer_graph_disconnect(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var to = _graph_port(layer, a.to, false)
+	if to is MTCommand.Failure: return to
+	layer.set_effect_graph_with_undo(EffectGraph.disconnect_input(layer.effect_graph, to[0], to[1]), "Disconnect Nodes")
+	return true
 
 static func project_pack(a : Dictionary):
 	if _needs_project(): return _needs_project()

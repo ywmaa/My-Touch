@@ -125,7 +125,7 @@ func get_copy(_name: String = "copy"):
 	var layer := post_process_layer.new()
 	layer.init(_name, parent_project, parent)
 	layer.opacity = opacity
-	layer.effects = effects.duplicate(true)
+	layer.effect_graph = effect_graph.duplicate(true)
 	return layer
 
 # -----------------------------------------------------------------------

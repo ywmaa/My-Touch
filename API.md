@@ -72,6 +72,25 @@ echo info.canvas_size
 
 BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE
 
+## Effect graph node types
+
+Every layer that draws a picture has an effect graph (layer.graph_get): Layer Input gives its picture, Layer Output takes what it draws. Inputs marked (setting) can't be linked.
+
+- `input` (Layer Input): the layer's picture: its colors and alpha. In: none. Out: `color` (color), `alpha` (float)
+- `output` (Layer Output): what the layer draws. In: `color` (color), `alpha` (float). Out: none
+- `exposure` (Exposure): brightness in stops: +1 doubles the light, -1 halves it. In: `color` (color), `stops` (float). Out: `color` (color)
+- `contrast` (Contrast): 1 unchanged; higher pushes colors away from middle gray, lower toward it. In: `color` (color), `contrast` (float). Out: `color` (color)
+- `saturation` (Saturation): 0 gray, 1 unchanged, 2 twice as colorful. In: `color` (color), `saturation` (float). Out: `color` (color)
+- `gamma` (Gamma): above 1 brightens the midtones, below 1 darkens them; black and white stay. In: `color` (color), `gamma` (float). Out: `color` (color)
+- `curves` (Curves): a curve per channel mapping input brightness to output (rgb, then r, g, b). In: `color` (color), `curves` (curves, setting). Out: `color` (color)
+- `blur` (Blur): the layer's picture blurred (radius in canvas pixels): it reads the picture itself, so it starts a chain. In: `radius` (float). Out: `color` (color), `alpha` (float)
+- `mix` (Mix): blends color B onto color A (mix, multiply, screen, add, subtract, overlay, difference, darken, lighten). In: `factor` (float), `a` (color), `b` (color), `mode` (enum, setting). Out: `color` (color)
+- `math` (Math): a math operation on two numbers (add, subtract, multiply, divide, power, minimum, maximum, greater than, less than, absolute). In: `a` (float), `b` (float), `operation` (enum, setting). Out: `value` (float)
+- `value` (Value): a number to connect to other nodes. In: `value` (float, setting). Out: `value` (float)
+- `color_value` (Color): a color to connect to other nodes. In: `color` (color, setting). Out: `color` (color)
+- `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
+- `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
+
 ## Tools
 
 - **Select Tool** (`select`): Selects layers by clicking them or dragging a box (Ctrl+click: only the top layer)
@@ -564,15 +583,15 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect to a layer, last in its list (undoable): exposure, contrast, saturation, gamma, blur or curves. Its setting is then a layer setting named like the effect ("saturation", or "saturation_2" for a second one): change it with layer.set, switch it off with <name>_enabled=false.
+Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its main setting is then a layer setting named like the node ("saturation", or "saturation_2" for a second one), its other settings <name>_<setting> ("mix_b"): change them with layer.set, switch the node off with <name>_enabled=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur | saturation | the effect |
-| `value` | string |  | its setting: a number, or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the effect's default) |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / mix / separate_rgb | saturation | the effect |
+| `value` | string |  | its main setting: a number, or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the default) |
 
-Returns: the effect's setting name
+Returns: the node's name
 
 ```
 layer.effect_add layer=sky type=saturation value=1.5
@@ -582,7 +601,7 @@ layer.effect_add layer=sky type=curves value="rgb 0,0 0.25,0.18 0.75,0.85 1,1"
 
 #### `layer.effect_list`
 
-A layer's effects, first to last (each one works on what the previous ones made).
+A layer's effect nodes: the ones making the picture first, in order (each works on what the ones before made), then the unconnected ones.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -592,12 +611,12 @@ Returns: [{name, type, value, enabled}]
 
 #### `layer.effect_remove`
 
-Removes an effect from a layer (undoable).
+Removes a node from a layer's effect graph (undoable); what went through it carries on.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `effect` | string | required | the effect's setting name (see layer.effect_list) |
+| `effect` | string | required | the node's name (see layer.effect_list) |
 
 ```
 layer.effect_remove layer=sky effect=blur
@@ -612,6 +631,60 @@ A layer's properties (as in the inspector) with their values.
 | `layer` | layer | required | the layer's name |
 
 Returns: {property: value}
+
+#### `layer.graph_add_node`
+
+Adds a node to a layer's effect graph, unconnected (undoable): connect it with layer.graph_connect, set its settings with layer.set <name>_<setting>=... (its main one: <name>=...).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / mix / math / value / color_value / separate_rgb / combine_rgb | math | the node type |
+| `x` | float | 0.0 | position in the node editor |
+| `y` | float | 200.0 | position in the node editor |
+
+Returns: the node's name
+
+```
+layer.graph_add_node layer=sky type=math; layer.set layer=sky math_operation=Multiply math_b=2
+```
+
+#### `layer.graph_connect`
+
+Links a node's output to another node's input in a layer's effect graph (undoable), replacing the input's link. Numbers and colors convert (a color as a number is its brightness). Refused if it would make a loop.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `from` | string | required | node.output, e.g. input.color or math.value |
+| `to` | string | required | node.input, e.g. saturation.saturation or output.alpha |
+
+```
+layer.graph_connect layer=sky from=input.alpha to=mix.factor
+```
+
+#### `layer.graph_disconnect`
+
+Removes the link into a node's input (undoable): it uses its own value again (or the layer's picture).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `to` | string | required | node.input |
+
+```
+layer.graph_disconnect layer=sky to=mix.factor
+```
+
+#### `layer.graph_get`
+
+A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+
+Returns: {nodes: [{name, type, position, settings, enabled}], links: [{from: "node.port", to: "node.port"}]}
 
 #### `layer.import_image`
 

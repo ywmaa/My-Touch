@@ -1,38 +1,16 @@
 class_name LayerEffects
 extends RefCounted
 
-## Draws a layer's effects (base_layer.effects: color corrections, blur): the layer's node goes
-## inside a CanvasGroup that draws it through one generated shader. One group, not a chain: Godot
-## ignores the shader of a CanvasGroup inside another one. So the blur (all of them, added up)
-## works first, on the layer as it is, then the color effects in their order. The group stays the
-## same node while the layer has effects, so changing them doesn't need the canvas to place its
-## layers again. Canvas shaders only: works on every renderer.
-
-## The effects, in the order of the "Add effect" menu. value: the setting's default; the
-## shader line changes `rgb` (straight colors, 0..1) using `v`, the setting.
-const TYPES := {
-	"exposure": {label = "Exposure", value = 0.0, min = -5.0, max = 5.0, step = 0.05,
-		desc = "brightness in stops: +1 doubles the light, -1 halves it",
-		glsl = "rgb *= exp2(v);"},
-	"contrast": {label = "Contrast", value = 1.0, min = 0.0, max = 3.0, step = 0.01,
-		desc = "1 unchanged; higher pushes colors away from middle gray, lower toward it",
-		glsl = "rgb = (rgb - 0.5) * v + 0.5;"},
-	"saturation": {label = "Saturation", value = 1.0, min = 0.0, max = 3.0, step = 0.01,
-		desc = "0 gray, 1 unchanged, 2 twice as colorful",
-		glsl = "rgb = mix(vec3(dot(rgb, vec3(0.2126, 0.7152, 0.0722))), rgb, v);"},
-	"gamma": {label = "Gamma", value = 1.0, min = 0.1, max = 5.0, step = 0.01,
-		desc = "above 1 brightens the midtones, below 1 darkens them; black and white stay",
-		glsl = "rgb = pow(max(rgb, vec3(0.0)), vec3(1.0 / max(v, 0.001)));"},
-	# Its setting is a LayerCurves value, not a number; LUT is its lookup texture
-	"curves": {label = "Curves", curves = true,
-		desc = "a curve per channel mapping input brightness to output: rgb for all three colors, then r, g, b each on its own. As text: \"rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9\" (points from 0,0 to 1,1, channels left out stay straight)",
-		glsl = "rgb = clamp(rgb, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0; rgb = vec3(texture(LUT, vec2(rgb.r, 0.5)).r, texture(LUT, vec2(rgb.g, 0.5)).g, texture(LUT, vec2(rgb.b, 0.5)).b);"},
-	"blur": {label = "Blur", value = 4.0, min = 0.0, max = 100.0, step = 0.5,
-		desc = "blur radius in canvas pixels (blurs come before the color effects, whatever their place)"},
-}
+## Draws a layer's effect graph (base_layer.effect_graph, see EffectGraph): the layer's node goes
+## inside a CanvasGroup drawing it through one shader made from the graph. One group, not one per
+## node: Godot ignores the shader of a CanvasGroup inside another one, and one shader has no limits
+## on how nodes connect. The group stays the same node while the layer has effects, so changing them
+## doesn't need the canvas to place its layers again. Canvas shaders only: works on every renderer.
 
 ## Marks the effect group (so a layer's node can tell it's inside one).
 const META := "mt_layer_effects"
+const COLOR_TYPE := EffectGraph.COLOR
+const FLOAT_TYPE := EffectGraph.FLOAT
 
 var layer : base_layer
 ## The group holding the layer's node while it has effects (the canvas places it instead).
@@ -45,58 +23,17 @@ var post := false
 func _init(owner_layer : base_layer) -> void:
 	layer = owner_layer
 
-## The names the effects go by as layer settings: the type, then "_2", "_3"... for more of a kind.
-static func names(effects : Array) -> PackedStringArray:
-	var result := PackedStringArray()
-	var counts := {}
-	for effect in effects:
-		var type : String = effect.get("type", "")
-		counts[type] = counts.get(type, 0) + 1
-		result.append(type if counts[type] == 1 else "%s_%d" % [type, counts[type]])
-	return result
-
-## A new effect of a type, at its default setting.
-static func make(type : String) -> Dictionary:
-	return {type = type, value = default_value(type), enabled = true}
-
-## A type's default setting (a fresh copy).
-static func default_value(type : String):
-	return LayerCurves.identity() if TYPES[type].get("curves", false) else TYPES[type].value
-
-## Whether the effect's setting is curves (else a number).
-static func is_curves(effect : Dictionary) -> bool:
-	return TYPES.get(effect.get("type", ""), {}).get("curves", false)
-
-## The enabled color effects' indices, in order.
-func _color_ops() -> Array:
-	var ops := []
-	var effects : Array = layer.effects
-	for i in effects.size():
-		var effect : Dictionary = effects[i]
-		if effect.get("enabled", true) and TYPES.has(effect.get("type", "")) and effect.type != "blur":
-			ops.append(i)
-	return ops
-
-## The blur radius of the enabled blurs together (one after another add up like this).
-func _blur_radius() -> float:
-	var squares := 0.0
-	for effect in layer.effects:
-		if effect.get("enabled", true) and effect.get("type", "") == "blur":
-			squares += pow(maxf(float(effect.value), 0.0), 2.0)
-	return sqrt(squares)
-
-## Whether the layer draws through the effect group (an enabled effect).
+## Whether the layer draws through the effect group (the graph changes its picture).
 func active() -> bool:
-	return !_color_ops().is_empty() or _blur_radius() > 0.0
+	return EffectGraph.changes_picture(layer.effect_graph)
 
 ## Puts the layer's node inside the group (made as needed) and returns the group.
 func wrap(node : Node) -> Node:
-	update()
 	if group == null:
 		group = CanvasGroup.new()
 		group.set_meta(META, true)
 		group.material = ShaderMaterial.new()
-		update()
+	update()
 	if node.get_parent() != group:
 		if node.get_parent():
 			node.get_parent().remove_child(node)
@@ -113,25 +50,18 @@ func unwrap(node : Node) -> void:
 	group = null
 	_code = ""
 
-## Follows the effects: a new shader when which ones are on changes, else only its parameters.
+## Follows the graph: a new shader when its shape changes, else only its uniforms.
 func update() -> void:
 	if group == null:
 		return
-	var ops := _color_ops()
-	var radius := _blur_radius()
-	var code := _shader_code(ops, radius > 0.0)
+	var built := _build(layer.effect_graph)
 	var material := group.material as ShaderMaterial
-	if code != _code:
-		material.shader = _shader(code)
-		_code = code
-	var effects : Array = layer.effects
-	for j in ops.size():
-		var effect : Dictionary = effects[ops[j]]
-		if is_curves(effect):
-			material.set_shader_parameter("v%d" % j, _lut(j, effect.value))
-		else:
-			material.set_shader_parameter("v%d" % j, float(effect.value))
-	material.set_shader_parameter("radius", radius)
+	if built.code != _code:
+		material.shader = _shader(built.code)
+		_code = built.code
+	for uniform in built.uniforms:
+		material.set_shader_parameter(uniform, built.uniforms[uniform])
+	var radius : float = built.max_radius
 	group.use_mipmaps = radius > 0.0 # The blur reads smaller copies of the picture
 	group.fit_margin = 10.0 + radius # Blur spreads past the layer's edges
 	group.clear_margin = 10.0 + radius
@@ -141,11 +71,11 @@ func set_amount(amount : float) -> void:
 	if group:
 		(group.material as ShaderMaterial).set_shader_parameter("amount", amount)
 
-var _luts := {} # Color op slot -> [curves, ImageTexture]: remade only when its curves change
+var _luts := {} # Node id -> [curves, ImageTexture]: remade only when its curves change
 
-## The lookup texture for the curves in color op slot j.
-func _lut(j : int, curves) -> ImageTexture:
-	var cached : Array = _luts.get(j, [])
+## The lookup texture for a curves node.
+func _lut(id : int, curves) -> ImageTexture:
+	var cached : Array = _luts.get(id, [])
 	if !cached.is_empty() and cached[0] == curves:
 		return cached[1]
 	var image := LayerCurves.lut_image(LayerCurves.normalize(curves))
@@ -154,10 +84,10 @@ func _lut(j : int, curves) -> ImageTexture:
 		texture.update(image)
 	else:
 		texture = ImageTexture.create_from_image(image)
-	_luts[j] = [curves.duplicate(true), texture]
+	_luts[id] = [curves.duplicate(true), texture]
 	return texture
 
-static var _shaders := {} # code -> Shader: layers with the same kind of effects share them
+static var _shaders := {} # code -> Shader: layers with the same kind of graph share them
 
 static func _shader(code : String) -> Shader:
 	if !_shaders.has(code):
@@ -166,28 +96,88 @@ static func _shader(code : String) -> Shader:
 		_shaders[code] = shader
 	return _shaders[code]
 
-## The group's shader. Its picture has premultiplied colors: blurred as they are (transparent
-## pixels don't darken the edges), straightened for the color effects.
-## In post mode the result is mixed with the picture as it was by "amount".
-func _shader_code(ops : Array, blur : bool) -> String:
-	var effects : Array = layer.effects
+# -----------------------------------------------------------------------
+#                          The graph as a shader
+# -----------------------------------------------------------------------
+
+## The shader for a graph: {code, uniforms: {name: value}, max_radius}. The group's picture has
+## premultiplied colors: blurred as they are (transparent pixels don't darken the edges),
+## straightened for the nodes (layer_rgb, layer_a). Unlinked ports read uniforms (u<id>_<port>), so
+## changing a value doesn't change the code; options (math operation, blend mode) do.
+func _build(graph : Dictionary) -> Dictionary:
+	var nodes := EffectGraph.nodes(graph)
+	var uniforms := {}
+	var declarations := PackedStringArray()
+	var body := PackedStringArray()
+	var max_radius := 0.0
+	var uses_blur := false
+	var result_rgb := "layer_rgb"
+	var result_a := "layer_a"
+	for id in EffectGraph.evaluation_order(graph):
+		var node : Dictionary = nodes[id]
+		var type : Dictionary = EffectGraph.TYPES.get(node.type, {})
+		if node.type == "input" or type.is_empty():
+			continue # (An unknown node: the nodes reading it fall back to their values)
+		if node.type == "output":
+			result_rgb = _input_expr(graph, id, "color", COLOR_TYPE, uniforms, declarations)
+			result_a = _input_expr(graph, id, "alpha", FLOAT_TYPE, uniforms, declarations)
+			continue
+		for output in type.outputs:
+			body.append("	%s n%d_%s;" % ["vec3" if output[1] == COLOR_TYPE else "float", id, output[0]])
+		if node.get("muted", false):
+			body.append("	" + _muted_code(graph, id, uniforms, declarations))
+			continue
+		var code : String = type.get("code", "")
+		if node.type == "mix":
+			var mode : Array = EffectGraph.MIX_MODES[clampi(int(EffectGraph.value_of(graph, id, "mode")), 0, EffectGraph.MIX_MODES.size() - 1)]
+			code = "{o.color} = mix({i.a}, %s, clamp({i.factor}, 0.0, 1.0));" % mode[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
+		elif node.type == "math":
+			var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
+			code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
+		for input in type.inputs:
+			var key := "{i.%s}" % input.name
+			if code.contains(key):
+				code = code.replace(key, _input_expr(graph, id, input.name, input.type, uniforms, declarations))
+			var ukey := "{u.%s}" % input.name
+			if code.contains(ukey):
+				var uniform := "u%d_%s" % [id, input.name]
+				code = code.replace(ukey, uniform)
+				if input.type == EffectGraph.CURVES:
+					declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % uniform)
+					uniforms[uniform] = _lut(id, EffectGraph.value_of(graph, id, input.name))
+				elif input.type == EffectGraph.COLOR_SETTING:
+					declarations.append("uniform vec3 %s : source_color;" % uniform)
+					var color : Color = EffectGraph.value_of(graph, id, input.name)
+					uniforms[uniform] = Vector3(color.r, color.g, color.b)
+		for output in type.outputs:
+			code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
+		code = code.replace("{t}", "t%d" % id)
+		body.append("	" + code)
+		if node.type == "blur":
+			uses_blur = true
+			var linked := !EffectGraph.link_into(graph, id, "radius").is_empty()
+			max_radius = maxf(max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, "radius")))
 	var lines := PackedStringArray([
 		"shader_type canvas_item;",
 		"render_mode unshaded;",
 		"uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;",
-		"uniform float radius = 0.0;",
 	])
-	for j in ops.size():
-		if is_curves(effects[ops[j]]):
-			lines.append("uniform sampler2D v%d : filter_linear, repeat_disable;" % j)
-		else:
-			lines.append("uniform float v%d = 0.0;" % j)
-	if blur:
+	if post:
+		lines.append("uniform float amount = 1.0;")
+	lines.append_array(declarations)
+	lines.append_array([
+		"float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }",
+		"vec3 apply_curves(vec3 c, sampler2D lut) {",
+		"	c = clamp(c, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0;",
+		"	return vec3(texture(lut, vec2(c.r, 0.5)).r, texture(lut, vec2(c.g, 0.5)).g, texture(lut, vec2(c.b, 0.5)).b);",
+		"}",
+	])
+	if uses_blur:
 		# A Gaussian (sigma a third of the radius) from 7 x 7 samples a third of the radius apart,
 		# read from the mipmap whose pixels are about that size: smooth at any radius, one pass
 		lines.append_array([
-			"vec4 blurred(vec2 uv, vec2 pixel) {",
-			"	float spacing = radius / 3.0;",
+			"vec4 blurred(vec2 uv, vec2 pixel, float radius) {",
+			"	float spacing = max(radius, 0.0) / 3.0;",
 			"	float lod = log2(max(spacing, 1.0));",
 			"	vec4 sum = vec4(0.0);",
 			"	float total = 0.0;",
@@ -202,24 +192,75 @@ func _shader_code(ops : Array, blur : bool) -> String:
 			"	return sum / total;",
 			"}",
 		])
-	if post:
-		lines.append("uniform float amount = 1.0;")
 	lines.append("void fragment() {")
-	if blur:
-		lines.append("	vec4 c = blurred(SCREEN_UV, SCREEN_PIXEL_SIZE);")
-	else:
-		lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
-	lines.append("	vec3 rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
-	for j in ops.size():
-		var glsl : String = TYPES[effects[ops[j]].type].glsl
-		if is_curves(effects[ops[j]]):
-			lines.append("	{ %s }" % glsl.replace("LUT", "v%d" % j))
-		else:
-			lines.append("	{ float v = v%d; %s }" % [j, glsl])
+	lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
+	lines.append("	vec3 layer_rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
+	lines.append("	float layer_a = c.a;")
+	lines.append_array(body)
+	lines.append("	vec3 out_rgb = clamp(%s, 0.0, 1.0);" % result_rgb)
+	lines.append("	float out_a = clamp(%s, 0.0, 1.0);" % result_a)
 	if post:
-		lines.append("	vec4 p = mix(textureLod(screen_texture, SCREEN_UV, 0.0), vec4(clamp(rgb, 0.0, 1.0) * c.a, c.a), amount);")
+		lines.append("	vec4 p = mix(c, vec4(out_rgb * out_a, out_a), amount);")
 		lines.append("	COLOR = vec4(p.a > 0.0001 ? p.rgb / p.a : vec3(0.0), p.a);")
 	else:
-		lines.append("	COLOR = vec4(clamp(rgb, 0.0, 1.0), c.a);")
+		lines.append("	COLOR = vec4(out_rgb, out_a);")
 	lines.append("}")
-	return "\n".join(lines)
+	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius}
+
+## What an input port reads: the linked output (converted between number and color), else its
+## value as a uniform, or the layer's picture.
+func _input_expr(graph : Dictionary, id : int, port : String, type : String, uniforms : Dictionary, declarations : PackedStringArray) -> String:
+	var link := EffectGraph.link_into(graph, id, port)
+	var nodes := EffectGraph.nodes(graph)
+	if !link.is_empty() and nodes.has(link[0]):
+		var from : Dictionary = nodes[link[0]]
+		var from_type := EffectGraph.output_type(from.type, link[1])
+		var expr := ""
+		if from.type == "input":
+			expr = "layer_rgb" if link[1] == "color" else "layer_a"
+		elif from_type != "" and !(from.type in ["output"]):
+			expr = "n%d_%s" % [link[0], link[1]]
+		if expr != "":
+			if from_type == type:
+				return expr
+			return ("vec3(%s)" % expr) if type == COLOR_TYPE else ("luma(%s)" % expr)
+	var input := EffectGraph.input_def(nodes[id].type, port)
+	var value = input.get("value", 0.0)
+	if value is String and value == "layer":
+		return "layer_rgb"
+	if value is String and value == "layer_alpha":
+		return "layer_a"
+	var uniform := "u%d_%s" % [id, port]
+	var current = EffectGraph.value_of(graph, id, port)
+	if type == COLOR_TYPE:
+		if !declarations.has("uniform vec3 %s : source_color;" % uniform):
+			declarations.append("uniform vec3 %s : source_color;" % uniform)
+		var color : Color = current if current is Color else Color(0.5, 0.5, 0.5)
+		uniforms[uniform] = Vector3(color.r, color.g, color.b)
+	else:
+		if !declarations.has("uniform float %s;" % uniform):
+			declarations.append("uniform float %s;" % uniform)
+		uniforms[uniform] = float(current)
+	return uniform
+
+## A muted node passes on what comes in: color outputs get its chain input (the layer's picture if
+## it has none), alpha the layer's alpha, other numbers its first number input (else 0).
+func _muted_code(graph : Dictionary, id : int, uniforms : Dictionary, declarations : PackedStringArray) -> String:
+	var node : Dictionary = EffectGraph.nodes(graph)[id]
+	var type : Dictionary = EffectGraph.TYPES[node.type]
+	var lines := PackedStringArray()
+	var chain : String = type.get("chain", "")
+	var first_float := ""
+	for input in type.inputs:
+		if EffectGraph.is_port(input) and input.type == FLOAT_TYPE:
+			first_float = input.name
+			break
+	for output in type.outputs:
+		var target := "n%d_%s" % [id, output[0]]
+		if output[1] == COLOR_TYPE:
+			lines.append("%s = %s;" % [target, _input_expr(graph, id, chain, COLOR_TYPE, uniforms, declarations) if chain != "" else "layer_rgb"])
+		elif output[0] == "alpha":
+			lines.append("%s = layer_a;" % target)
+		else:
+			lines.append("%s = %s;" % [target, _input_expr(graph, id, first_float, FLOAT_TYPE, uniforms, declarations) if first_float != "" else "0.0"])
+	return " ".join(lines)

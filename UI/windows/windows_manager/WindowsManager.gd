@@ -1,7 +1,7 @@
 extends Panel
 class_name window_manager
 
-@export_enum("Layers Panel", "Properties", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server")\
+@export_enum("Layers Panel", "Properties", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server", "Node Editor")\
 var init_window : int = 0
 
 
@@ -15,6 +15,7 @@ var windows = [
 	{scene=preload("res://UI/panels/content_browser/content_browser.tscn"),name="Content Browser"},
 	{scene=preload("res://UI/panels/shading_reference/shading_reference.tscn"),name="Shading Reference"},
 	{scene=preload("res://UI/widgets/live_server/live_server_status.tscn"),name="Live Server"},
+	{scene=preload("res://UI/panels/node_graph/node_graph_panel.tscn"),name="Node Editor"},
 ]
 
 @onready var window_button : OptionButton = $VBoxContainer/WindowOptions

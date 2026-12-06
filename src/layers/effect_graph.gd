@@ -1,0 +1,435 @@
+class_name EffectGraph
+extends RefCounted
+
+## A layer's effects as a node graph (base_layer.effect_graph), like Blender's shader nodes: the
+## Layer Input node gives the layer's picture, nodes change it, the Layer Output node takes the
+## result. LayerEffects turns it into one shader. Plain data, so it saves with the project and
+## undoes as one value:
+##   {nodes: {id: {type, pos: Vector2, values: {setting: value}, muted: bool}},
+##    links: [[from_id, from_port, to_id, to_port], ...], next_id: int}
+## An input port takes one link; unlinked, it uses its value (or the layer's picture, see "layer").
+## {} is no graph (no effects). These functions return changed copies (the layer sets the whole
+## graph, which is how undo works).
+
+## Port and setting types.
+const COLOR := "color"
+const FLOAT := "float"
+const CURVES := "curves" # A LayerCurves value (a setting, not a port)
+const ENUM := "enum" # An option index (a setting)
+const COLOR_SETTING := "color_setting" # A Color (a setting)
+
+## The math node's operations: label, then GLSL with {a} and {b}.
+const MATH_OPS := [
+	["Add", "{a} + {b}"], ["Subtract", "{a} - {b}"], ["Multiply", "{a} * {b}"],
+	["Divide", "({b} != 0.0 ? {a} / {b} : 0.0)"], ["Power", "pow(max({a}, 0.0), {b})"],
+	["Minimum", "min({a}, {b})"], ["Maximum", "max({a}, {b})"],
+	["Greater Than", "({a} > {b} ? 1.0 : 0.0)"], ["Less Than", "({a} < {b} ? 1.0 : 0.0)"],
+	["Absolute", "abs({a})"],
+]
+## The mix node's blend modes: label, then GLSL blending {a} and {b} (colors).
+const MIX_MODES := [
+	["Mix", "{b}"], ["Multiply", "{a} * {b}"], ["Screen", "1.0 - (1.0 - {a}) * (1.0 - {b})"],
+	["Add", "{a} + {b}"], ["Subtract", "{a} - {b}"],
+	["Overlay", "mix(2.0 * {a} * {b}, 1.0 - 2.0 * (1.0 - {a}) * (1.0 - {b}), step(0.5, {a}))"],
+	["Difference", "abs({a} - {b})"], ["Darken", "min({a}, {b})"], ["Lighten", "max({a}, {b})"],
+]
+
+## The node types. inputs: ports (color, float) and settings (curves, enum, color_setting), each
+## {name, type, value (default; "layer" / "layer_alpha": the layer's picture), min, max, step,
+## options, desc}. outputs: [[name, type]]. code: GLSL setting the outputs ({o.name}) from the
+## inputs ({i.name}), {u.name} being a setting's uniform and {t} a name for temporaries.
+## main: the setting the layer setting named like the node changes (layer.set saturation=1.5).
+## chain: the color input "Add effect" connects the picture to (the node goes in the chain).
+## category: where the add menu lists it ("" for the input and output nodes, never added).
+const TYPES := {
+	"input": {label = "Layer Input", category = "", inputs = [],
+		outputs = [["color", COLOR], ["alpha", FLOAT]],
+		desc = "the layer's picture: its colors and alpha"},
+	"output": {label = "Layer Output", category = "", outputs = [],
+		inputs = [{name = "color", type = COLOR, value = "layer"}, {name = "alpha", type = FLOAT, value = "layer_alpha"}],
+		desc = "what the layer draws"},
+	"exposure": {label = "Exposure", category = "Color", chain = "color", main = "stops",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "stops", type = FLOAT, value = 0.0, min = -5.0, max = 5.0, step = 0.05, desc = "brightness in stops: +1 doubles the light, -1 halves it"}],
+		outputs = [["color", COLOR]], code = "{o.color} = {i.color} * exp2({i.stops});",
+		desc = "brightness in stops: +1 doubles the light, -1 halves it"},
+	"contrast": {label = "Contrast", category = "Color", chain = "color", main = "contrast",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "contrast", type = FLOAT, value = 1.0, min = 0.0, max = 3.0, step = 0.01, desc = "1 unchanged; higher pushes colors away from middle gray, lower toward it"}],
+		outputs = [["color", COLOR]], code = "{o.color} = ({i.color} - 0.5) * {i.contrast} + 0.5;",
+		desc = "1 unchanged; higher pushes colors away from middle gray, lower toward it"},
+	"saturation": {label = "Saturation", category = "Color", chain = "color", main = "saturation",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "saturation", type = FLOAT, value = 1.0, min = 0.0, max = 3.0, step = 0.01, desc = "0 gray, 1 unchanged, 2 twice as colorful"}],
+		outputs = [["color", COLOR]], code = "{o.color} = mix(vec3(luma({i.color})), {i.color}, {i.saturation});",
+		desc = "0 gray, 1 unchanged, 2 twice as colorful"},
+	"gamma": {label = "Gamma", category = "Color", chain = "color", main = "gamma",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "gamma", type = FLOAT, value = 1.0, min = 0.1, max = 5.0, step = 0.01, desc = "above 1 brightens the midtones, below 1 darkens them; black and white stay"}],
+		outputs = [["color", COLOR]], code = "{o.color} = pow(max({i.color}, vec3(0.0)), vec3(1.0 / max({i.gamma}, 0.001)));",
+		desc = "above 1 brightens the midtones, below 1 darkens them; black and white stay"},
+	"curves": {label = "Curves", category = "Color", chain = "color", main = "curves",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "curves", type = CURVES, desc = "a curve per channel mapping input brightness to output: rgb for all three colors, then r, g, b each on its own. As text: \"rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9\" (points from 0,0 to 1,1, channels left out stay straight)"}],
+		outputs = [["color", COLOR]], code = "{o.color} = apply_curves({i.color}, {u.curves});",
+		desc = "a curve per channel mapping input brightness to output (rgb, then r, g, b)"},
+	"blur": {label = "Blur", category = "Filter", main = "radius",
+		inputs = [{name = "radius", type = FLOAT, value = 4.0, min = 0.0, max = 100.0, step = 0.5, desc = "blur radius in canvas pixels"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]],
+		code = "vec4 {t} = blurred(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.radius}); {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0); {o.alpha} = {t}.a;",
+		desc = "the layer's picture blurred (radius in canvas pixels): it reads the picture itself, so it starts a chain"},
+	"mix": {label = "Mix", category = "Color", chain = "a", main = "factor",
+		inputs = [{name = "factor", type = FLOAT, value = 0.5, min = 0.0, max = 1.0, step = 0.01, desc = "how much of the blend shows: 0 only A, 1 fully blended"},
+			{name = "a", type = COLOR, value = "layer"},
+			{name = "b", type = COLOR, value = Color(0.5, 0.5, 0.5)},
+			{name = "mode", type = ENUM, value = 0, options = ["Mix", "Multiply", "Screen", "Add", "Subtract", "Overlay", "Difference", "Darken", "Lighten"], desc = "how B blends onto A"}],
+		outputs = [["color", COLOR]], code = "", # Made from the mode (see LayerEffects)
+		desc = "blends color B onto color A (mix, multiply, screen, add, subtract, overlay, difference, darken, lighten)"},
+	"math": {label = "Math", category = "Math", main = "a",
+		inputs = [{name = "a", type = FLOAT, value = 0.5, min = -10.0, max = 10.0, step = 0.01},
+			{name = "b", type = FLOAT, value = 0.5, min = -10.0, max = 10.0, step = 0.01},
+			{name = "operation", type = ENUM, value = 0, options = ["Add", "Subtract", "Multiply", "Divide", "Power", "Minimum", "Maximum", "Greater Than", "Less Than", "Absolute"]}],
+		outputs = [["value", FLOAT]], code = "",
+		desc = "a math operation on two numbers (add, subtract, multiply, divide, power, minimum, maximum, greater than, less than, absolute)"},
+	"value": {label = "Value", category = "Input", main = "value",
+		inputs = [{name = "value", type = FLOAT, value = 1.0, min = -10.0, max = 10.0, step = 0.01, setting = true}],
+		outputs = [["value", FLOAT]], code = "{o.value} = {i.value};",
+		desc = "a number to connect to other nodes"},
+	"color_value": {label = "Color", category = "Input", main = "color",
+		inputs = [{name = "color", type = COLOR_SETTING, value = Color(1, 0.5, 0.2)}],
+		outputs = [["color", COLOR]], code = "{o.color} = {u.color};",
+		desc = "a color to connect to other nodes"},
+	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
+		inputs = [{name = "color", type = COLOR, value = "layer"}],
+		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
+		code = "{o.r} = {i.color}.r; {o.g} = {i.color}.g; {o.b} = {i.color}.b;",
+		desc = "a color's red, green and blue as numbers"},
+	"combine_rgb": {label = "Combine RGB", category = "Convert",
+		inputs = [{name = "r", type = FLOAT, value = 0.0, min = 0.0, max = 1.0, step = 0.01},
+			{name = "g", type = FLOAT, value = 0.0, min = 0.0, max = 1.0, step = 0.01},
+			{name = "b", type = FLOAT, value = 0.0, min = 0.0, max = 1.0, step = 0.01}],
+		outputs = [["color", COLOR]], code = "{o.color} = vec3({i.r}, {i.g}, {i.b});",
+		desc = "a color from red, green and blue numbers"},
+}
+
+## The types "Add effect" (Properties panel, layer.effect_add) can put in the chain.
+static func chain_types() -> Array:
+	return TYPES.keys().filter(func(t): return TYPES[t].has("chain") or t == "blur")
+
+## Whether a port is linkable (else it's a setting edited on the node).
+static func is_port(input : Dictionary) -> bool:
+	return input.type in [COLOR, FLOAT] and !input.get("setting", false)
+
+static func input_def(type : String, port : String) -> Dictionary:
+	for input in TYPES.get(type, {}).get("inputs", []):
+		if input.name == port:
+			return input
+	return {}
+
+static func output_type(type : String, port : String) -> String:
+	for output in TYPES.get(type, {}).get("outputs", []):
+		if output[0] == port:
+			return output[1]
+	return ""
+
+## A setting's default (a fresh copy).
+static func default_value(input : Dictionary):
+	if input.type == CURVES:
+		return LayerCurves.identity()
+	return input.get("value", 0.0)
+
+# -----------------------------------------------------------------------
+#                              Reading
+# -----------------------------------------------------------------------
+
+static func is_empty(graph : Dictionary) -> bool:
+	return graph.get("nodes", {}).is_empty()
+
+static func nodes(graph : Dictionary) -> Dictionary:
+	return graph.get("nodes", {})
+
+static func links(graph : Dictionary) -> Array:
+	return graph.get("links", [])
+
+## The node of a type ("input", "output"), or -1.
+static func find_type(graph : Dictionary, type : String) -> int:
+	for id in nodes(graph):
+		if nodes(graph)[id].type == type:
+			return id
+	return -1
+
+## The link into an input port, or [].
+static func link_into(graph : Dictionary, id : int, port : String) -> Array:
+	for link in links(graph):
+		if link[2] == id and link[3] == port:
+			return link
+	return []
+
+## A setting's value on a node (its default if never set).
+static func value_of(graph : Dictionary, id : int, setting : String):
+	var node : Dictionary = nodes(graph).get(id, {})
+	var values : Dictionary = node.get("values", {})
+	if values.has(setting):
+		return values[setting]
+	return default_value(input_def(node.get("type", ""), setting))
+
+## The nodes' names as settings: their type, then "_2", "_3"... in id order (the input and output
+## nodes are "input" and "output"). {id: name}
+static func names(graph : Dictionary) -> Dictionary:
+	var result := {}
+	var counts := {}
+	var ids := nodes(graph).keys()
+	ids.sort()
+	for id in ids:
+		var type : String = nodes(graph)[id].type
+		counts[type] = counts.get(type, 0) + 1
+		result[id] = type if counts[type] == 1 else "%s_%d" % [type, counts[type]]
+	return result
+
+static func id_named(graph : Dictionary, node_name : String) -> int:
+	var all := names(graph)
+	for id in all:
+		if all[id] == node_name:
+			return id
+	return -1
+
+## The nodes that make the output, inputs first (each after the nodes it reads). Nodes not
+## connected to the output aren't in it.
+static func evaluation_order(graph : Dictionary) -> Array:
+	var order : Array = []
+	var output := find_type(graph, "output")
+	if output >= 0:
+		_visit(graph, output, order, {})
+	return order
+
+static func _visit(graph : Dictionary, id : int, order : Array, seen : Dictionary) -> void:
+	if seen.has(id):
+		return
+	seen[id] = true
+	for link in links(graph):
+		if link[2] == id and nodes(graph).has(link[0]):
+			_visit(graph, link[0], order, seen)
+	order.append(id)
+
+## Every node, for showing them (Properties panel, effect_list): the ones making the output first,
+## in order, then the others by id.
+static func display_order(graph : Dictionary) -> Array:
+	var order := evaluation_order(graph)
+	var rest := nodes(graph).keys().filter(func(id): return !order.has(id))
+	rest.sort()
+	return order + rest
+
+## Whether linking from -> to would make a loop (to already feeds from).
+static func would_loop(graph : Dictionary, from_id : int, to_id : int) -> bool:
+	if from_id == to_id:
+		return true
+	var stack := [to_id]
+	var seen := {}
+	while !stack.is_empty():
+		var id : int = stack.pop_back()
+		if id == from_id:
+			return true
+		if seen.has(id):
+			continue
+		seen[id] = true
+		for link in links(graph):
+			if link[0] == id:
+				stack.append(link[2])
+	return false
+
+## Whether the graph changes the picture: a node other than the input and output makes the output.
+static func changes_picture(graph : Dictionary) -> bool:
+	for id in evaluation_order(graph):
+		if !(nodes(graph)[id].type in ["input", "output"]):
+			return true
+	return false
+
+# -----------------------------------------------------------------------
+#                    Changing (each returns a changed copy)
+# -----------------------------------------------------------------------
+
+## A graph with only the input and output nodes, the picture passing through.
+static func make_empty() -> Dictionary:
+	return {nodes = {1: {type = "input", pos = Vector2(0, 0)}, 2: {type = "output", pos = Vector2(480, 0)}},
+		links = [[1, "color", 2, "color"], [1, "alpha", 2, "alpha"]], next_id = 3}
+
+## Adds a node (not linked) and returns [graph, its id].
+static func add_node(graph : Dictionary, type : String, pos : Vector2) -> Array:
+	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
+	var id : int = result.get("next_id", 1)
+	result.next_id = id + 1
+	result.nodes[id] = {type = type, pos = pos, values = {}, muted = false}
+	return [result, id]
+
+## Links an output to an input (replacing the input's link). Unchanged if it would loop or the
+## ports don't exist.
+static func connect_ports(graph : Dictionary, from_id : int, from_port : String, to_id : int, to_port : String) -> Dictionary:
+	if !nodes(graph).has(from_id) or !nodes(graph).has(to_id) or would_loop(graph, from_id, to_id):
+		return graph
+	if output_type(nodes(graph)[from_id].type, from_port) == "" or !is_port(input_def(nodes(graph)[to_id].type, to_port)):
+		return graph
+	var result := disconnect_input(graph, to_id, to_port)
+	result.links.append([from_id, from_port, to_id, to_port])
+	return result
+
+static func disconnect_input(graph : Dictionary, to_id : int, to_port : String) -> Dictionary:
+	var result := graph.duplicate(true)
+	result.links = links(result).filter(func(l): return !(l[2] == to_id and l[3] == to_port))
+	return result
+
+static func set_value(graph : Dictionary, id : int, setting : String, value) -> Dictionary:
+	var result := graph.duplicate(true)
+	if result.nodes.has(id):
+		if !result.nodes[id].has("values"):
+			result.nodes[id].values = {}
+		result.nodes[id].values[setting] = value
+	return result
+
+static func set_muted(graph : Dictionary, id : int, muted : bool) -> Dictionary:
+	var result := graph.duplicate(true)
+	if result.nodes.has(id):
+		result.nodes[id].muted = muted
+	return result
+
+static func set_position(graph : Dictionary, id : int, pos : Vector2) -> Dictionary:
+	var result := graph.duplicate(true)
+	if result.nodes.has(id):
+		result.nodes[id].pos = pos
+	return result
+
+## Removes a node. What it gave on through its chain input carries on: links from its color
+## outputs come from what fed that input instead (from the layer if nothing). Without effect nodes
+## left, the graph is {}.
+static func remove_node(graph : Dictionary, id : int) -> Dictionary:
+	var node : Dictionary = nodes(graph).get(id, {})
+	if node.is_empty() or node.type in ["input", "output"]:
+		return graph
+	var result := graph.duplicate(true)
+	var feed : Array = []
+	var chain : String = TYPES.get(node.type, {}).get("chain", "")
+	if chain != "":
+		feed = link_into(graph, id, chain)
+	var input := find_type(graph, "input")
+	var kept : Array = []
+	for link in links(graph):
+		if link[2] == id:
+			continue
+		if link[0] == id:
+			if output_type(node.type, link[1]) == COLOR:
+				if !feed.is_empty():
+					kept.append([feed[0], feed[1], link[2], link[3]])
+				elif input >= 0:
+					kept.append([input, "color", link[2], link[3]])
+			continue # (Other outputs: the input falls back to its own value)
+		kept.append(link)
+	result.links = kept
+	result.nodes.erase(id)
+	for other in result.nodes:
+		if !(result.nodes[other].type in ["input", "output"]):
+			return result
+	return {}
+
+## Adds an effect at the end of the chain (before the output) and returns [graph, id]: what fed the
+## output's color goes into its chain input. Blur reads the layer's picture, so it goes at the start
+## instead, and the output's alpha comes from it.
+static func add_to_chain(graph : Dictionary, type : String) -> Array:
+	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
+	var output := find_type(result, "output")
+	var input := find_type(result, "input")
+	if output < 0:
+		var made := add_node(result, "output", Vector2(480, 0))
+		result = made[0]
+		output = made[1]
+	var out_pos : Vector2 = result.nodes[output].pos
+	var added := add_node(result, type, out_pos)
+	result = added[0]
+	var id : int = added[1]
+	result.nodes[output].pos = out_pos + Vector2(240, 0)
+	if type == "blur":
+		result.nodes[id].pos = (result.nodes[input].pos if input >= 0 else Vector2.ZERO) + Vector2(0, 200)
+		# What the chain starts from: the node reading the input's color nearest the output's color
+		var start := _chain_start(result, output)
+		if start.is_empty():
+			result = connect_ports(result, id, "color", output, "color")
+		else:
+			result = connect_ports(result, id, "color", start[2], start[3])
+		var alpha := link_into(result, output, "alpha")
+		if alpha.is_empty() or (input >= 0 and alpha[0] == input):
+			result = connect_ports(result, id, "alpha", output, "alpha")
+		return [result, id]
+	var chain : String = TYPES[type].chain
+	var feed := link_into(result, output, "color")
+	if !feed.is_empty():
+		result = connect_ports(result, feed[0], feed[1], id, chain)
+	elif input >= 0:
+		result = connect_ports(result, input, "color", id, chain)
+	result = connect_ports(result, id, "color", output, "color")
+	return [result, id]
+
+## The link where the chain into the output's color starts: following chain inputs back from the
+## output, the first link coming from the input node (or [] when the output reads it directly).
+static func _chain_start(graph : Dictionary, output : int) -> Array:
+	var link := link_into(graph, output, "color")
+	var guard := 0
+	while !link.is_empty() and guard < 1000:
+		guard += 1
+		var from : Dictionary = nodes(graph).get(link[0], {})
+		if from.get("type", "") == "input":
+			return [] if link[2] == output else link
+		var chain : String = TYPES.get(from.get("type", ""), {}).get("chain", "")
+		if chain == "":
+			return []
+		var next := link_into(graph, link[0], chain)
+		if next.is_empty():
+			return []
+		if nodes(graph).get(next[0], {}).get("type", "") == "input":
+			return next
+		link = next
+	return []
+
+## The graph for an effect list (base_layer.effects, before the graph): a chain, the blurs first
+## (added up into one blur, as they were drawn).
+static func from_list(effects : Array) -> Dictionary:
+	if effects.is_empty():
+		return {}
+	var graph := make_empty()
+	var squares := 0.0
+	var blur_enabled := false
+	for effect in effects:
+		if effect.get("type", "") == "blur":
+			squares += pow(maxf(float(effect.get("value", 0.0)), 0.0), 2.0)
+			blur_enabled = blur_enabled or effect.get("enabled", true)
+	if squares > 0.0:
+		var added := add_to_chain(graph, "blur")
+		graph = set_value(added[0], added[1], "radius", sqrt(squares))
+		graph = set_muted(graph, added[1], !blur_enabled)
+	for effect in effects:
+		var type : String = effect.get("type", "")
+		if type == "blur" or !TYPES.has(type):
+			continue
+		var added := add_to_chain(graph, type)
+		graph = set_value(added[0], added[1], TYPES[type].main, effect.get("value"))
+		graph = set_muted(graph, added[1], !effect.get("enabled", true))
+	return graph
+
+## The node types for api.describe: [{type, label, description, inputs: [{name, type, setting,
+## default, min, max, options}], outputs: [{name, type}]}].
+static func describe_types() -> Array:
+	var result := []
+	for type in TYPES:
+		var inputs := []
+		for input in TYPES[type].inputs:
+			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else input.type)),
+				"setting": !is_port(input)}
+			var value = input.get("value")
+			if value is String:
+				entry.default = "the layer's picture" if value == "layer" else "the layer's alpha"
+			elif value != null:
+				entry.default = MTCommand._json_value(value)
+			for key in ["min", "max", "options"]:
+				if input.has(key):
+					entry[key] = input[key]
+			inputs.append(entry)
+		result.append({"type": type, "label": TYPES[type].label, "description": TYPES[type].desc, "inputs": inputs,
+			"outputs": TYPES[type].outputs.map(func(o): return {"name": o[0], "type": o[1]})})
+	return result
