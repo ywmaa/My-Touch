@@ -116,6 +116,7 @@ func magic_wand(at : Vector2, selection_mode : PixelSelection.MODE) -> bool:
 	if is_out_of_bounds(start, canvas_image.get_size()):
 		return false
 	_busy = true
+	BusyIndicator.begin(self, "Selecting")
 	# Big areas take a moment: off the main thread
 	var done := _WandDone.new()
 	var p_tolerance := tolerance
@@ -127,6 +128,7 @@ func magic_wand(at : Vector2, selection_mode : PixelSelection.MODE) -> bool:
 	if !result.mask.is_empty():
 		await _selection().select_mask(result.mask, result.rect.position, selection_mode)
 	_busy = false
+	BusyIndicator.end(self)
 	return !result.mask.is_empty()
 
 class _WandDone extends RefCounted:

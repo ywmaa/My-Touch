@@ -186,6 +186,7 @@ func _process(_delta):
 # Called when the node enters the scene tree for the first time.
 func _ready():
 	_setup_view_render()
+	add_child(BusyIndicator.new()) # "Filling…" by the pointer while slow work runs
 	ProjectsManager.project_switched.connect(_on_project_switched)
 	
 	## Mobile notch / camera cutout

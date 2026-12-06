@@ -521,6 +521,9 @@ Canvas:
   one's corner handle resizes it, Delete removes it; moves are undo steps, the view is saved
   but not undone. Older projects' images get laid out side by side. Commands
   `reference_image.set` (move, scale) and `reference_image.frame`; `reference_image.add x y`.
+- ✅ **Slow work shows it's still going** (2026-12-06): a spinner with "Filling…" / "Selecting…"
+  by the pointer while a bucket fill or magic wand selection takes longer than 0.15 s
+  (`BusyIndicator.begin/end`, for any other slow work too).
 - ✅ **Where things are kept** (2026-12-06): the brushes are the app's, in `user://brushes`
   (built-in ones installed there, imported and canvas brushes in `custom/`), no longer copied
   into every project. A project's data folder keeps reference images in `references/` and the

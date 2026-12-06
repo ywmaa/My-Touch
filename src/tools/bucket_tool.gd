@@ -87,6 +87,7 @@ func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -
 		selected = _with_guide_walls(selected, canvas_image.get_size(), project)
 	# Big areas take a moment, compute them off the main thread so the app doesn't freeze
 	filling = true
+	BusyIndicator.begin(self, "Filling")
 	fill_task = WorkerThreadPool.add_task(func():
 		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous, selected)
 		_finish_fill.call_deferred(result, project, start, color, p_grow, p_animate)
@@ -126,6 +127,7 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 	WorkerThreadPool.wait_for_task_completion(fill_task) # Already finishing, frees the task
 	var mask : Image = result.mask
 	if mask.is_empty() or project != ToolsManager.current_project:
+		BusyIndicator.end(self)
 		fill_done.emit(false)
 		return
 	var rect : Rect2i = result.rect
@@ -140,6 +142,7 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 	if layer is raster_layer: # Pixels: the fill is drawn into the layer (it adds the undo step)
 		var center := Vector2(start - rect.position) if p_animate else Vector2.INF
 		await layer.apply_fill(mask, rect.position, color, p_grow, center)
+		BusyIndicator.end(self)
 		fill_done.emit(true)
 		return
 	var layer_node := layer.main_object as Node2D
@@ -163,6 +166,7 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 		animate(stroke, Vector2(start - rect.position), rect.size)
 	ProjectsManager.send_changed_signal()
 	ToolsManager.get_node("/root/Editor/MessageLabel").show_step(project.undo_redo.get_history_count())
+	BusyIndicator.end(self)
 	fill_done.emit(true)
 
 ## Only for show: the fill is already complete in the layer, the shader reveals it from the click.
