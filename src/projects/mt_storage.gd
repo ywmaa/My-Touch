@@ -59,11 +59,7 @@ static func delete_draft(path: String) -> bool:
 	if !is_draft_path(path):
 		return false
 	BackgroundSaver.flush()
-	var data_folder := path + " Project Data"
-	if DirAccess.dir_exists_absolute(data_folder):
-		for file in DirAccess.get_files_at(data_folder):
-			DirAccess.remove_absolute(data_folder + "/" + file)
-		DirAccess.remove_absolute(data_folder)
+	remove_dir_recursive(path + DATA_FOLDER_SUFFIX)
 	DirAccess.remove_absolute(draft_thumbnail_path(path))
 	var error := DirAccess.remove_absolute(path)
 	sync_web_storage()
@@ -193,6 +189,39 @@ static func make_dir(path: String) -> void:
 	if is_saf(path):
 		return # Created automatically when a file is written inside it.
 	DirAccess.make_dir_recursive_absolute(path)
+
+## Every file in a folder and its subfolders, as paths relative to it ("history/history 1.png").
+## Not for folders shared through the system picker (they can't be listed).
+static func list_files_recursive(folder: String, prefix := "") -> PackedStringArray:
+	var result := PackedStringArray()
+	if !DirAccess.dir_exists_absolute(folder):
+		return result
+	for file in DirAccess.get_files_at(folder):
+		result.append(prefix + file)
+	for sub in DirAccess.get_directories_at(folder):
+		result.append_array(list_files_recursive(folder.path_join(sub), prefix + sub + "/"))
+	return result
+
+## Deletes what's in a folder, subfolders too, keeping the folder itself.
+static func clear_dir(folder: String) -> void:
+	if !DirAccess.dir_exists_absolute(folder):
+		return
+	for sub in DirAccess.get_directories_at(folder):
+		remove_dir_recursive(folder.path_join(sub))
+	for file in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file))
+
+## Deletes a folder with everything in it.
+static func remove_dir_recursive(folder: String) -> void:
+	if !DirAccess.dir_exists_absolute(folder):
+		return
+	clear_dir(folder)
+	DirAccess.remove_absolute(folder)
+
+## Copies a file, making the folders it goes in (a data folder's "history/"...).
+static func copy_file_making_dirs(from: String, to: String) -> bool:
+	make_dir(to.get_base_dir())
+	return copy_file(from, to)
 
 ## Copies a file using FileAccess, so it works with SAF URIs on both ends.
 static func copy_file(from: String, to: String) -> bool:
@@ -412,7 +441,7 @@ static func pack_project(project_path: String, known_files := PackedStringArray(
 	packer.start_file(project_name)
 	packer.write_file(FileAccess.get_file_as_bytes(project_path))
 	packer.close_file()
-	var files := DirAccess.get_files_at(data_folder) if dir_exists(data_folder) else _known_data_files(data_folder, known_files)
+	var files := list_files_recursive(data_folder) if dir_exists(data_folder) else known_data_files(data_folder, known_files)
 	for file in files:
 		packer.start_file(project_name + DATA_FOLDER_SUFFIX + "/" + file)
 		packer.write_file(FileAccess.get_file_as_bytes(data_folder.path_join(file)))
@@ -422,23 +451,25 @@ static func pack_project(project_path: String, known_files := PackedStringArray(
 	DirAccess.remove_absolute(temp)
 	return bytes
 
-## The files of [param data_folder] among [param known_files] and the undo history pictures
-## ("history N.png", tried until 20 names in a row are missing).
-static func _known_data_files(data_folder: String, known_files: PackedStringArray) -> PackedStringArray:
+## The files of [param data_folder] (relative paths) among [param known_files] and the undo
+## history pictures ("history/history N.png", or at the top for projects saved before the history
+## had its folder; tried until 20 names in a row are missing). For folders that can't be listed.
+static func known_data_files(data_folder: String, known_files: PackedStringArray) -> PackedStringArray:
 	var files := PackedStringArray()
 	for file in known_files:
-		if FileAccess.file_exists(data_folder.path_join(file)):
+		if FileAccess.file_exists(data_folder.path_join(file)) and !files.has(file):
 			files.append(file)
-	var missing := 0
-	var index := 1
-	while missing < 20:
-		var file := "%s%d.png" % [ProjectHistory.IMAGE_PREFIX, index]
-		if FileAccess.file_exists(data_folder.path_join(file)):
-			files.append(file)
-			missing = 0
-		else:
-			missing += 1
-		index += 1
+	for folder in [Project.HISTORY_FOLDER + "/", ""]:
+		var missing := 0
+		var index := 1
+		while missing < 20:
+			var file := "%s%s%d.png" % [folder, ProjectHistory.IMAGE_PREFIX, index]
+			if FileAccess.file_exists(data_folder.path_join(file)):
+				files.append(file)
+				missing = 0
+			else:
+				missing += 1
+			index += 1
 	return files
 
 ## Extracts a project package into [param dest_dir], renaming it if a project with that name exists.
@@ -472,10 +503,15 @@ static func unpack_project(zip_path: String, dest_dir: String) -> String:
 		if entry == project_file:
 			target = new_name
 		elif entry.begins_with(project_file + DATA_FOLDER_SUFFIX + "/"):
-			var file := entry.get_file()
-			if file == "":
+			if entry.ends_with("/"):
 				continue # Folder entry
-			target = new_name + DATA_FOLDER_SUFFIX + "/" + sanitize_file_name(file)
+			# Its place in the data folder ("history/history 1.png"), each part made a safe name
+			var parts := Array(entry.trim_prefix(project_file + DATA_FOLDER_SUFFIX + "/").split("/", false))
+			parts = parts.filter(func(p): return p != ".." and p != ".").map(func(p): return sanitize_file_name(p))
+			if parts.is_empty():
+				continue
+			target = new_name + DATA_FOLDER_SUFFIX + "/" + "/".join(parts)
+			DirAccess.make_dir_recursive_absolute(dest_dir.path_join(target).get_base_dir())
 		else:
 			continue
 		var output := FileAccess.open(dest_dir.path_join(target), FileAccess.WRITE)

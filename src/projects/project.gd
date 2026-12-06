@@ -58,6 +58,19 @@ func get_change_count() -> int:
 	return (undo_redo.get_history_count() if undo_redo else 0) + grouped_changes
 
 var folder_extension: String = " Project Data"
+## Subfolders of the data folder: the undo history pictures and the Reference Panel's images
+## (paint layers and images stay at the top). Projects saved before them keep their files at the
+## top: readers look there too.
+const HISTORY_FOLDER := "history"
+const REFERENCES_FOLDER := "references"
+
+## Where a file of a data subfolder ([constant HISTORY_FOLDER]...) is, or would be written.
+## [param read]: for reading: an older project's file at the top of the folder if that's where it is.
+func data_file_path(sub_folder : String, file : String, read := false) -> String:
+	var path := project_folder_abs_path.path_join(sub_folder).path_join(file)
+	if read and !FileAccess.file_exists(path) and FileAccess.file_exists(project_folder_abs_path.path_join(file)):
+		return project_folder_abs_path.path_join(file)
+	return path
 var project_folder_abs_path : String:
 	set(_v):
 		pass
@@ -93,25 +106,23 @@ func _move_data_folder(old_path: String, new_path: String) -> void:
 		# Folders shared through the system picker can't be listed or renamed, copy file by file.
 		var files : PackedStringArray
 		if MTStorage.dir_exists(old_data_folder):
-			files = DirAccess.get_files_at(old_data_folder)
+			files = MTStorage.list_files_recursive(old_data_folder)
 		else:
-			files = get_data_files()
+			files = MTStorage.known_data_files(old_data_folder, get_data_files())
 		MTStorage.make_dir(new_data_folder)
 		for file in files:
 			if MTStorage.file_exists(old_data_folder+"/"+file):
-				MTStorage.copy_file(old_data_folder+"/"+file, new_data_folder+"/"+file)
-		if MTStorage.is_temp_path(old_path) and DirAccess.dir_exists_absolute(old_data_folder):
-			for file in DirAccess.get_files_at(old_data_folder):
-				DirAccess.remove_absolute(old_data_folder+"/"+file)
-			DirAccess.remove_absolute(old_data_folder)
+				MTStorage.copy_file_making_dirs(old_data_folder+"/"+file, new_data_folder+"/"+file)
+		if MTStorage.is_temp_path(old_path):
+			MTStorage.remove_dir_recursive(old_data_folder)
 		return
 	if DirAccess.dir_exists_absolute(old_data_folder):
 		if MTStorage.is_temp_path(old_path):  # Can't delete a user folder without deleting the files first
 			DirAccess.make_dir_absolute(new_data_folder)
-			for file in DirAccess.get_files_at(old_data_folder):
+			for file in MTStorage.list_files_recursive(old_data_folder):
+				DirAccess.make_dir_recursive_absolute((new_data_folder+"/"+file).get_base_dir())
 				DirAccess.copy_absolute(old_data_folder+"/"+file, new_data_folder+"/"+file)
-				DirAccess.remove_absolute(old_data_folder+"/"+file)
-			DirAccess.remove_absolute(old_data_folder)
+			MTStorage.remove_dir_recursive(old_data_folder)
 		else:
 			DirAccess.rename_absolute(old_data_folder, new_data_folder) # Moves the folder
 	else:
@@ -119,7 +130,8 @@ func _move_data_folder(old_path: String, new_path: String) -> void:
 		# project clears leftovers itself (clear_data_folder).
 		DirAccess.make_dir_absolute(new_data_folder)
 
-## Names of the files this project uses from its data folder.
+## The files this project uses from its data folder, as paths in it ("references/sky.png"); the
+## undo history pictures aren't listed (MTStorage.known_data_files finds them).
 func get_data_files() -> PackedStringArray:
 	var files : PackedStringArray = []
 	var items : Array = []
@@ -130,8 +142,15 @@ func get_data_files() -> PackedStringArray:
 	for item in items:
 		if "image_path" in item and item.image_path != "":
 			var file : String = String(item.image_path).get_file()
+			if String(item.image_path).contains("://"):
+				continue # A brush from the app's brush library, not in the project
 			if !files.has(file):
 				files.append(file)
+	for entry in reference_images:
+		var file : String = str(entry.get("file", ""))
+		for path in [REFERENCES_FOLDER + "/" + file, file]: # (At the top in older projects)
+			if file != "" and !files.has(path) and FileAccess.file_exists(project_folder_abs_path.path_join(path)):
+				files.append(path)
 	return files
 
 ## background: the image files are encoded and written on worker threads (automatic saves, see
@@ -166,11 +185,7 @@ func pack(zip_path : String) -> bool:
 		return false
 	if MTStorage.is_temp_path(save_path):
 		need_save = unsaved # Saved only in the app's folder: still not where the user wants it
-	var files := get_data_files()
-	for reference in reference_images: # (Their files aren't layer images)
-		if reference is Dictionary and reference.has("file") and !files.has(str(reference.file)):
-			files.append(str(reference.file))
-	var bytes := MTStorage.pack_project(save_path, files)
+	var bytes := MTStorage.pack_project(save_path, get_data_files()) # (With the reference images)
 	if bytes.is_empty():
 		return false
 	var file := FileAccess.open(zip_path, FileAccess.WRITE)
@@ -229,9 +244,8 @@ func _all_layers(layers : Array) -> Array:
 ## same temporary name. Only for new projects.
 func clear_data_folder():
 	BackgroundSaver.flush()
-	if MTStorage.is_temp_path(save_path) and DirAccess.dir_exists_absolute(project_folder_abs_path):
-		for file in DirAccess.get_files_at(project_folder_abs_path):
-			DirAccess.remove_absolute(project_folder_abs_path + "/" + file)
+	if MTStorage.is_temp_path(save_path):
+		MTStorage.clear_dir(project_folder_abs_path)
 
 ## The selected pixels (see PixelSelection). Not saved with the project.
 var selection : PixelSelection:

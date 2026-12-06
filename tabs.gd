@@ -113,9 +113,7 @@ func check_save_tab(tab) -> bool:
 			"cancel":
 				return false
 	if MTStorage.is_temp_path(project.save_path):
-		for file in DirAccess.get_files_at(project.project_folder_abs_path):
-			DirAccess.remove_absolute(project.project_folder_abs_path+"/"+file)
-		DirAccess.remove_absolute(project.project_folder_abs_path)
+		MTStorage.remove_dir_recursive(project.project_folder_abs_path)
 		DirAccess.remove_absolute(project.save_path)
 	return true
 

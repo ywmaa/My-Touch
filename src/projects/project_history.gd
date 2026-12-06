@@ -229,7 +229,7 @@ func _externalize(value, used_files : Dictionary, background := false):
 	if value is Image:
 		var image : Image = value
 		var file : String = image.get_meta("history_file", "")
-		var folder := project.project_folder_abs_path
+		var folder := project.project_folder_abs_path.path_join(Project.HISTORY_FOLDER)
 		if file == "" or !(FileAccess.file_exists(folder + "/" + file) or BackgroundSaver.is_pending(folder + "/" + file)):
 			file = _unused_image_file(folder, used_files)
 			MTStorage.make_dir(folder)
@@ -262,13 +262,21 @@ func _unused_image_file(folder : String, used_files : Dictionary) -> String:
 		index += 1
 	return ""
 
+## Deletes history pictures no saved step uses, in the history folder and at the top of the data
+## folder (where projects saved before the history folder kept them: they're written again in it).
 func _remove_unused_images(used_files : Dictionary) -> void:
-	var folder := project.project_folder_abs_path
-	if !DirAccess.dir_exists_absolute(folder):
-		return
-	for file in DirAccess.get_files_at(folder):
-		if file.begins_with(IMAGE_PREFIX) and file.ends_with(".png") and !used_files.has(file):
-			DirAccess.remove_absolute(folder + "/" + file)
+	var history_folder := project.project_folder_abs_path.path_join(Project.HISTORY_FOLDER)
+	for folder in [history_folder, project.project_folder_abs_path]:
+		if !DirAccess.dir_exists_absolute(folder):
+			continue
+		for file in DirAccess.get_files_at(folder):
+			if _is_history_file(file) and (!used_files.has(file) or folder != history_folder):
+				DirAccess.remove_absolute(folder + "/" + file)
+
+## "history 12.png" exactly: not a paint layer's file whose layer is named "history...".
+static func _is_history_file(file : String) -> bool:
+	return file.begins_with(IMAGE_PREFIX) and file.ends_with(".png") \
+		and file.trim_prefix(IMAGE_PREFIX).trim_suffix(".png").is_valid_int()
 
 ## Rebuilds the UndoRedo actions from a saved history, with the position where it was.
 func restore(saved : Dictionary) -> bool:
@@ -297,9 +305,10 @@ func _internalize(value):
 		return project
 	if value is Dictionary and value.size() == 1 and value.has(IMAGE_KEY):
 		var file : String = value[IMAGE_KEY]
-		var image := Image.load_from_file(project.project_folder_abs_path + "/" + file)
-		if image:
-			image.set_meta("history_file", file)
+		var path := project.data_file_path(Project.HISTORY_FOLDER, file, true)
+		var image := Image.load_from_file(path)
+		if image and path.get_base_dir().get_file() == Project.HISTORY_FOLDER:
+			image.set_meta("history_file", file) # (Else written in the history folder on the next save)
 		return image
 	if value is Array:
 		var copy := []

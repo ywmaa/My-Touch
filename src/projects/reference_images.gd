@@ -1,6 +1,7 @@
 class_name ReferenceImages
 
-## The images in the Reference Panel: kept with the project (copied into its data folder) in
+## The images in the Reference Panel: kept with the project (copied into its data folder's
+## "references" folder; older projects have them at the top of it) in
 ## project.reference_images = [{file, zoom, center}], plus the colors picked from them in
 ## project.reference_colors (newest first). zoom 1 = the whole image fits; center = the image
 ## point (0..1) in the middle of the view.
@@ -16,14 +17,19 @@ static func add_file(project : Project, path : String) -> int:
 	if image == null or image.is_empty():
 		return -1
 	var file := _unused_file_name(project, MTStorage.image_file_name(path).get_basename(), "png")
-	image.save_png(project.project_folder_abs_path + "/" + file)
+	_save(project, image, file)
 	return _add_entry(project, file)
 
 ## Adds an image (e.g. pasted). Returns its index.
 static func add_image(project : Project, image : Image, base_name := "pasted") -> int:
 	var file := _unused_file_name(project, base_name, "png")
-	image.save_png(project.project_folder_abs_path + "/" + file)
+	_save(project, image, file)
 	return _add_entry(project, file)
+
+static func _save(project : Project, image : Image, file : String) -> void:
+	var path := project.data_file_path(Project.REFERENCES_FOLDER, file)
+	MTStorage.make_dir(path.get_base_dir())
+	image.save_png(path)
 
 static func _add_entry(project : Project, file : String) -> int:
 	var entries : Array = project.reference_images.duplicate(true)
@@ -52,13 +58,13 @@ static func _unused_file_name(project : Project, base_name : String, extension :
 	var stem := "reference " + MTStorage.sanitize_file_name(base_name)
 	var candidate := "%s.%s" % [stem, extension]
 	var count := 1
-	while FileAccess.file_exists(project.project_folder_abs_path + "/" + candidate):
+	while FileAccess.file_exists(project.data_file_path(Project.REFERENCES_FOLDER, candidate, true)):
 		count += 1
 		candidate = "%s %d.%s" % [stem, count, extension]
 	return candidate
 
 static func _path(project : Project, index : int) -> String:
-	return project.project_folder_abs_path + "/" + str(project.reference_images[index].file)
+	return project.data_file_path(Project.REFERENCES_FOLDER, str(project.reference_images[index].file), true)
 
 static func image(project : Project, index : int) -> Image:
 	var path := _path(project, index)
