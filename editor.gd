@@ -144,7 +144,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			collapsible.open_tween_toggle()
 			return
-	for tool in ToolsManager.TOOLS:
+	# Tool shortcuts only over the canvas: other panels have keys of their own (the Node Editor's M, Shift+D...)
+	for tool in ToolsManager.TOOLS if ToolsManager.is_canvas_hovered() else []:
 		if tool.tool_button_shortcut == event.as_text() and ToolsManager.is_tool_shown(tool):
 			ToolsManager.assign_tool(tool.tool_name,ToolsManager.TOOLS.find(tool))
 	if event is InputEventMouseButton and event.pressed:

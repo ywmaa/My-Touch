@@ -274,9 +274,10 @@ func _process(_delta):
 		mt_globals.main_window.left_cursor.visible = false
 		return
 	# Over the sliders the canvas isn't used, unless a stroke is going on (it ends wherever)
+	_update_effect_scaling() # (Also when the window loses the keyboard: no event comes then)
 	var over_overlay := is_over_canvas_overlay() and !(current_tool and current_tool.tool_active)
-	for c in active_canvas.values():
-		if c == true and !over_overlay:
+	for view in active_canvas:
+		if active_canvas[view] and is_instance_valid(view) and window_has_keys(view.get_window()) and !over_overlay:
 			left_mouse_cursor_visible = mt_globals.show_left_tool_icon
 			# A click that confirms active tools (e.g. moving with the G shortcut) must not
 			# also start the current tool, so only the active tools get it.
@@ -294,10 +295,37 @@ func _process(_delta):
 	mt_globals.main_window.left_cursor.visible = left_mouse_cursor_visible
 func _input(event):
 	_watch_touches(event)
-	if Input.is_key_pressed(KEY_SHIFT):
-		effect_scaling_factor = 0.25
-	else:
-		effect_scaling_factor = 1.0
+	if event is InputEventMouseButton and event.pressed:
+		_windows_with_keys[get_window()] = true # (A click gives the window the keyboard)
+	_update_effect_scaling()
+
+## Per window, whether it has the keyboard: false from its focus_exited (another window, e.g. a
+## floating panel, took it) to its focus_entered. Not Window.has_focus(): it can say false for a
+## window in use on some systems.
+var _windows_with_keys := {}
+
+func window_has_keys(window : Window) -> bool:
+	if !_windows_with_keys.has(window):
+		_windows_with_keys[window] = true
+		window.focus_entered.connect(func(): _windows_with_keys[window] = true)
+		window.focus_exited.connect(func(): _windows_with_keys[window] = false)
+		window.tree_exiting.connect(func(): _windows_with_keys.erase(window))
+	return _windows_with_keys[window]
+
+## Shift slows moves down and smooths strokes, only for work on the canvas: Shift held while typing
+## in another panel or window isn't for the tools.
+func _update_effect_scaling() -> void:
+	var for_canvas := is_canvas_hovered() or (current_tool != null and current_tool.tool_active)
+	effect_scaling_factor = 0.25 if for_canvas and Input.is_key_pressed(KEY_SHIFT) else 1.0
+
+## Whether the mouse is over a canvas view whose window has the keyboard. Tools listen to keys only
+## then: Input's key state is shared by every window, so keys typed in a floating panel, or with
+## the mouse over another panel, would otherwise reach them.
+func is_canvas_hovered() -> bool:
+	for view in active_canvas:
+		if active_canvas[view] and is_instance_valid(view) and window_has_keys(view.get_window()):
+			return true
+	return false
 
 
 func assign_tool(_p_name: String, button: int) -> void:

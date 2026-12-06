@@ -166,7 +166,7 @@ func _process(_delta):
 		on_canvas_size_changed(ProjectsManager.current_project.canvas_size)
 	if $Viewport.msaa_2d != get_viewport().msaa_2d:
 		$Viewport.msaa_2d = get_viewport().msaa_2d
-	if has_focus == false:
+	if has_focus == false or !ToolsManager.window_has_keys(get_window()): # (Keys typed in another window aren't for the canvas)
 		return
 	if Input.is_action_just_pressed("show_tool_bar"):
 		set_toolbar_shown(!tool_bar.visible)
