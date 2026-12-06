@@ -608,6 +608,13 @@ Canvas:
     frames the nodes, numpad . the selection, the wheel zooms. The add menu (Shift+A, right
     click, Add Node) starts with a search field: type to filter, arrows and Enter to pick.
     Commands: `layer.graph_duplicate`, `layer.graph_make_links`.
+  - ✅ **Drop a node on a link to put it in between** (2026-12-06), as in Blender: while one node
+    without links is moved (mouse drag, G, or a node just added), the link under the pointer lights
+    up; dropping it there runs that link through the node's first fitting input and output. One
+    undo step with the move. Command `layer.graph_insert`.
+  - ✅ **Two fingers pan and zoom the Node Editor and the Reference Panel** on touch screens
+    (2026-12-06), as on the canvas (the system's gestures are off on Android). The second finger
+    cancels what the first one started (a pick, a move).
   - ✅ **Node timings** (2026-12-06): each node shows its GPU time over the whole canvas, and the
     panel title the whole graph's (Preferences: "Show how long each effect node takes"). Measured
     in a hidden viewport by drawing the graph cut after each node; exact for chains, close for

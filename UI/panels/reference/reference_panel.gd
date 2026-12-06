@@ -82,6 +82,9 @@ func _ready():
 	_gradient_strip.panel = self
 	_gradient_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	gradient_row.add_child(_gradient_strip)
+	_fingers.started.connect(_board.cancel_drag)
+	_fingers.panned.connect(func(by): set_view(view_offset() - by / view_zoom(), view_zoom()))
+	_fingers.zoomed.connect(func(factor, center): _board.zoom_at(_board.get_global_transform().affine_inverse() * center, factor))
 	_update_state()
 
 func _enter_tree():
@@ -261,8 +264,16 @@ func _update_swatches():
 func _hovered() -> bool:
 	return is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position())
 
-## Pasting an image (at the pointer), Delete and C while the pointer is over the panel.
+## Two fingers pan and zoom the board on touch screens.
+var _fingers := TwoFingerPanZoom.new(func(): return _board.get_global_rect())
+
+## Pasting an image (at the pointer), Delete and C while the pointer is over the panel; two-finger
+## pan and zoom.
 func _input(event : InputEvent):
+	if is_visible_in_tree() and _project and (_fingers.handle(event) or _fingers.swallow_mouse(event)):
+		if _fingers.active():
+			get_viewport().set_input_as_handled()
+		return
 	if !(event is InputEventKey and event.pressed and !event.echo) or _project == null or !_hovered():
 		return
 	if event.keycode == KEY_V and event.is_command_or_control_pressed():
@@ -448,6 +459,21 @@ class _Board extends Control:
 			entry.position = to_board(at) - _grab
 		panel._shown_images = project.reference_images.duplicate(true) # Not a change to react to
 		queue_redraw()
+
+	## A second finger landed: what the first one started stops (a move goes back, no pick).
+	func cancel_drag():
+		if _moving >= 0:
+			var entry : Dictionary = panel.project().reference_images[_moving]
+			entry.position = _before.position
+			entry.scale = _before.scale
+			panel._shown_images = panel.project().reference_images.duplicate(true)
+		_moving = -1
+		_picking = false
+		_panning = false
+		queue_redraw()
+
+	func zoom_at(at : Vector2, factor : float):
+		_zoom_at(at, factor)
 
 	func _zoom_at(at : Vector2, factor : float):
 		var zoom := clampf(panel.view_zoom() * factor, MIN_ZOOM, MAX_ZOOM)

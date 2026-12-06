@@ -116,6 +116,8 @@ func _ready() -> void:
 	_graph_edit.disconnection_request.connect(_on_disconnection_request)
 	_graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
 	_graph_edit.begin_node_move.connect(func(): _mouse_moving = true)
+	_fingers.panned.connect(func(by): _graph_edit.scroll_offset -= by)
+	_fingers.zoomed.connect(_zoom_at)
 	_graph_edit.end_node_move.connect(_on_end_node_move)
 	_graph_edit.popup_request.connect(_on_popup_request)
 	add_child(_graph_edit)
@@ -145,6 +147,15 @@ func _process(_delta) -> void:
 
 ## A node is being dragged with the mouse (GraphEdit's own move).
 var _mouse_moving := false
+## Two fingers pan and zoom the view on touch screens.
+var _fingers := TwoFingerPanZoom.new(func(): return _graph_edit.get_global_rect())
+
+## Zooms by [param factor] keeping the graph point under [param center] (viewport coordinates) there.
+func _zoom_at(factor : float, center : Vector2) -> void:
+	var local := center - _graph_edit.global_position
+	var point := (local + _graph_edit.scroll_offset) / _graph_edit.zoom
+	_graph_edit.zoom *= factor # (GraphEdit keeps it within its limits)
+	_graph_edit.scroll_offset = point * _graph_edit.zoom - local
 ## The link lit up as the drop target: [from GraphNode name, from port index, to name, to port index].
 var _lit_link : Array = []
 ## What _link_to_drop_on found this frame: the drop goes where the lit link shows (the mouse
@@ -649,6 +660,10 @@ func _takes_keys() -> bool:
 
 ## Before the panels and the app's own shortcuts (M, Shift+D... pick tools there).
 func _input(event : InputEvent) -> void:
+	if is_visible_in_tree() and (_fingers.handle(event) or _fingers.swallow_mouse(event)):
+		if _fingers.active():
+			get_viewport().set_input_as_handled()
+		return
 	if _swallow_release != MOUSE_BUTTON_NONE and event is InputEventMouseButton and !event.pressed \
 			and event.button_index == _swallow_release:
 		_swallow_release = MOUSE_BUTTON_NONE
