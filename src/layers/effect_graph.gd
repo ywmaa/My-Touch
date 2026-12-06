@@ -313,6 +313,35 @@ static func connect_ports(graph : Dictionary, from_id : int, from_port : String,
 	result.links.append([from_id, from_port, to_id, to_port])
 	return result
 
+## Puts an unlinked node into the link going into [param to_id]'s [param to_port], as dropping a
+## node on a link does in Blender: what fed that input goes into the node's first input that takes
+## it, and the node's first output the input takes goes there instead. Unchanged if the node has
+## links already, there's no such link, or the node has no fitting input and output.
+static func insert_on_link(graph : Dictionary, id : int, to_id : int, to_port : String) -> Dictionary:
+	var link := link_into(graph, to_id, to_port)
+	if link.is_empty() or !nodes(graph).has(id) or id == to_id or link[0] == id:
+		return graph
+	if links(graph).any(func(l): return l[0] == id or l[2] == id):
+		return graph
+	var type : String = nodes(graph)[id].type
+	var from_type := output_type_in(graph, link[0], link[1])
+	var into := input_def(nodes(graph)[to_id].type, to_port)
+	var node_input := ""
+	for input in TYPES.get(type, {}).get("inputs", []):
+		if is_port(input) and accepts(input, from_type):
+			node_input = input.name
+			break
+	var node_output := ""
+	for output in TYPES.get(type, {}).get("outputs", []):
+		if accepts(into, output[1]):
+			node_output = output[0]
+			break
+	if node_input == "" or node_output == "":
+		return graph
+	var result := connect_ports(graph, link[0], link[1], id, node_input)
+	result = connect_ports(result, id, node_output, to_id, to_port) # (Replaces the old link)
+	return result if links(result).size() == links(graph).size() + 1 else graph
+
 static func disconnect_input(graph : Dictionary, to_id : int, to_port : String) -> Dictionary:
 	var result := graph.duplicate(true)
 	result.links = links(result).filter(func(l): return !(l[2] == to_id and l[3] == to_port))

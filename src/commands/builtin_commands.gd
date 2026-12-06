@@ -97,7 +97,7 @@ static func register_all(r):
 		[MTCommand.param("on", "bool", "true: painting mode, false: back to the panels", true)],
 		func(a): mt_globals.main_window.set_painting_mode(a.on); return ToolsManager.painting_mode) \
 		.with_result("whether painting mode is on").with_examples(["view.painting_mode", "view.painting_mode on=false"])
-	r.register("layout.list", "The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like; can't be deleted) and saved ones. App-wide, not per project.",
+	r.register("layout.list", "The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like, Blender-like; can't be deleted) and saved ones. App-wide, not per project.",
 		[], func(_a): return {"builtin": MTLayouts.BUILTIN, "saved": Array(MTLayouts.saved())}) \
 		.with_result("{builtin: [names], saved: [names]}")
 	r.register("layout.apply", "Switches to a panel layout (ends painting mode). Same as View > Layouts.",
@@ -219,6 +219,10 @@ static func register_all(r):
 	r.register("layer.graph_make_links", "Links nodes left to right, like Blender's Make Links (F): each node's first output goes into the next node's first free input of the same type (undoable).",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("nodes", "string", "node names, comma separated")],
 		func(a): return layer_graph_make_links(a)).with_examples(["layer.graph_make_links layer=sky nodes=input,exposure,output"])
+	r.register("layer.graph_insert", "Puts an unlinked node into a link, like dropping a node on a link in Blender: the link going into `into`'s input `port` now goes through the node's first fitting input and output (undoable).",
+		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("node", "string", "the node to put in (it must have no links)"),
+			MTCommand.param("into", "string", "the node the link goes into"), MTCommand.param("port", "string", "that node's input the link goes into", "color")],
+		func(a): return layer_graph_insert(a)).with_examples(["layer.graph_insert layer=sky node=saturation into=output port=color"])
 
 	# --- pixel selection
 	var mode_param := MTCommand.param("mode", "enum", "how it combines with the current selection", "replace", {"options": PixelSelection.MODE_NAMES})
@@ -771,6 +775,18 @@ static func layer_graph_make_links(a : Dictionary):
 	var ids = _graph_ids(graph, a.nodes)
 	if ids is MTCommand.Failure: return ids
 	layer.set_effect_graph_with_undo(EffectGraph.link_in_order(graph, ids), "Make Links")
+	return true
+
+static func layer_graph_insert(a : Dictionary):
+	var layer = _effect_layer(a)
+	if !(layer is base_layer): return layer
+	var graph : Dictionary = layer.effect_graph
+	var ids = _graph_ids(graph, "%s,%s" % [a.node, a.into])
+	if ids is MTCommand.Failure: return ids
+	var linked := EffectGraph.insert_on_link(graph, ids[0], ids[1], a.port)
+	if linked == graph:
+		return MTCommand.fail("Can't put %s there: it needs no links of its own, a link into %s's %s, and an input and output that fit it" % [a.node, a.into, a.port])
+	layer.set_effect_graph_with_undo(linked, "Insert Node")
 	return true
 
 static func project_pack(a : Dictionary):

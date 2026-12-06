@@ -115,6 +115,7 @@ func _ready() -> void:
 	_graph_edit.connection_request.connect(_on_connection_request)
 	_graph_edit.disconnection_request.connect(_on_disconnection_request)
 	_graph_edit.delete_nodes_request.connect(_on_delete_nodes_request)
+	_graph_edit.begin_node_move.connect(func(): _mouse_moving = true)
 	_graph_edit.end_node_move.connect(_on_end_node_move)
 	_graph_edit.popup_request.connect(_on_popup_request)
 	add_child(_graph_edit)
@@ -135,6 +136,63 @@ func _process(_delta) -> void:
 	if layer != _layer:
 		_show(layer)
 	_update_timings()
+	_drop_target = _link_to_drop_on() if _mouse_moving or !_grab_start.is_empty() else []
+	_highlight_link(_drop_target)
+
+# -----------------------------------------------------------------------
+#               Dropping a node on a link puts it in between (Blender)
+# -----------------------------------------------------------------------
+
+## A node is being dragged with the mouse (GraphEdit's own move).
+var _mouse_moving := false
+## The link lit up as the drop target: [from GraphNode name, from port index, to name, to port index].
+var _lit_link : Array = []
+## What _link_to_drop_on found this frame: the drop goes where the lit link shows (the mouse
+## position GraphEdit gives while it handles the release isn't the pointer's).
+var _drop_target : Array = []
+
+## The node being moved, when it's one node without links: [its id, the link under the mouse it would
+## go into as [to id, to port name]], or [] for none.
+func _link_to_drop_on() -> Array:
+	var moved := _selected_ids()
+	if moved.size() != 1 or !_layer or EffectGraph.is_empty(_layer.effect_graph):
+		return []
+	var id : int = moved[0]
+	var graph := _layer.effect_graph
+	if EffectGraph.links(graph).any(func(l): return l[0] == id or l[2] == id):
+		return []
+	var near := _graph_edit.get_closest_connection_at_point(_graph_edit.get_local_mouse_position(), 12.0)
+	if near.is_empty():
+		return []
+	var to_id := int(String(near.to_node))
+	var ports : Array = _in_ports.get(to_id, [])
+	var to_port : String = ports[near.to_port] if near.to_port < ports.size() else ""
+	if to_port == "" or EffectGraph.insert_on_link(graph, id, to_id, to_port) == graph:
+		return [] # It can't go there (no fitting ports, or a loop)
+	return [id, to_id, to_port, near]
+
+## Lights up the link the node would go into (and dims the last one).
+func _highlight_link(target : Array) -> void:
+	var link : Array = []
+	if !target.is_empty():
+		var near : Dictionary = target[3]
+		link = [near.from_node, near.from_port, near.to_node, near.to_port]
+	if link == _lit_link:
+		return
+	if !_lit_link.is_empty():
+		_graph_edit.set_connection_activity(_lit_link[0], _lit_link[1], _lit_link[2], _lit_link[3], 0.0)
+	_lit_link = link
+	if !link.is_empty():
+		_graph_edit.set_connection_activity(link[0], link[1], link[2], link[3], 1.0)
+
+## After a move: the moved node goes into the lit link. [param graph]: the graph with the move.
+func _drop_on_link(graph : Dictionary) -> Dictionary:
+	var target := _drop_target
+	_drop_target = []
+	_highlight_link([])
+	if target.is_empty():
+		return graph
+	return EffectGraph.insert_on_link(graph, target[0], target[1], target[2])
 
 ## Follows another layer (null: none).
 func _show(layer : base_layer) -> void:
@@ -419,15 +477,20 @@ func _remove_nodes(ids : Array) -> void:
 		_commit(graph, "Remove nodes")
 
 func _on_end_node_move() -> void:
+	_mouse_moving = false
 	if EffectGraph.is_empty(_layer.effect_graph):
 		# The bare input and output: moving them alone doesn't make a graph
+		_highlight_link([])
 		_rebuild()
 		return
 	var graph := _layer.effect_graph
 	for child in _graph_edit.get_children():
 		if child is GraphNode and child.selected:
 			graph = EffectGraph.set_position(graph, int(String(child.name)), child.position_offset)
-	if graph != _layer.effect_graph:
+	var linked := _drop_on_link(graph)
+	if linked != graph:
+		_commit(linked, "Insert Node") # (New links: rebuilt)
+	elif graph != _layer.effect_graph:
 		_commit(graph, "Move nodes", false, false)
 
 func _on_popup_request(at_position : Vector2) -> void:
@@ -811,9 +874,10 @@ func _finish_grab(confirm : bool) -> void:
 		var id := int(String(node.name))
 		if start.has(id):
 			graph = EffectGraph.set_position(graph, id, node.position_offset)
-	if graph != _layer.effect_graph:
+	var linked := _drop_on_link(graph)
+	if graph != _layer.effect_graph or linked != graph:
 		var merge := _grab_action != ""
-		_commit(graph, _grab_action if merge else "Move Nodes", merge, false)
+		_commit(linked, _grab_action if merge else ("Insert Node" if linked != graph else "Move Nodes"), merge, linked != graph)
 
 func _cut_input(event : InputEvent) -> void:
 	get_viewport().set_input_as_handled()

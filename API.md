@@ -721,6 +721,21 @@ A layer's effect graph: its nodes (with their settings) and the links between th
 
 Returns: {nodes: [{name, type, position, settings, enabled}], links: [{from: "node.port", to: "node.port"}], inputs: [{name, type, value}] (exposed inputs: input.<name> in links)}
 
+#### `layer.graph_insert`
+
+Puts an unlinked node into a link, like dropping a node on a link in Blender: the link going into `into`'s input `port` now goes through the node's first fitting input and output (undoable).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `node` | string | required | the node to put in (it must have no links) |
+| `into` | string | required | the node the link goes into |
+| `port` | string | color | that node's input the link goes into |
+
+```
+layer.graph_insert layer=sky node=saturation into=output port=color
+```
+
 #### `layer.graph_make_links`
 
 Links nodes left to right, like Blender's Make Links (F): each node's first output goes into the next node's first free input of the same type (undoable).
@@ -866,7 +881,7 @@ layout.delete name="Two monitors"
 
 #### `layout.list`
 
-The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like; can't be deleted) and saved ones. App-wide, not per project.
+The panel layouts: built-in ones (Default, Tablet, Mobile, Photoshop-like, Clip Studio Paint-like, Blender-like; can't be deleted) and saved ones. App-wide, not per project.
 
 Returns: {builtin: [names], saved: [names]}
 
@@ -1018,7 +1033,7 @@ _opens a dialog_
 
 #### `menu.new_project`
 
-Menu File > New Canvas.
+Menu File > New Project.
 
 _opens a dialog_
 
