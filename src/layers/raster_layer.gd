@@ -235,7 +235,13 @@ func _draw_once(nodes : Array) -> void:
 static func _draw_once_into(viewport : SubViewport, nodes : Array) -> void:
 	if !viewport.is_inside_tree(): # Only renders in the tree (e.g. a layer loading)
 		await viewport.tree_entered
+	# Drawn in this order: each z_index one higher. Siblings with the same z_index aren't kept in tree
+	# order once there are more than 16 (smudge dabs blending in the wrong order wiped the paint)
+	var z := 0
 	for node in nodes:
+		if node is CanvasItem:
+			node.z_index = mini(z, RenderingServer.CANVAS_ITEM_Z_MAX)
+			z += 1
 		viewport.add_child(node)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
