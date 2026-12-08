@@ -304,6 +304,10 @@ func path_to(id : int) -> Array:
 		node = _nodes.get(node.parent, {})
 	return path
 
+## True while an action is open (between create_action and its commit_action).
+func is_open() -> bool:
+	return _open_depth > 0
+
 ## Whether jump_to(id) can go there: the steps it would replay have their ops.
 func can_jump_to(id : int) -> String:
 	if !_nodes.has(id):

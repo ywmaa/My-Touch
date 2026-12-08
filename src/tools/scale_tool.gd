@@ -58,7 +58,8 @@ func mouse_moved(_event : InputEventMouseMotion):
 	if !tool_active:
 		return
 	if !ToolsManager.current_project.layers_container.selected_layers:
-		tool_active = false
+		cancel_tool() # Closes the action enable_tool opened
+		return
 	var step := pointer_step() # Once per event, for every layer
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
 		scale(selected, step * ToolsManager.get_process_delta_time(), selected.lock_aspect)
@@ -79,6 +80,8 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	
 
 func enable_tool(): # Save History and Enable Tool
+	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
+		return # Nothing to transform: don't open an undo action that nothing would close
 	ToolsManager.current_project.history.create_action("Scale Layers")
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
 		ToolsManager.current_project.history.add_undo_property(selected,"scale",selected.scale)

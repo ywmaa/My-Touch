@@ -43,6 +43,8 @@ func _process(_delta):
 	var project : Project = ProjectsManager.current_project
 	var history : ProjectHistory = project.history if project else null
 	var undo_redo : UndoRedo = project.undo_redo if project else null
+	if history and history.is_open():
+		return # A tool is mid-change: UndoRedo won't tell its position until it commits
 	var key : Array = [project, undo_redo, history.revision if history else -1,
 		undo_redo.get_current_action() if undo_redo else -2, undo_redo.get_history_count() if undo_redo else -1]
 	if key != _shown_key:

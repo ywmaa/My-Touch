@@ -93,7 +93,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 
 ## Tools
 
-- **Select Tool** (`select`): Selects layers by clicking them or dragging a box (Ctrl+click: only the top layer)
+- **Select Tool** (`select`): Selects layers by clicking them (Ctrl+click: only the top layer)
 - **Move Tool** (`move`): Moves the selected layers by dragging (G; X/Y lock an axis)
 - **Rotate Tool** (`rotate`): Rotates the selected layers by dragging (R; X/Y lock an axis)
 - **Scale Tool** (`scale`): Scales the selected layers by dragging (S; X/Y lock an axis)

@@ -56,8 +56,12 @@ func set_canvas_size_with_undo(new_size : Vector2) -> void:
 	need_save = true
 
 ## How many changes the history holds, counting each step of a grouped script.
+## While an action is open (a tool dragging) UndoRedo won't count: the last count stands.
 func get_change_count() -> int:
-	return (undo_redo.get_history_count() if undo_redo else 0) + grouped_changes
+	if undo_redo and !(history and history.is_open()):
+		_last_history_count = undo_redo.get_history_count()
+	return (_last_history_count if undo_redo else 0) + grouped_changes
+var _last_history_count := 0
 
 var folder_extension: String = " Project Data"
 ## Subfolders of the data folder: the undo history pictures and the Reference Panel's images

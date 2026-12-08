@@ -55,7 +55,7 @@ func mouse_moved(_event : InputEventMouseMotion):
 		return
 	var layers := ToolsManager.current_project.layers_container.selected_layers
 	if layers.is_empty():
-		tool_active = false
+		cancel_tool() # Closes the action enable_tool opened
 		return
 	var mouse : Vector2 = ToolsManager.current_mouse_position
 	for selected in layers:
@@ -73,8 +73,10 @@ func draw_preview(_image_view : CanvasItem, _mouse_position : Vector2i):
 	
 
 func enable_tool(): # Save History and Enable Tool
+	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
+		return # Nothing to transform: don't open an undo action that nothing would close
 	_last_mouse = ToolsManager.current_mouse_position
-	ToolsManager.current_project.history.create_action("Move Layers")
+	ToolsManager.current_project.history.create_action("Rotate Layers")
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
 		ToolsManager.current_project.history.add_undo_property(selected,"rotation",selected.rotation)
 	super.enable_tool()

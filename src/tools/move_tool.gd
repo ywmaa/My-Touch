@@ -61,7 +61,8 @@ func mouse_moved(_event : InputEventMouseMotion):
 	if !tool_active:
 		return
 	if !ToolsManager.current_project.layers_container.selected_layers:
-		tool_active = false
+		cancel_tool() # Closes the action enable_tool opened
+		return
 	move_by(pointer_step())
 
 func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
@@ -82,6 +83,8 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 
 
 func enable_tool(): # Save History and Enable Tool
+	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
+		return # Nothing to transform: don't open an undo action that nothing would close
 	ToolsManager.current_project.history.create_action("Move Layers")
 	_start_positions.clear()
 	for selected in ToolsManager.current_project.layers_container.selected_layers:
