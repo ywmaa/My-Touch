@@ -14,6 +14,9 @@ var tool_disabled : bool = false
 ## Clicking the canvas with this tool selects the layers under the mouse.
 ## Only selection tools do this, drawing/transform tools keep the current selection.
 var selects_on_click : bool = false
+## The tool settings appear only in some states (Stroke Edit: once strokes are selected): its
+## .set / .get commands are made even when it shows no settings at startup.
+var settings_appear_later : bool = false
 ## Set when a touch press started the tool: it then works as hold and drag (lifting the finger
 ## confirms) instead of the mouse's click to start, click to confirm.
 var started_by_touch : bool = false
@@ -41,6 +44,11 @@ func touch_drag_released() -> bool:
 func multi_touch_started():
 	if tool_active and started_by_touch:
 		cancel_tool()
+
+## True while this tool uses G / R / S and Delete itself (Stroke Edit with strokes selected): the
+## layer Move / Rotate / Scale tools and the panels' Delete leave those keys to it.
+func owns_edit_keys() -> bool:
+	return false
 
 func is_tool_disabled() -> bool:
 	return tool_disabled

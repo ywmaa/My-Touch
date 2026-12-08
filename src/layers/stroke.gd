@@ -273,5 +273,19 @@ func update_line2D():
 				line.material.set_shader_parameter("texture_color", color[0])
 			#line.round_precision = 32
 
+## The stroke's shape and look, for editing it (Stroke Edit) and undoing that.
+func get_edit_state() -> Dictionary:
+	return {"points": points.duplicate(), "size": size, "size_pressure": size_pressure.duplicate(),
+		"color": color.duplicate(), "clip_position": clip_position}
+
+## Sets the shape and look from get_edit_state() (undo steps call it).
+func set_edit_state(state : Dictionary) -> void:
+	points = (state.points as PackedVector2Array).duplicate()
+	size = state.size
+	size_pressure = (state.size_pressure as PackedFloat32Array).duplicate()
+	color = (state.color as PackedColorArray).duplicate()
+	clip_position = state.get("clip_position", clip_position)
+	queue_update()
+
 func draw(draw_node: CanvasItem, starting_index:int=0):
 	pass

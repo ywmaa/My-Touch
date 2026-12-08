@@ -25,6 +25,7 @@ var TOOLS : Array[ToolBase] = [
 	preload("res://src/tools/paint_draw_tool.gd").new(), # Painting mode only
 	preload("res://src/tools/paint_erase_tool.gd").new(), # Painting mode only
 	preload("res://src/tools/gradient_tool.gd").new(),
+	preload("res://src/tools/stroke_edit_tool.gd").new(),
 	#preload("res://src/tools/brush_clone_tool.gd").new(),
 	preload("res://src/tools/bucket_tool.gd").new(),
 	preload("res://src/tools/color_picker_tool.gd").new(),
@@ -130,6 +131,10 @@ var _on_touch_press : Array[Callable] = []
 
 ## True on the frame a left press on the canvas starts tools: a mouse click at once, a finger
 ## once it's clearly not the start of a gesture (see TOUCH_PRESS_DELAY_MSEC).
+## Whether the current tool uses G / R / S and Delete itself right now (see ToolBase.owns_edit_keys).
+func current_tool_owns_edit_keys() -> bool:
+	return current_tool != null and current_tool.owns_edit_keys()
+
 func canvas_press_started() -> bool:
 	if Input.is_key_pressed(KEY_SPACE) and Input.is_key_pressed(KEY_SHIFT):
 		return false # Shift+Space + drag turns the view (Camera2D)

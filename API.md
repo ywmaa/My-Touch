@@ -102,6 +102,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - **Draw** (`draw`): Painting mode: draws with its own brush settings and preset (F: size, Shift+F: strength)
 - **Erase** (`erase`): Painting mode: erases with its own brush settings and preset (F: size, Shift+F: strength)
 - **Gradient Tool** (`gradient`): Drag to create a gradient layer, drag its ends to edit it
+- **Stroke Edit Tool** (`stroke_edit`): Select the strokes of a Vector Brush layer and move, turn, scale, recolor or delete them
 - **Bucket Tool** (`bucket`): Click to fill an area with the color (hold Shift to fill every matching pixel)
 - **Color Picker Tool** (`color_picker`): Click the canvas to pick a color for the last painting tool (Alt+click picks while painting)
 - **Selection Tool** (`selection`): Selects pixels to paint in: rectangle, ellipse, lasso or magic wand (Shift adds, Alt subtracts, Shift+Alt intersects, a click selects nothing)
@@ -1514,6 +1515,80 @@ Selects the color area under a point (magic wand), as the canvas shows it.
 | `tolerance` | float (0.0 to 1.0) | 0.1 | how different a color can be (0 exact, 1 everything) |
 | `contiguous` | bool | true | only the connected area |
 | `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+### stroke_edit
+
+#### `stroke_edit.delete`
+
+Deletes the selected strokes (stroke_edit.select), one undo step.
+
+Returns: how many strokes the layer has now
+
+#### `stroke_edit.duplicate`
+
+Copies the selected strokes in place, each just above its original; the copies become the selection (move them with stroke_edit.transform).
+
+Returns: the copies' indices
+
+#### `stroke_edit.get`
+
+The Stroke Edit Tool settings and their values.
+
+Returns: {setting: value}
+
+#### `stroke_edit.list`
+
+The strokes of the active Vector Brush layer, bottom to top: index, type, mode, points, size, color, bounds, whether Stroke Edit can pick it (not erase strokes or gradients), whether it's selected.
+
+Returns: {layer, strokes: [{index, type, mode, points, size, color, bounds: [x, y, w, h], pickable, selected}]}
+
+```
+stroke_edit.list
+```
+
+#### `stroke_edit.select`
+
+Selects strokes of the active Vector Brush layer for the Stroke Edit tool (and makes it the current tool): by index (see stroke_edit.list), the top one at a point, or the ones a box touches. Then stroke_edit.set (color, size, opacity), stroke_edit.transform, stroke_edit.delete or stroke_edit.duplicate change them.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `indices` | string |  | stroke indices, comma separated (empty: none, unless x/y or a box is given) |
+| `x` | float | -1.0 | pick the top stroke at this canvas point (with y) |
+| `y` | float | -1.0 | canvas y of the point |
+| `box` | string |  | select the strokes this canvas box touches: "x,y,w,h" |
+| `add` | bool | false | add to the selection instead of replacing it |
+
+Returns: the selected indices
+
+```
+stroke_edit.select indices=0,2
+stroke_edit.select x=120 y=80
+stroke_edit.select box="0,0,200,100"
+```
+
+#### `stroke_edit.set`
+
+Changes Stroke Edit Tool settings (the ones in the tool settings panel).
+
+_accepts other parameters_
+
+#### `stroke_edit.transform`
+
+Moves, turns and scales the selected strokes (stroke_edit.select) as one undo step. Turning and scaling go around the middle of the selection's box; widths scale too. Fills only move.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `dx` | float | 0.0 | move right by this many canvas pixels |
+| `dy` | float | 0.0 | move down by this many canvas pixels |
+| `angle` | float | 0.0 | turn clockwise by this many degrees |
+| `scale` | float (0.01 to ) | 1.0 | scale by this factor |
+
+Returns: the selection's new box [x, y, w, h]
+
+```
+stroke_edit.transform dx=40 dy=-10
+stroke_edit.transform angle=90 scale=1.5
+```
 
 ### tool
 

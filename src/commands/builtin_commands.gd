@@ -347,6 +347,31 @@ static func register_all(r):
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y")],
 		func(a): find_tool("brush").set_clone_source(Vector2(a.x, a.y)); return true) \
 		.with_examples(["brush.set brush_type=Clone; brush.clone_source x=50 y=50; brush.stroke points=\"200,50 260,90\""])
+	r.register("stroke_edit.list", "The strokes of the active Vector Brush layer, bottom to top: index, type, mode, points, size, color, bounds, whether Stroke Edit can pick it (not erase strokes or gradients), whether it's selected.", [],
+		func(_a): return stroke_list()) \
+		.with_result("{layer, strokes: [{index, type, mode, points, size, color, bounds: [x, y, w, h], pickable, selected}]}") \
+		.with_examples(["stroke_edit.list"])
+	r.register("stroke_edit.select", "Selects strokes of the active Vector Brush layer for the Stroke Edit tool (and makes it the current tool): by index (see stroke_edit.list), the top one at a point, or the ones a box touches. Then stroke_edit.set (color, size, opacity), stroke_edit.transform, stroke_edit.delete or stroke_edit.duplicate change them.",
+		[MTCommand.param("indices", "string", "stroke indices, comma separated (empty: none, unless x/y or a box is given)", ""),
+		MTCommand.param("x", "float", "pick the top stroke at this canvas point (with y)", -1.0),
+		MTCommand.param("y", "float", "canvas y of the point", -1.0),
+		MTCommand.param("box", "string", "select the strokes this canvas box touches: \"x,y,w,h\"", ""),
+		MTCommand.param("add", "bool", "add to the selection instead of replacing it", false)],
+		func(a): return stroke_select(a)) \
+		.with_result("the selected indices") \
+		.with_examples(["stroke_edit.select indices=0,2", "stroke_edit.select x=120 y=80", "stroke_edit.select box=\"0,0,200,100\""])
+	r.register("stroke_edit.transform", "Moves, turns and scales the selected strokes (stroke_edit.select) as one undo step. Turning and scaling go around the middle of the selection's box; widths scale too. Fills only move.",
+		[MTCommand.param("dx", "float", "move right by this many canvas pixels", 0.0),
+		MTCommand.param("dy", "float", "move down by this many canvas pixels", 0.0),
+		MTCommand.param("angle", "float", "turn clockwise by this many degrees", 0.0),
+		MTCommand.param("scale", "float", "scale by this factor", 1.0, {"min": 0.01})],
+		func(a): return stroke_transform(a)) \
+		.with_result("the selection's new box [x, y, w, h]") \
+		.with_examples(["stroke_edit.transform dx=40 dy=-10", "stroke_edit.transform angle=90 scale=1.5"])
+	r.register("stroke_edit.delete", "Deletes the selected strokes (stroke_edit.select), one undo step.", [],
+		func(_a): return stroke_selection_action("delete_selection")).with_result("how many strokes the layer has now")
+	r.register("stroke_edit.duplicate", "Copies the selected strokes in place, each just above its original; the copies become the selection (move them with stroke_edit.transform).", [],
+		func(_a): return stroke_selection_action("duplicate_selection")).with_result("the copies' indices")
 	r.register("bucket.fill", "Fills the area under a point (as the canvas shows it) with a color, on the active paint layer. Uses the bucket settings (bucket.set: tolerance, grow, fill_mode).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("color", "color", "fill color (empty: the bucket's color)", ""),
@@ -361,7 +386,7 @@ static func register_automatic(r):
 		if id in BUTTON_TOOLS:
 			continue
 		var get_specs := func(): return settings_specs(tool)
-		if get_specs.call().is_empty():
+		if get_specs.call().is_empty() and !tool.settings_appear_later:
 			continue
 		var set_command : MTCommand = r.register(id + ".set", "Changes %s settings (the ones in the tool settings panel)." % tool.tool_name,
 			[], func(a): return tool_set(tool, a), id)
@@ -855,6 +880,86 @@ static func history_jump(a : Dictionary):
 	if problem != "":
 		return MTCommand.fail(problem)
 	return history.get_step(a.id).get("name", "")
+
+## The Stroke Edit tool, on the active Vector Brush layer (or an error).
+static func _stroke_edit_tool():
+	if _needs_project(): return _needs_project()
+	var active = ToolsManager.current_project.layers_container.get_active_layer()
+	if !(active is paint_layer):
+		return MTCommand.fail("The active layer isn't a Vector Brush layer")
+	var tool = find_tool("stroke_edit")
+	if tool.layer != active:
+		tool.layer = active
+		tool._set_selection([])
+	return tool
+
+static func stroke_list():
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var strokes : Array = []
+	for i in tool.layer.strokes.size():
+		var stroke : Stroke = tool.layer.strokes[i]
+		var bounds : Rect2 = tool.stroke_bounds(stroke)
+		strokes.append({"index": i, "type": Stroke.TYPE.keys()[stroke.type], "mode": Stroke.MODE.keys()[stroke.mode],
+			"points": stroke.points.size(), "size": stroke.size,
+			"color": "#" + stroke.color[0].to_html() if !stroke.color.is_empty() else "",
+			"bounds": [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y],
+			"pickable": tool.is_pickable(stroke), "selected": tool.selected.has(stroke)})
+	return {"layer": tool.layer.name, "strokes": strokes}
+
+static func _selected_indices(tool) -> Array:
+	return tool.selected.map(func(stroke): return tool.layer.strokes.find(stroke))
+
+static func stroke_select(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	ToolsManager.assign_tool(tool.tool_name, ToolsManager.TOOLS.find(tool))
+	var picked : Array = []
+	for part in str(a.indices).split(",", false):
+		if !part.strip_edges().is_valid_int():
+			return MTCommand.fail("\"%s\" isn't a stroke index" % part)
+		var index := part.strip_edges().to_int()
+		if index < 0 or index >= tool.layer.strokes.size():
+			return MTCommand.fail("No stroke %d (the layer has %d)" % [index, tool.layer.strokes.size()])
+		picked.append(tool.layer.strokes[index])
+	if a.x >= 0.0 and a.y >= 0.0:
+		var at = tool.stroke_at(Vector2(a.x, a.y))
+		if at: picked.append(at)
+	if a.box != "":
+		var v := str(a.box).split_floats(",")
+		if v.size() != 4:
+			return MTCommand.fail("box is \"x,y,w,h\"")
+		picked.append_array(tool.strokes_in(Rect2(v[0], v[1], v[2], v[3]).abs()))
+	var selection : Array = tool.selected.duplicate() if a.add else []
+	for stroke in picked:
+		if !selection.has(stroke):
+			selection.append(stroke)
+	tool._set_selection(selection)
+	return _selected_indices(tool)
+
+static func stroke_selection_action(method : String):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	if tool.selected.is_empty():
+		return MTCommand.fail("No strokes selected (stroke_edit.select)")
+	tool.call(method)
+	return tool.layer.strokes.size() if method == "delete_selection" else _selected_indices(tool)
+
+static func stroke_transform(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	if tool.selected.is_empty():
+		return MTCommand.fail("No strokes selected (stroke_edit.select)")
+	var pivot : Vector2 = tool.selection_bounds().get_center()
+	var transform := Transform2D(0.0, Vector2(a.dx, a.dy)) * Transform2D(0.0, pivot) \
+		* Transform2D(deg_to_rad(a.angle), Vector2(a.scale, a.scale), 0.0, Vector2.ZERO) * Transform2D(0.0, -pivot)
+	var before := {}
+	for stroke in tool.selected:
+		before[stroke] = stroke.get_edit_state()
+		stroke.set_edit_state(tool.transformed_state(stroke, before[stroke], transform))
+	tool._record("Transform Strokes", before)
+	var bounds : Rect2 = tool.selection_bounds()
+	return [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]
 
 static func undo(is_undo : bool):
 	if _needs_project(): return _needs_project()

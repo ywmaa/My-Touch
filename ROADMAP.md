@@ -446,6 +446,18 @@ Projects and history:
 - ✅ **Brush tip rotation** (2026-12-08): texture tips on Paint layers get Tip rotation (Fixed,
   Follow stroke, Pen tilt) and Tip angle in the brush's Texture settings. Angles are on the canvas
   (the view's turn doesn't change the marks). Vector layers already lay textures along the stroke.
+- **Editing vector strokes** (requested 2026-12-08, all four parts):
+  - ✅ Part 1, select and change (2026-12-08): the Stroke Edit tool (N). Click a stroke (Shift:
+    add/remove), box over empty space, A / Alt+A all / none. Drag to move; the box's corners
+    scale, its knob turns (Ctrl snaps); G / R / S with the pointer as with layers (X / Y lock).
+    Delete, Ctrl+D (Edit > Duplicate) in place. Tool Settings: color, size, opacity of the
+    selection. Each change is one undo step, saved with the project (`Stroke.set_edit_state`).
+    Commands: `stroke_edit.list / select / transform / set / delete / duplicate`. Erase strokes
+    and gradients aren't picked; fills and selection clips only move (their masks keep their shape).
+    G / R / S and Delete go to the tool while strokes are selected (`ToolBase.owns_edit_keys`).
+  - Part 2, edit points: drag to reshape with a soft falloff, delete / add points, smooth a part.
+  - Part 3, redraw over a part of a stroke to replace it.
+  - Part 4, width along a stroke (thinner / thicker at points).
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's

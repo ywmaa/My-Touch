@@ -13,7 +13,7 @@ func get_inspector_properties():
 
 
 func shortcut_pressed():
-	if Input.is_action_just_pressed("rotate") and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
+	if Input.is_action_just_pressed("rotate") and !ToolsManager.current_tool_owns_edit_keys() and not Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not Input.is_key_pressed(KEY_ALT):
 		ToolsManager.shortcut_tool = self
 		if !tool_active:
 			enable_tool()

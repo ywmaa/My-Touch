@@ -894,13 +894,23 @@ func importable_paths(text : String) -> PackedStringArray:
 			paths.append(path)
 	return paths
 
+## Edit > Duplicate / Select All / Select None act on the current tool's selection when it has one
+## (Stroke Edit: strokes), else on layers and pixels as before.
 func edit_duplicate() -> void:
+	if ToolsManager.current_tool_owns_edit_keys() and ToolsManager.current_tool.has_method("duplicate_selection"):
+		ToolsManager.current_tool.duplicate_selection()
+		return
 	ProjectsManager.duplicate_selected()
 
 func edit_select_all() -> void:
+	if ToolsManager.current_tool and ToolsManager.current_tool.has_method("select_all_strokes") and ToolsManager.current_tool.select_all_strokes():
+		return
 	ProjectsManager.select_all()
 
 func edit_select_none() -> void:
+	if ToolsManager.current_tool_owns_edit_keys() and ToolsManager.current_tool.has_method("select_all_strokes"):
+		ToolsManager.current_tool._set_selection([])
+		return
 	ProjectsManager.select_none()
 
 func edit_select_invert() -> void:

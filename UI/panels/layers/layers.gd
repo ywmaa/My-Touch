@@ -89,8 +89,10 @@ func _on_Config_pressed():
 	pass
 
 func _input(_event):
-	# Over the Node Editor, Delete removes nodes, not layers
-	if Input.is_action_just_pressed("delete") and !NodeGraphPanel.mouse_over_any(get_tree()):
+	# Over the Node Editor, Delete removes nodes, not layers; with strokes selected (Stroke Edit),
+	# the strokes
+	if Input.is_action_just_pressed("delete") and !NodeGraphPanel.mouse_over_any(get_tree()) \
+			and !ToolsManager.current_tool_owns_edit_keys():
 		_on_Remove_pressed()
 
 func _on_mouse_entered():
