@@ -1123,6 +1123,12 @@ Menu File > Projects....
 
 _opens a dialog_
 
+#### `menu.toggle_auto_save`
+
+Menu File > Auto Save.
+
+_opens a dialog_
+
 #### `menu.toggle_guides`
 
 Menu View > Show guides.

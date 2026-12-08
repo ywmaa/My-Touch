@@ -72,6 +72,7 @@ const MENU = [
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
 	{ menu="File/Save all...", command="save_all_projects", config="project_tabs" }, # Only with several projects open
 	{ menu="File/Pack project...", command="pack_project" }, # One zip with the project's data, to move or share it
+	{ menu="File/Auto Save", command="toggle_auto_save", checked="auto_save_on" }, # Preferences' "Save every change"
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },
 	{ menu="File/-" },
@@ -1342,6 +1343,11 @@ func toggle_lock_guides() -> void:
 func toggle_snap_to_guides() -> void:
 	mt_globals.set_config("snap_to_guides", !mt_globals.get_config("snap_to_guides"))
 
+## File > Auto Save: the "Save every change automatically" preference (saved projects save after
+## every change).
+func toggle_auto_save() -> void:
+	mt_globals.set_config("save_every_change", !mt_globals.get_config("save_every_change"))
+
 # The states the menu's check marks show (MENU entries with checked="...")
 func rulers_shown() -> bool:
 	return mt_globals.get_config("show_rulers")
@@ -1354,6 +1360,9 @@ func guides_locked() -> bool:
 
 func guides_snap() -> bool:
 	return mt_globals.get_config("snap_to_guides")
+
+func auto_save_on() -> bool:
+	return mt_globals.get_config("save_every_change")
 
 func painting_mode_on() -> bool:
 	return ToolsManager.painting_mode

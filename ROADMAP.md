@@ -420,6 +420,7 @@ Projects and history:
   app versions ignore it), up to the same "Undo steps saved" count; up to 300 branch steps are
   kept in memory. Projects saved before this have no branches (they were never written down).
   Commands: `history.list`, `history.jump id=`.
+- ✅ **File > Auto Save** (2026-12-08): toggles the "Save every change automatically" preference.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
