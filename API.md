@@ -543,6 +543,32 @@ Removes a guide by its index (see guide.list).
 |---|---|---|---|
 | `index` | int | required | the guide's index |
 
+### history
+
+#### `history.jump`
+
+Goes to a step of the undo history (after it's done), also one on a branch that a new change replaced: undoes back to where the lines part, then does the steps of the other one. The steps left behind stay as a branch. Ids come from history.list.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `id` | int (0 to ) | required | the step's id (0: before the first step) |
+
+Returns: the step's name
+
+```
+history.jump id=12
+```
+
+#### `history.list`
+
+The undo history as a tree: the current line of steps (done or redoable) and the branches, steps that were undone and then replaced by a new change. Any of them can be gone back to with history.jump.
+
+Returns: {current: id of the last step done (0: none), steps: [{id, name, parent, on_line, done, can_jump}]} (parent 0: the first step)
+
+```
+history.list
+```
+
 ### layer
 
 #### `layer.add`

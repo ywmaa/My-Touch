@@ -123,6 +123,15 @@ static func register_all(r):
 	# --- edit
 	r.register("edit.undo", "Undoes the last action.", [], func(_a): return undo(true)).with_result("the undone action's name")
 	r.register("edit.redo", "Redoes the last undone action.", [], func(_a): return undo(false)).with_result("the redone action's name")
+	r.register("history.list", "The undo history as a tree: the current line of steps (done or redoable) and the branches, steps that were undone and then replaced by a new change. Any of them can be gone back to with history.jump.", [],
+		func(_a): return history_list()) \
+		.with_result("{current: id of the last step done (0: none), steps: [{id, name, parent, on_line, done, can_jump}]} (parent 0: the first step)") \
+		.with_examples(["history.list"])
+	r.register("history.jump", "Goes to a step of the undo history (after it's done), also one on a branch that a new change replaced: undoes back to where the lines part, then does the steps of the other one. The steps left behind stay as a branch. Ids come from history.list.",
+		[MTCommand.param("id", "int", "the step's id (0: before the first step)", null, {"min": 0})],
+		func(a): return history_jump(a)) \
+		.with_result("the step's name") \
+		.with_examples(["history.jump id=12"])
 
 	# --- layers
 	r.register("layer.list", "The layers tree of the current project.", [],
@@ -816,6 +825,36 @@ static func canvas_snapshot(a : Dictionary):
 			else MTCommand.fail("Couldn't write %s (error %d)" % [a.path, error])
 	return {"width": image.get_width(), "height": image.get_height(),
 		"png_base64": Marshalls.raw_to_base64(image.save_png_to_buffer())}
+
+static func history_list():
+	if _needs_project(): return _needs_project()
+	var history : ProjectHistory = ToolsManager.current_project.history
+	var current_id := history.get_current_id()
+	var done := {}
+	for step in history.path_to(current_id):
+		done[step.id] = true
+	var on_line := {}
+	for step in history.steps:
+		on_line[step.id] = true
+	var result : Array = []
+	var stack : Array = [ProjectHistory.ROOT_ID]
+	while !stack.is_empty(): # Parents before children
+		var node := history.get_step(stack.pop_back())
+		for i in range(node.children.size() - 1, -1, -1):
+			stack.push_back(node.children[i])
+		if node.id == ProjectHistory.ROOT_ID:
+			continue
+		result.append({"id": node.id, "name": node.name, "parent": node.parent, "on_line": on_line.has(node.id),
+			"done": done.has(node.id), "can_jump": history.can_jump_to(node.id) == ""})
+	return {"current": current_id, "steps": result}
+
+static func history_jump(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var history : ProjectHistory = ToolsManager.current_project.history
+	var problem := history.jump_to(a.id)
+	if problem != "":
+		return MTCommand.fail(problem)
+	return history.get_step(a.id).get("name", "")
 
 static func undo(is_undo : bool):
 	if _needs_project(): return _needs_project()

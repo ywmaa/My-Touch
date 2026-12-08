@@ -411,6 +411,15 @@ Projects and history:
   Also fixed on the way: opening a project (or any tab change) saved the open projects ("Save
   the inactive project" ran when the tabs set the same project again), and a canvas resize in
   the same frame as paint undo/redo lost those pixels.
+- ✅ **History panel and undo branches** (2026-12-08): the History panel lists the current line
+  of steps (the current one selected, undone ones dimmed); click one to go there. A change made
+  after undoing no longer throws the undone steps away: `ProjectHistory` keeps every step in a
+  tree, the replaced ones show as a ⑂ branch under the step they came after, and clicking one
+  undoes back to where the lines part and does that branch's steps again (the steps left behind
+  become a branch in turn). Branches are saved with the project (`saved_history.branches`; older
+  app versions ignore it), up to the same "Undo steps saved" count; up to 300 branch steps are
+  kept in memory. Projects saved before this have no branches (they were never written down).
+  Commands: `history.list`, `history.jump id=`.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
