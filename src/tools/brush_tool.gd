@@ -55,6 +55,13 @@ var pen_pressure_usage : pen_flag = pen_flag.size
 #var drawing := false
 var drawing_color1 := Color()
 var drawing_color2 := Color()
+## Pigment mixing (paint layers): the paint mixes with the paint under it as real paints do (blue
+## over yellow makes green). Can be switched while painting (P), the stroke follows.
+var pigment_mixing := false:
+	set(v):
+		pigment_mixing = v
+		if edited_object is raster_layer and brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
+			edited_object.set_stroke_pigment(v)
 var switch_color_function : Callable = switch_color
 
 var ruler_mode := false
@@ -125,6 +132,8 @@ func get_inspector_properties():
 		PropertiesToShow["drawing_color1"] = "Color"
 		PropertiesToShow["drawing_color2"] = "Color"
 		PropertiesToShow["switch_color_function"] = "Color"
+	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
+		PropertiesToShow["pigment_mixing"] = "Color"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		PropertiesToShow["ruler_mode"] = "Pencil"
 		PropertiesToShow["jaggies_removal"] = "Pencil"
@@ -149,6 +158,10 @@ func switch_color():
 
 func shortcut_pressed():
 	_check_hold()
+	if Input.is_action_just_pressed("pigment_mixing") and ToolsManager.current_tool == self and brush_type == E_BRUSH_TYPE.BRUSH_DRAW \
+			and !Input.is_key_pressed(KEY_CTRL) and !Input.is_key_pressed(KEY_ALT) and !Input.is_key_pressed(KEY_SHIFT):
+		pigment_mixing = !pigment_mixing # Also mid-stroke
+		changed.emit() # The checkbox in the tool settings follows
 	if adjust_mode != E_ADJUST_MODE.NONE:
 		update_adjust()
 		if ToolsManager.canvas_press_started() or Input.is_action_just_pressed("brush_adjust"):
@@ -283,7 +296,7 @@ func _start_raster_stroke(start_pos : Vector2):
 	var normal_dome : bool = brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP and normal_mode == E_NORMAL_MODE.DOME
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
 			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset,
-			{"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
+			{"pigment": pigment_mixing and brush_type == E_BRUSH_TYPE.BRUSH_DRAW, "normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
 	_needs_first_dab = true
@@ -557,6 +570,7 @@ func get_property_descriptions() -> Dictionary:
 		"pen_pressure_usage": "what pen pressure changes",
 		"drawing_color1": "paint color",
 		"drawing_color2": "second color (pressure tint, swap)",
+		"pigment_mixing": "paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Can be switched while painting (P key)",
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
@@ -579,7 +593,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance", "hold_to_snap"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:

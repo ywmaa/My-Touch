@@ -426,6 +426,20 @@ Projects and history:
   (a draft picked in the start window kept the startup canvas's view). Now each project is fitted
   when it's first shown, once the view has a real size, again if the size settles before anyone
   moved the view, and switching back to a project brings back its view.
+- ✅ **Pigment mixing** (2026-12-08), step 1 of 3: a brush setting (Tool Settings > Color, the P
+  key, `brush.set pigment_mixing=true`) for Paint (raster) layers: the stroke mixes with the paint
+  under it as real paints do (Kubelka-Munk over 38 wavelengths, `spectral_mix.gdshaderinc`, tables
+  from spectral.js, MIT; Mixbox is CC BY-NC, so not usable here). Half-opacity blue over yellow
+  gives green, not grey; full opacity is the picked color exactly. Can be switched mid-stroke: the
+  preview follows, the merge uses the setting at the end. The merge reads the pixels under the
+  stroke from the area undo reads just before it draws (the screen texture loses alpha). Same
+  results in the Mobile and Compatibility renderers. Also fixed: a stroke started and ended while
+  the previous one was still merging (quick taps) was lost.
+  - Next: **step 2, the smudge tool** (reads the layer per dab, carries the picked-up paint;
+    built with a paint load from the start, zero for smudge, and the Pigment mixing option), then
+    **step 3, the wet brush** (the brush gets a Wetness setting using the smudge path with the
+    brush color loaded in).
+  - To check on the phone: the cost of the mix in the preview while painting big strokes.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's

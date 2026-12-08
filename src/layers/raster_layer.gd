@@ -16,6 +16,7 @@ const DISPLAY_SHADER : Shader = preload("res://src/layers/shaders/raster_display
 const DAB_SHADER : Shader = preload("res://src/layers/shaders/raster_dab.gdshader")
 const COMMIT_PAINT_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_paint.gdshader")
 const COMMIT_ERASE_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_erase.gdshader")
+const COMMIT_PIGMENT_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_pigment.gdshader")
 const COPY_SHADER : Shader = preload("res://src/layers/shaders/raster_copy.gdshader")
 const FILL_SHADER : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
 
@@ -50,6 +51,9 @@ var _adding_pixels : bool = false
 var _stroke_active : bool = false
 var _stroke_erase : bool = false
 var _stroke_opacity : float = 1.0
+## Pigment mixing: the stroke mixes with the paint under it as paints do (spectral_mix). Can change
+## while painting (set_stroke_pigment): the preview follows, the merge uses it as it is then.
+var _stroke_pigment : bool = false
 var _stroke_rect := Rect2i()
 var _pending_dabs : Array = [] # [Rect2, Color] waiting for the next stroke buffer render
 var _dab_material : ShaderMaterial
@@ -293,7 +297,10 @@ var _undo_busy := false
 
 ## Changes the pixels with the nodes (drawn once) as one undoable action. Only the changed area
 ## is read back (before and after), not the whole canvas. before: that area already read.
-func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before : Image = null) -> void:
+## prepare(before, rect) runs just before the nodes draw, with the area as it is then (a merge that
+## needs the pixels under it, like Pigment mixing, gets them from there).
+func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before : Image = null,
+		prepare := Callable()) -> void:
 	var origin := _origin()
 	while _resizing:
 		await RenderingServer.frame_post_draw
@@ -315,6 +322,8 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 	_undo_busy = true
 	if before == null:
 		before = await read_region(rect)
+	if prepare.is_valid():
+		prepare.call(before, rect)
 	await _draw_once(nodes)
 	var after := await read_region(rect)
 	_undo_busy = false
@@ -363,6 +372,7 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	_stroke_active = true
 	_stroke_erase = erase
 	_stroke_opacity = stroke_opacity
+	_stroke_pigment = options.get("pigment", false) and !erase
 	_stroke_rect = Rect2i()
 	_pending_dabs.clear()
 	_dab_material = ShaderMaterial.new()
@@ -384,7 +394,15 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	display_material.set_shader_parameter("stroke_buffer", buffer.get_texture())
 	display_material.set_shader_parameter("stroke_erase", erase)
 	display_material.set_shader_parameter("stroke_opacity", stroke_opacity)
+	display_material.set_shader_parameter("stroke_pigment", _stroke_pigment)
 	display_material.set_shader_parameter("stroke_active", show_now)
+
+## Switches Pigment mixing for the stroke being painted (the preview shows it right away).
+func set_stroke_pigment(on : bool) -> void:
+	if !_stroke_active or _stroke_erase or on == _stroke_pigment:
+		return
+	_stroke_pigment = on
+	(display.material as ShaderMaterial).set_shader_parameter("stroke_pigment", on)
 
 ## Where the stroke's pixels are on the canvas, for the shaders (the selection, cloning). Again
 ## when the pixels grow mid-stroke.
@@ -436,6 +454,7 @@ func end_stroke():
 	# The stroke as it is now: a next stroke may start while this one waits
 	var erase := _stroke_erase
 	var stroke_opacity := _stroke_opacity
+	var pigment := _stroke_pigment
 	var dabs := _pending_dabs
 	var dab_texture := _dab_texture
 	var dab_material := _dab_material
@@ -454,7 +473,8 @@ func end_stroke():
 	if !dabs.is_empty():
 		_draw_dabs(dabs, dab_texture, dab_material)
 	var rect := Rect2i(stroke_rect.position - _origin(), stroke_rect.size)
-	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO, COMMIT_ERASE_SHADER if erase else COMMIT_PAINT_SHADER)
+	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO,
+		COMMIT_ERASE_SHADER if erase else (COMMIT_PIGMENT_SHADER if pigment else COMMIT_PAINT_SHADER))
 	(commit.material as ShaderMaterial).set_shader_parameter("opacity", stroke_opacity)
 	_apply_selection(commit.material)
 	# Wait for the last dabs to be in the buffer before merging it. The pixels don't change in
@@ -466,7 +486,8 @@ func end_stroke():
 	# The merge and hiding the preview land in the same frame (the pixels render before the canvas)
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
-	await _apply_with_undo("Erase" if erase else "Paint Stroke", [commit], rect, before)
+	await _apply_with_undo("Erase" if erase else "Paint Stroke", [commit], rect, before,
+		_give_pixels_under.bind(commit.material) if pigment else Callable())
 	_merging = false
 	stroke_merged.emit()
 	if _buffer_needs_clear: # A stroke started meanwhile, its dabs were waiting
@@ -476,6 +497,11 @@ func end_stroke():
 		_waiting_layer = null
 		if waiting and waiting._stroke_active: # Shown from the frame the buffer is cleared
 			(waiting.display.material as ShaderMaterial).set_shader_parameter("stroke_active", true)
+
+## Pigment mixing: the merge mixes with the pixels under the stroke, read just before it draws.
+static func _give_pixels_under(before : Image, rect : Rect2i, material : ShaderMaterial) -> void:
+	material.set_shader_parameter("pixels_under", ImageTexture.create_from_image(before))
+	material.set_shader_parameter("under_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 # -----------------------------------------------------------------------
 #                 Growing: painting past the edge of the pixels

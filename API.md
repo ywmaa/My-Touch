@@ -220,6 +220,7 @@ _accepts other parameters_
 | `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
+| `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Can be switched while painting (P key) |
 | `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `brush.stroke`
@@ -400,6 +401,7 @@ _accepts other parameters_
 | `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
+| `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Can be switched while painting (P key) |
 | `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `draw.switch_color`

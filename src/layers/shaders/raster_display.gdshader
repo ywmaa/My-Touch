@@ -7,9 +7,11 @@ uniform sampler2D stroke_buffer : filter_nearest;
 uniform bool stroke_active = false;
 uniform bool stroke_erase = false;
 uniform float stroke_opacity = 1.0;
+uniform bool stroke_pigment = false; // Mixes with the layer as paints do (spectral_over)
 
 #include "res://src/layers/shaders/normal_from_layer.gdshaderinc"
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
+#include "res://src/layers/shaders/spectral_mix.gdshaderinc"
 
 varying float layer_opacity;
 
@@ -21,7 +23,13 @@ void fragment() {
 	vec4 layer = texture(TEXTURE, UV);
 	if (stroke_active) {
 		vec4 stroke = texture(stroke_buffer, UV) * stroke_opacity * selected(UV);
-		layer = stroke_erase ? layer * (1.0 - stroke.a) : stroke + layer * (1.0 - stroke.a);
+		if (stroke_erase) {
+			layer *= 1.0 - stroke.a;
+		} else if (stroke_pigment) {
+			layer = spectral_over(stroke, layer);
+		} else {
+			layer = stroke + layer * (1.0 - stroke.a);
+		}
 	}
 	NORMAL_MAP = layer_normal(UV);
 	COLOR = layer * layer_opacity;
