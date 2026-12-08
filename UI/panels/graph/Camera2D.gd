@@ -14,6 +14,11 @@ var transparent_checker: ColorRect
 var mouse_pos := Vector2.ZERO
 var drag := false
 var index := 0
+## Turning the view as in Krita: Shift+Space + left drag turns it freely (Ctrl: 15° steps), 4 / 6
+## turn it 15° left / right, 5 straightens it. Always around the middle of the view.
+const ROTATE_STEP := PI / 12.0
+## The angle the drag asks for, before Ctrl snaps it.
+var _drag_rotation := 0.0
 
 
 func _ready() -> void:
@@ -88,6 +93,9 @@ func _input(event: InputEvent) -> void:
 		offset += velocity.rotated(rotation) * zoom * CAMERA_SPEED_RATE
 #			_update_rulers()
 
+	if _handle_rotation(event, viewport_size):
+		return
+
 	if event.is_action_pressed("pan"):
 		drag = true
 	elif event.is_action_released("pan"):
@@ -120,6 +128,52 @@ func _input(event: InputEvent) -> void:
 
 
 # Rotate Camera
+## Shift+Space held: a left drag turns the view instead of painting or panning.
+static func is_rotate_drag_held() -> bool:
+	return Input.is_key_pressed(KEY_SPACE) and Input.is_key_pressed(KEY_SHIFT)
+
+## The view turning (drag, 4 / 5 / 6). True when the event was used.
+func _handle_rotation(event : InputEvent, viewport_size : Vector2) -> bool:
+	var center := viewport_size * 0.5
+	if is_rotate_drag_held():
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			drag = false
+			_drag_rotation = rotation
+			return true
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			# The canvas turns with the pointer, around the middle (the event's own position: the
+			# shared mouse position may not have caught up with it yet)
+			var here : Vector2 = event.position
+			var view_middle := get_viewport_rect().size * 0.5
+			var turn : float = (here - event.relative - view_middle).angle_to(here - view_middle)
+			_drag_rotation = wrapf(_drag_rotation - turn, -PI, PI)
+			set_view_rotation(snappedf(_drag_rotation, ROTATE_STEP) if Input.is_key_pressed(KEY_CTRL) else _drag_rotation, center)
+			return true
+	if !(event is InputEventKey) or !event.pressed or event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit:
+		return false
+	if event.is_action("rotate_view_left"): # The canvas turns counterclockwise (the camera the other way)
+		set_view_rotation(snappedf(rotation + ROTATE_STEP, ROTATE_STEP), center)
+	elif event.is_action("rotate_view_right"):
+		set_view_rotation(snappedf(rotation - ROTATE_STEP, ROTATE_STEP), center)
+	elif event.is_action("reset_view_rotation"):
+		set_view_rotation(0.0, center)
+	else:
+		return false
+	return true
+
+## Turns the view to [param angle] (radians) around a point of the view, which stays where it is.
+func set_view_rotation(angle : float, pivot : Vector2) -> void:
+	force_update_scroll()
+	var held := get_canvas_transform().affine_inverse() * pivot
+	rotation = wrapf(angle, -PI, PI)
+	force_update_scroll()
+	offset += held - get_canvas_transform().affine_inverse() * pivot
+	force_update_scroll()
+	zoom_changed()
+
 func _rotate_camera_around_point(degrees: float, point: Vector2) -> void:
 	offset = (offset - point).rotated(deg_to_rad(degrees)) + point
 	rotation = wrapf(rotation + degrees, -180, 180)

@@ -140,7 +140,7 @@ func _input(event: InputEvent) -> void:
 			return
 	# Space (toggle_drawer) opens and closes the bottom drawer from anywhere but text fields. Taken
 	# here, before the panels: otherwise it would also press the last clicked button.
-	if event is InputEventKey and event.is_action_pressed("toggle_drawer", false, true):
+	if event is InputEventKey and event.is_action_pressed("toggle_drawer", false, true) and !event.shift_pressed: # (Shift+Space: turning the view)
 		var focused := get_viewport().gui_get_focus_owner()
 		if !(focused is LineEdit or focused is TextEdit):
 			get_viewport().set_input_as_handled()

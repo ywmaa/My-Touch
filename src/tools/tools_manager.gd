@@ -131,6 +131,8 @@ var _on_touch_press : Array[Callable] = []
 ## True on the frame a left press on the canvas starts tools: a mouse click at once, a finger
 ## once it's clearly not the start of a gesture (see TOUCH_PRESS_DELAY_MSEC).
 func canvas_press_started() -> bool:
+	if Input.is_key_pressed(KEY_SPACE) and Input.is_key_pressed(KEY_SHIFT):
+		return false # Shift+Space + drag turns the view (Camera2D)
 	if _press_frame == Engine.get_process_frames():
 		return true
 	if _off_canvas_press_frame == Engine.get_process_frames():

@@ -440,6 +440,9 @@ Projects and history:
     **step 3, the wet brush** (the brush gets a Wetness setting using the smudge path with the
     brush color loaded in).
   - To check on the phone: the cost of the mix in the preview while painting big strokes.
+- ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it
+  freely (Ctrl: 15° steps), 4 / 6 turn it 15° left / right, 5 straightens it, around the middle of
+  the view. Space no longer opens the drawer while Shift is held.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
