@@ -147,6 +147,15 @@ jobs:
      name: exports
      path: exports
      overwrite: true
+
+  # The site for GitHub Pages (see the Pages job), uploaded here, a job before it is deployed: deploying
+  # it in the job that uploaded it failed with "No artifacts named github-pages" (the deploy looked
+  # for it half a second after the upload, before the run listed it).
+  - name: Upload Pages Artifact
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_github_page == 'true'
+    uses: actions/upload-pages-artifact@v4
+    with:
+     path: exports/web
   
  Release:
   needs: Export
@@ -260,7 +269,7 @@ jobs:
        path: ./VERSION.txt
  
  Pages:
-  # Publishes the web build to GitHub Pages on releases.
+  # Publishes the web build (uploaded by the Export job) to GitHub Pages on releases.
   # Needs Settings > Pages > Source set to "GitHub Actions" once.
   needs: Release
   if: github.event_name == 'workflow_dispatch' && github.event.inputs.release_github_page == 'true'
@@ -272,17 +281,6 @@ jobs:
    name: github-pages
    url: ${{ steps.deployment.outputs.page_url }}
   steps:
-    - name: Download Exports
-      uses: actions/download-artifact@v8
-      with:
-       name: exports
-       path: exports
-
-    - name: Upload Pages Artifact
-      uses: actions/upload-pages-artifact@v3
-      with:
-       path: exports/web
-
     - name: Deploy To GitHub Pages
       id: deployment
       uses: actions/deploy-pages@v4
