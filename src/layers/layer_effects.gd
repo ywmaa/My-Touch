@@ -27,14 +27,19 @@ func _init(owner_layer : base_layer) -> void:
 func active() -> bool:
 	return EffectGraph.changes_picture(layer.effect_graph)
 
+## The group is the layer's own node: a CanvasGroup without a material of its own (a Vector Brush
+## layer's strokes). Nested in a group of ours it drew as a white box: the effects go on it instead.
+var _own_group := false
+
 ## Puts the layer's node inside the group (made as needed) and returns the group.
 func wrap(node : Node) -> Node:
 	if group == null:
-		group = CanvasGroup.new()
+		_own_group = node is CanvasGroup and (node as CanvasGroup).material == null
+		group = node if _own_group else CanvasGroup.new()
 		group.set_meta(META, true)
 		group.material = ShaderMaterial.new()
 	update()
-	if node.get_parent() != group:
+	if !_own_group and node.get_parent() != group:
 		if node.get_parent():
 			node.get_parent().remove_child(node)
 		group.add_child(node)
@@ -44,10 +49,18 @@ func wrap(node : Node) -> Node:
 func unwrap(node : Node) -> void:
 	if group == null:
 		return
-	if node and node.get_parent() == group:
-		group.remove_child(node)
-	group.queue_free()
+	if _own_group: # The layer's own node: back as it was
+		group.material = null
+		group.remove_meta(META)
+		group.use_mipmaps = false
+		group.fit_margin = 10.0
+		group.clear_margin = 10.0
+	else:
+		if node and node.get_parent() == group:
+			group.remove_child(node)
+		group.queue_free()
 	group = null
+	_own_group = false
 	_code = ""
 
 ## Follows the graph: a new shader when its shape changes, else only its uniforms.
