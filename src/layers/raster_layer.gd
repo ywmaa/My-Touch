@@ -441,6 +441,10 @@ func end_stroke():
 	var dab_material := _dab_material
 	var stroke_rect := _stroke_rect
 	_pending_dabs = []
+	# A stroke that started and ended while the one before was still merging (quick taps): its dabs
+	# wait for the shared buffer, else they'd go in with the old stroke and be cleared with it
+	while _merging:
+		await RenderingServer.frame_post_draw
 	_merging = true # The buffer is this stroke's until merged
 	if _growing: # Painted past the edge: the pixels (and the stroke so far) move first
 		_ending = true
