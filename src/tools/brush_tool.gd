@@ -57,6 +57,16 @@ var drawing_color1 := Color()
 var drawing_color2 := Color()
 ## Pigment mixing (paint layers): the paint mixes with the paint under it as real paints do (blue
 ## over yellow makes green). Can be switched while painting (P), the stroke follows.
+## Texture tips on paint layers: how the tip turns. Fixed: always tip_angle. Follow stroke: along
+## the stroke's direction (+ tip_angle). Pen tilt: the way the pen leans (+ tip_angle; tablets that
+## report tilt, else like Fixed). Angles are on the canvas, whichever way the view is turned.
+enum E_TIP_ROTATION { FIXED, FOLLOW_STROKE, PEN_TILT } # Only append (presets store the index)
+var tip_rotation : E_TIP_ROTATION = E_TIP_ROTATION.FIXED
+## Degrees, clockwise.
+var tip_angle : float = 0.0
+## The stroke's direction (radians) over the part being dabbed, for Follow stroke.
+var _stroke_direction : float = 0.0
+
 var pigment_mixing := false:
 	set(v):
 		pigment_mixing = v
@@ -139,6 +149,8 @@ func get_inspector_properties():
 		PropertiesToShow["jaggies_removal"] = "Pencil"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_TEXTURE:
 		PropertiesToShow["current_brush_texture_resource"] = "Texture"
+		PropertiesToShow["tip_rotation,Fixed,Follow stroke,Pen tilt"] = "Texture"
+		PropertiesToShow["tip_angle:minvalue:-180:maxvalue:180:step:1"] = "Texture"
 	PropertiesGroups.append("Presets")
 	PropertiesToShow[_preset_property_key()] = "Presets"
 	PropertiesToShow["save_preset_dialog_function"] = "Presets"
@@ -318,12 +330,28 @@ func _dab(at : Vector2, pressure : float):
 		_last_dab_position = at
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		at = at.floor() + Vector2(0.5, 0.5) # Pencil: whole pixels
-	edited_object.add_dab(at, maxf(dab_size, 1.0), color)
+	edited_object.add_dab(at, maxf(dab_size, 1.0), color, _tip_angle_now())
+
+## The texture tip's angle for the next dab (radians, on the canvas).
+func _tip_angle_now() -> float:
+	if brush_shape != E_BRUSH_SHAPE.BRUSH_TEXTURE:
+		return 0.0
+	var angle := deg_to_rad(tip_angle)
+	match tip_rotation:
+		E_TIP_ROTATION.FOLLOW_STROKE:
+			angle += _stroke_direction
+		E_TIP_ROTATION.PEN_TILT:
+			if _pen_tilt.length() > 0.05: # An upright pen (or a mouse) has no lean: the fixed angle
+				# The tilt is on the screen: turned like the view to be on the canvas
+				angle += _pen_tilt.angle() + (ToolsManager.camera.rotation if ToolsManager.camera else 0.0)
+	return angle
 
 ## Dabs every spacing along the way, pressure going smoothly from the last point's.
 func _raster_line_to(to : Vector2, pressure : float):
 	var from := last_stroke_pos
 	var length := from.distance_to(to)
+	if length > 0.01:
+		_stroke_direction = (to - from).angle()
 	var step := maxf(brushsize * spacing, 1.0)
 	if _needs_first_dab:
 		_needs_first_dab = false
@@ -571,6 +599,8 @@ func get_property_descriptions() -> Dictionary:
 		"drawing_color1": "paint color",
 		"drawing_color2": "second color (pressure tint, swap)",
 		"pigment_mixing": "paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Can be switched while painting (P key)",
+		"tip_rotation": "texture tip on paint layers: Fixed keeps it at tip_angle, Follow stroke turns it along the stroke, Pen tilt turns it the way the pen leans (plus tip_angle); vector layers already lay the texture along the stroke",
+		"tip_angle": "texture tip: how far it's turned, degrees clockwise (on the canvas, whichever way the view is turned)",
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
@@ -593,7 +623,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:

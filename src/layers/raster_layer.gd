@@ -55,7 +55,7 @@ var _stroke_opacity : float = 1.0
 ## while painting (set_stroke_pigment): the preview follows, the merge uses it as it is then.
 var _stroke_pigment : bool = false
 var _stroke_rect := Rect2i()
-var _pending_dabs : Array = [] # [Rect2, Color] waiting for the next stroke buffer render
+var _pending_dabs : Array = [] # [Rect2, Color, angle] waiting for the next stroke buffer render
 var _dab_material : ShaderMaterial
 var _dab_texture : Texture2D
 ## Fills waiting for their animation to end before they're merged (see apply_fill)
@@ -416,16 +416,21 @@ func _apply_stroke_placement():
 	_apply_selection(display.material)
 
 ## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
-func add_dab(at : Vector2, dab_size : float, color : Color):
+## angle: the tip turned this much (radians, clockwise on the canvas).
+func add_dab(at : Vector2, dab_size : float, color : Color, angle := 0.0):
 	if !_stroke_active:
 		return
 	# In the layer's own space (not the pixels'): they may grow before the dab is drawn
 	var to_holder := _canvas_to_holder()
 	at = to_holder * at
 	dab_size *= _scale_of(to_holder)
+	if angle != 0.0: # On the canvas: the layer may be turned or flipped itself
+		angle = to_holder.basis_xform(Vector2.from_angle(angle)).angle()
 	var rect := Rect2(at - Vector2.ONE * dab_size * 0.5, Vector2.ONE * dab_size)
-	_pending_dabs.append([rect, color])
-	var covered := Rect2i(rect.position.floor(), rect.size.ceil() + Vector2.ONE * 2.0)
+	_pending_dabs.append([rect, color, angle])
+	# A turned square reaches out to its diagonal
+	var reach := rect.grow(dab_size * 0.21) if angle != 0.0 else rect
+	var covered := Rect2i(reach.position.floor(), reach.size.ceil() + Vector2.ONE * 2.0)
 	_stroke_rect = covered if _stroke_rect.size == Vector2i.ZERO else _stroke_rect.merge(covered)
 	if !get_pixel_area().encloses(covered):
 		_request_growth(covered)
@@ -441,7 +446,7 @@ func _flush_dabs():
 func _draw_dabs(dabs : Array, texture : Texture2D, material : Material):
 	var batch := _DabBatch.new()
 	var origin := Vector2(_origin())
-	batch.dabs = dabs.map(func(dab): return [Rect2(dab[0].position - origin, dab[0].size), dab[1]])
+	batch.dabs = dabs.map(func(dab): return [Rect2(dab[0].position - origin, dab[0].size), dab[1], dab[2] if dab.size() > 2 else 0.0])
 	batch.texture = texture
 	batch.material = material
 	_draw_once_into(_stroke_buffer, [batch])
@@ -717,9 +722,21 @@ class _DabBatch extends Node2D:
 	var dabs : Array
 	var texture : Texture2D
 
+	const UVS := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+
 	func _draw():
 		for dab in dabs:
-			draw_texture_rect(texture, dab[0], false, dab[1])
+			if dab[2] == 0.0:
+				draw_texture_rect(texture, dab[0], false, dab[1])
+				continue
+			# Turned: the corners placed by hand (the shaders read the dab's place from its vertices)
+			var rect : Rect2 = dab[0]
+			var center := rect.get_center()
+			var half := rect.size * 0.5
+			var corners := PackedVector2Array()
+			for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				corners.append(center + (corner * half).rotated(dab[2]))
+			draw_primitive(corners, PackedColorArray([dab[1], dab[1], dab[1], dab[1]]), PackedVector2Array(UVS), texture)
 
 ## restore_all_pixels once the frame's other changes are done (e.g. after the canvas size is back).
 func restore_all_pixels_later(image : Image):

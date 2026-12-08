@@ -443,6 +443,9 @@ Projects and history:
 - ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it
   freely (Ctrl: 15° steps), 4 / 6 turn it 15° left / right, 5 straightens it, around the middle of
   the view. Space no longer opens the drawer while Shift is held.
+- ✅ **Brush tip rotation** (2026-12-08): texture tips on Paint layers get Tip rotation (Fixed,
+  Follow stroke, Pen tilt) and Tip angle in the brush's Texture settings. Angles are on the canvas
+  (the view's turn doesn't change the marks). Vector layers already lay textures along the stroke.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
