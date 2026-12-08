@@ -471,9 +471,24 @@ Projects and history:
     stalled ~30 ms on a desktop while it compiled); smudge and wet strokes copy only the area the
     frame's dabs changed, in frames with dabs (was the whole layer every frame); the pigment mix gets
     each paint's luminance from two dot products (was a 38-step loop, same result); pigment smudge
-    mixes the frame's replayed dabs as light, wet pigment replays at most 4. Fewer wavelengths in
+    mixes the frame's replayed dabs as light. Fewer wavelengths in
     the pigment mix was tried and dropped (up to 24/255 off on vivid colors).
-  - To check on the phone: the cost of the mix in the preview while painting big strokes.
+  - ✅ **Big brushes on the phone** (2026-12-08, Mali-G610, 1024 px brush, 2048x2048 canvas,
+    `brush.stroke seconds=2` through the live server): Draw ~10 ms a frame, Draw + Pigment ~18 ms,
+    wet ~10 ms, smudge ~10 ms, smudge + Pigment ~13 ms. Wet + Pigment was 227 ms: laying the paint
+    down and covering the pixels are now one pigment mix per dab, ~20-25 ms. With drafts off, the
+    worst frame after a stroke ends is ~17-25 ms for every brush. The ~150-300 ms frames first
+    seen there were mostly the draft saving itself (below). Also done there, without a separate
+    measurement: the undo read-back doesn't wait for the GPU (`texture_get_data_async`;
+    Compatibility still waits), the Pigment merge reads the pixels under it from the copy on the
+    GPU (they were sent back up as an image, up to 16 MB), and smudge / wet strokes keep their two
+    whole-canvas copies for the next stroke instead of making new ones.
+  - Still to do on the phone:
+    - A draft saving itself (2 s after a change) still costs ~150-300 ms with a big canvas: it
+      reads the paint layers and the thumbnail back from the GPU, waiting for it.
+    - Rare frames of 1.5-7 s while painting big strokes, a few times a minute in the test run,
+      never when idle. The CPU time of those frames is normal, so the wait is in the GPU or the
+      driver, and the old blocking read-back has them too. Cause not found yet.
 - ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it
   freely (Ctrl: 15° steps), 4 / 6 turn it 15° left / right, 5 straightens it, around the middle of
   the view. Space no longer opens the drawer while Shift is held.

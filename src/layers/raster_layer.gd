@@ -268,7 +268,7 @@ func _copy_node(image : Image, at : Vector2i) -> Sprite2D:
 func read_region(rect : Rect2i) -> Image:
 	var reading := _start_region_read(rect)
 	await RenderingServer.frame_post_draw
-	return _finish_region_read(reading)
+	return await _finish_region_read(reading)
 
 func _start_region_read(rect : Rect2i) -> SubViewport:
 	return _start_copy(pixels.get_texture(), rect)
@@ -288,8 +288,29 @@ func _start_copy(texture : Texture2D, rect : Rect2i) -> SubViewport:
 	_viewports_parent().add_child(viewport)
 	return viewport
 
+## The copy made by _start_region_read / _start_copy, once rendered. On renderers with a
+## RenderingDevice it arrives a frame or two later instead of the CPU waiting for the GPU (a
+## blocking read held up the end of every stroke: 150-290 ms for a big brush on a phone). The copy
+## isn't drawn again, so it can be read late. Compatibility (Web) reads it at once.
 static func _finish_region_read(viewport : SubViewport) -> Image:
-	var image := viewport.get_texture().get_image()
+	var texture := viewport.get_texture()
+	var rd := RenderingServer.get_rendering_device()
+	var rd_texture := RenderingServer.texture_get_rd_texture(texture.get_rid()) if rd else RID()
+	var size := viewport.size
+	if rd_texture.is_valid():
+		var format := rd.texture_get_format(rd_texture)
+		if format.format in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB] \
+				and format.width == size.x and format.height == size.y:
+			var result := {}
+			var error := rd.texture_get_data_async(rd_texture, 0, func(data : PackedByteArray): result.data = data)
+			if error == OK:
+				while !result.has("data"):
+					await RenderingServer.frame_post_draw
+				var data : PackedByteArray = result.data
+				if data.size() == size.x * size.y * 4:
+					viewport.queue_free()
+					return Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, data)
+	var image := texture.get_image()
 	viewport.queue_free()
 	return image
 
@@ -310,10 +331,13 @@ func write_region(image : Image, at : Vector2i):
 var _undo_busy := false
 
 ## Changes the pixels with the nodes (drawn once) as one undoable action. Only the changed area
-## is read back (before and after), not the whole canvas. before: that area already read.
-## prepare(before, rect) runs just before the nodes draw, with the area as it is then (a merge that
-## needs the pixels under it, like Pigment mixing, gets them from there).
-func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before : Image = null,
+## is read back (before and after), not the whole canvas. before_copy: that area already copied
+## (_start_region_read, rendered), freed here.
+## prepare(before, rect) runs just before the nodes draw, with the area as it is then, as a texture
+## (a merge that needs the pixels under it, like Pigment mixing, gets them from there). The copies
+## stay on the GPU until the merge is drawn, then are read back (without waiting, see
+## _finish_region_read): sending the area back up as an image held up the end of big strokes.
+func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before_copy : SubViewport = null,
 		prepare := Callable()) -> void:
 	var origin := _origin()
 	while _resizing:
@@ -323,25 +347,35 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 		rect.position += shift
 		for node in nodes:
 			node.position += Vector2(shift)
-		before = null
+		before_copy = _drop_copy(before_copy)
 	rect = rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
 	if rect.size.x <= 0 or rect.size.y <= 0:
 		for node in nodes:
 			node.free()
+		_drop_copy(before_copy)
 		return
 	if _undo_busy:
-		before = null # Read before another change landed: read it again after
+		before_copy = _drop_copy(before_copy) # Made before another change landed: copied again after
 	while _undo_busy:
 		await RenderingServer.frame_post_draw
 	_undo_busy = true
-	if before == null:
-		before = await read_region(rect)
+	if before_copy == null:
+		before_copy = _start_region_read(rect)
+		await RenderingServer.frame_post_draw
 	if prepare.is_valid():
-		prepare.call(before, rect)
+		prepare.call(before_copy.get_texture(), rect)
 	await _draw_once(nodes)
-	var after := await read_region(rect)
+	var after_copy := _start_region_read(rect)
+	await RenderingServer.frame_post_draw
+	var before := await _finish_region_read(before_copy) # (Drawn once, so it still holds the area as it was)
+	var after := await _finish_region_read(after_copy)
 	_undo_busy = false
 	_record_pixels_change(action_name, before, after, rect)
+
+static func _drop_copy(copy : SubViewport) -> SubViewport:
+	if copy:
+		copy.queue_free()
+	return null
 
 ## One undo step putting back [param before] / [param after] (the area rect of the pixels).
 func _record_pixels_change(action_name : String, before : Image, after : Image, rect : Rect2i) -> void:
@@ -592,11 +626,10 @@ func end_stroke():
 	rect = rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
 	var reading := _start_region_read(rect) if rect.size.x > 0 and rect.size.y > 0 and !_undo_busy else null
 	await RenderingServer.frame_post_draw
-	var before : Image = _finish_region_read(reading) if reading else null
 	# The merge and hiding the preview land in the same frame (the pixels render before the canvas)
 	if !_stroke_active: # Not already painting the next stroke
 		(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
-	await _apply_with_undo("Erase" if erase else "Paint Stroke", [commit], rect, before,
+	await _apply_with_undo("Erase" if erase else "Paint Stroke", [commit], rect, reading,
 		_give_pixels_under.bind(commit.material) if pigment else Callable())
 	_merging = false
 	stroke_merged.emit()
@@ -609,8 +642,8 @@ func end_stroke():
 			(waiting.display.material as ShaderMaterial).set_shader_parameter("stroke_active", true)
 
 ## Pigment mixing: the merge mixes with the pixels under the stroke, read just before it draws.
-static func _give_pixels_under(before : Image, rect : Rect2i, material : ShaderMaterial) -> void:
-	material.set_shader_parameter("pixels_under", ImageTexture.create_from_image(before))
+static func _give_pixels_under(before : Texture2D, rect : Rect2i, material : ShaderMaterial) -> void:
+	material.set_shader_parameter("pixels_under", before)
 	material.set_shader_parameter("under_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 # -----------------------------------------------------------------------
@@ -678,13 +711,45 @@ func _smudge_setup(id : int) -> void:
 	_undo_busy = true # Other changes wait for this stroke's undo step
 	(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
 	var whole := Rect2i(Vector2i.ZERO, pixels.size)
-	_smudge_before = _start_copy(pixels.get_texture(), whole)
-	_smudge_snapshot = _start_copy(pixels.get_texture(), whole)
+	_smudge_before = _whole_copy()
+	_smudge_snapshot = _whole_copy()
 	# Then only where dabs drew, in the frames they draw (see _flush_smudge)
 	_smudge_snapshot.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	await RenderingServer.frame_post_draw
 	if id == _smudge_id and _smudging:
 		_smudge_ready = true
+
+## Whole-canvas copies kept from the last smudge stroke, for the next one: making and freeing two
+## render targets that size per stroke held up the end of each stroke on a phone (~200 ms on a
+## Mali GPU for a 2048x2048 canvas).
+var _spare_copies : Array[SubViewport] = []
+
+## A copy of all the pixels, made with the next frame (see _start_copy).
+func _whole_copy() -> SubViewport:
+	var whole := Rect2i(Vector2i.ZERO, pixels.size)
+	while !_spare_copies.is_empty():
+		var copy : SubViewport = _spare_copies.pop_back()
+		if !is_instance_valid(copy):
+			continue
+		if copy.size != whole.size: # The pixels grew since
+			copy.queue_free()
+			continue
+		var sprite := copy.get_child(0) as Sprite2D
+		sprite.texture = pixels.get_texture()
+		sprite.region_rect = Rect2(whole)
+		sprite.position = Vector2.ZERO
+		copy.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+		copy.render_target_update_mode = SubViewport.UPDATE_ONCE
+		return copy
+	return _start_copy(pixels.get_texture(), whole)
+
+## Keeps a whole-canvas copy for the next stroke (see _spare_copies).
+func _keep_copy(copy : SubViewport) -> void:
+	copy.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _spare_copies.size() < 2 and copy.size == pixels.size:
+		_spare_copies.append(copy)
+	else:
+		copy.queue_free()
 
 ## Draws the dabs added since the last frame into the pixels.
 func _flush_smudge() -> void:
@@ -774,11 +839,11 @@ func _end_smudge() -> void:
 		var before_read := _start_copy(before_copy.get_texture(), rect)
 		var after_read := _start_region_read(rect)
 		await RenderingServer.frame_post_draw
-		var before := _finish_region_read(before_read)
-		var after := _finish_region_read(after_read)
+		var before := await _finish_region_read(before_read)
+		var after := await _finish_region_read(after_read)
 		_record_pixels_change("Paint Stroke" if wet else "Smudge", before, after, rect)
-	before_copy.queue_free()
-	snapshot.queue_free()
+	_keep_copy(before_copy)
+	_keep_copy(snapshot)
 	_undo_busy = false
 	stroke_merged.emit()
 
@@ -797,8 +862,8 @@ func _cancel_smudge() -> void:
 	snapshot.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if drew:
 		await _draw_once([_sprite_node(before_copy.get_texture(), Vector2.ZERO, COPY_SHADER)])
-	before_copy.queue_free()
-	snapshot.queue_free()
+	_keep_copy(before_copy)
+	_keep_copy(snapshot)
 	_undo_busy = false
 
 # -----------------------------------------------------------------------
@@ -963,11 +1028,10 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 		var reading := _start_region_read(area) if !at_once and area.has_area() and !_undo_busy and !_resizing else null
 		if reading:
 			await RenderingServer.frame_post_draw
-		var before : Image = _finish_region_read(reading) if reading else null
 		if is_instance_valid(overlay):
 			overlay.visible = false
 			overlay.queue_free()
-		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect, before)
+		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect, reading)
 	_pending_fills.append(finish)
 	var tween := holder.create_tween()
 	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0,
@@ -1120,7 +1184,7 @@ static func convert_from(source : base_layer) -> raster_layer:
 ## (deleted and out of the undo history, or its project closed).
 func _notification(what):
 	if what == NOTIFICATION_PREDELETE:
-		for node in [pixels, display, holder]:
+		for node in [pixels, display, holder] + _spare_copies:
 			if is_instance_valid(node):
 				node.queue_free()
 
