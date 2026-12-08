@@ -65,6 +65,35 @@ static func delete_draft(path: String) -> bool:
 	sync_web_storage()
 	return error == OK
 
+## Whether delete_project can delete the saved project at [param path]: not drafts (delete_draft)
+## and not files reached through Android's file picker (the app can't delete those).
+static func can_delete_project(path: String) -> bool:
+	return !is_draft_path(path) and !is_saf(path) and FileAccess.file_exists(path)
+
+## Whether deleted projects go to the system trash (desktop) rather than being gone for good.
+static func deletes_to_trash() -> bool:
+	return OS.has_feature("pc")
+
+## Deletes a saved project: its file, its data folder (pictures, history) and its thumbnail. On
+## desktop the file and folder go to the system trash.
+static func delete_project(path: String) -> bool:
+	if !can_delete_project(path):
+		return false
+	BackgroundSaver.flush()
+	var data := path + DATA_FOLDER_SUFFIX
+	var error : Error
+	if deletes_to_trash():
+		error = OS.move_to_trash(ProjectSettings.globalize_path(path))
+		if error == OK and DirAccess.dir_exists_absolute(data):
+			OS.move_to_trash(ProjectSettings.globalize_path(data))
+	else:
+		remove_dir_recursive(data)
+		error = DirAccess.remove_absolute(path)
+	if error == OK:
+		DirAccess.remove_absolute(thumbnail_path(path))
+	sync_web_storage()
+	return error == OK
+
 static func draft_thumbnail_path(path: String) -> String:
 	return path.trim_suffix(PROJECT_EXTENSION) + ".thumbnail.png"
 

@@ -67,6 +67,10 @@ static func register_all(r):
 		.with_result("{drafts: [paths, newest first], recent: [paths]}")
 	r.register("project.delete_draft", "Deletes a draft (its file, pictures and thumbnail). Can't be undone.",
 		[MTCommand.param("path", "path", "the draft's path (see project.list)")], func(a): return project_delete_draft(a)).writing_files()
+	r.register("project.delete", "Deletes a saved project: its file, its data folder and its thumbnail (on desktop they go to the system trash, elsewhere it can't be undone). Drafts: project.delete_draft. Projects opened through Android's file picker can only be forgotten (project.forget).",
+		[MTCommand.param("path", "path", "the project's path (see project.list)")], func(a): return project_delete(a)).writing_files()
+	r.register("project.forget", "Removes a project from the recent projects list (the file stays).",
+		[MTCommand.param("path", "path", "the project's path (see project.list)")], func(a): return project_forget(a))
 	r.register("project.export_png", "Saves the whole canvas as a PNG image.",
 		[MTCommand.param("path", "path", "the PNG file to write")],
 		func(a): return await canvas_snapshot({"path": a.path, "layer": "", "max_size": 0})) \
@@ -1396,6 +1400,24 @@ static func project_delete_draft(a : Dictionary):
 		return MTCommand.fail("Close the draft first")
 	if !MTStorage.delete_draft(a.path):
 		return MTCommand.fail("Couldn't delete " + a.path)
+	mt_globals.main_window.remove_recent(a.path)
+	return a.path
+
+static func project_delete(a : Dictionary):
+	if MTStorage.is_draft_path(a.path):
+		return MTCommand.fail("%s is a draft: project.delete_draft" % a.path)
+	if ProjectsManager.projects.any(func(p): return p.save_path == a.path):
+		return MTCommand.fail("Close the project first")
+	if !MTStorage.can_delete_project(a.path):
+		return MTCommand.fail("Can't delete %s (not found, or reached through the file picker: project.forget)" % a.path)
+	if !MTStorage.delete_project(a.path):
+		return MTCommand.fail("Couldn't delete " + a.path)
+	mt_globals.main_window.remove_recent(a.path)
+	return a.path
+
+static func project_forget(a : Dictionary):
+	if !mt_globals.main_window.recent_files.has(a.path):
+		return MTCommand.fail("%s isn't in the recent projects (see project.list)" % a.path)
 	mt_globals.main_window.remove_recent(a.path)
 	return a.path
 

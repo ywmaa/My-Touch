@@ -1182,6 +1182,16 @@ _opens a dialog_
 
 ### project
 
+#### `project.delete`
+
+Deletes a saved project: its file, its data folder and its thumbnail (on desktop they go to the system trash, elsewhere it can't be undone). Drafts: project.delete_draft. Projects opened through Android's file picker can only be forgotten (project.forget).
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the project's path (see project.list) |
+
 #### `project.delete_draft`
 
 Deletes a draft (its file, pictures and thumbnail). Can't be undone.
@@ -1207,6 +1217,14 @@ Returns: the written path
 ```
 project.export_png path=/tmp/out.png
 ```
+
+#### `project.forget`
+
+Removes a project from the recent projects list (the file stays).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the project's path (see project.list) |
 
 #### `project.info`
 

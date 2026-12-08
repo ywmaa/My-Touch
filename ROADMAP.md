@@ -446,6 +446,10 @@ Projects and history:
 - ✅ **Brush tip rotation** (2026-12-08): texture tips on Paint layers get Tip rotation (Fixed,
   Follow stroke, Pen tilt) and Tip angle in the brush's Texture settings. Angles are on the canvas
   (the view's turn doesn't change the marks). Vector layers already lay textures along the stroke.
+- ✅ **Delete projects from the Projects window** (2026-12-08): right-click / long press a saved project
+  for Remove from list or Delete project... (confirmed; on desktop the file and its data folder go
+  to the system trash). Drafts already had Delete draft. A hint under the list says so. Commands:
+  `project.delete`, `project.forget`. Files reached through Android's picker can only be forgotten.
 - ✅ **Editing vector strokes** (requested 2026-12-08, all four parts done 2026-12-08):
   - ✅ Part 1, select and change (2026-12-08): the Stroke Edit tool (N). Click a stroke (Shift:
     add/remove), box over empty space, A / Alt+A all / none. Drag to move; the box's corners

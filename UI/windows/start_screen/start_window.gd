@@ -4,7 +4,7 @@ extends PopupPanel
 ## The start window (also File > Projects...), like Blender's: the artwork on top with the app's
 ## name and version, below it New canvas / Open file, the drafts and recent projects, and the
 ## built-in examples when there's room. A click opens a project; right-click (a long press on
-## phones) a draft or project for Open / Save as / Delete draft. Always in the middle of the
+## phones) a draft or project for Open / Save as / Delete draft, or Remove from list / Delete project. Always in the middle of the
 ## window and as big as fits (up to MAX_SIZE), following it when it's resized or turned. Goes
 ## away when a project is opened (here or any other way) or on a click outside it.
 
@@ -149,6 +149,10 @@ func _ready() -> void:
 	_projects.fixed_icon_size = Vector2i(40, 40) if touch else Vector2i(32, 32)
 	_projects.item_clicked.connect(_on_project_clicked)
 	recent.add_child(_projects)
+	var hint := _heading("Right-click a project (long press on a phone) to delete it or remove it from the list")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 12)
+	recent.add_child(hint)
 	refresh()
 	get_tree().root.size_changed.connect(fit)
 
@@ -244,13 +248,17 @@ func _on_project_clicked(index : int, at : Vector2, button : int) -> void:
 	elif button == MOUSE_BUTTON_RIGHT: # (A long press on phones)
 		_project_menu(path, _projects.get_screen_position() + at)
 
-## Open / Save as... / Delete draft for a draft, Open for a project.
+## Open / Save as... / Delete draft for a draft; Open / Remove from list / Delete project for a project.
 func _project_menu(path : String, at : Vector2) -> void:
 	var menu := PopupMenu.new()
 	menu.add_item("Open", 0)
 	if MTStorage.is_draft_path(path):
 		menu.add_item("Save as...", 1)
 		menu.add_item("Delete draft", 2)
+	else:
+		menu.add_item("Remove from list", 3)
+		if MTStorage.can_delete_project(path):
+			menu.add_item("Delete project...", 4)
 	menu.id_pressed.connect(_on_project_menu.bind(path))
 	menu.popup_hide.connect(menu.queue_free)
 	add_child(menu)
@@ -261,6 +269,10 @@ func _on_project_menu(id : int, path : String) -> void:
 		0: _open(path)
 		1: _save_draft_as(path)
 		2: _delete_draft(path)
+		3:
+			mt_globals.main_window.remove_recent(path)
+			refresh()
+		4: _delete_project(path)
 
 func _save_draft_as(path : String) -> void:
 	hide()
@@ -284,4 +296,33 @@ func _delete_draft(path : String) -> void:
 	if await dialog.ask() == "ok":
 		MTStorage.delete_draft(path)
 		mt_globals.main_window.remove_recent(path)
+		refresh()
+
+func _delete_project(path : String) -> void:
+	if ProjectsManager.projects.any(func(p): return p.save_path == path):
+		var note := AcceptDialog.new()
+		note.dialog_text = "This project is open: close it first."
+		note.confirmed.connect(note.queue_free)
+		add_child(note)
+		note.popup_centered()
+		return
+	var dialog = preload("res://UI/windows/accept_dialog/accept_dialog.tscn").instantiate()
+	var project_name := MTStorage.display_name(path).trim_suffix(MTStorage.PROJECT_EXTENSION)
+	if MTStorage.deletes_to_trash():
+		dialog.dialog_text = "Move the project \"%s\" and its data folder to the trash?\n%s" % [project_name, MTStorage.display_path(path)]
+		dialog.get_ok_button().text = "Move to Trash"
+	else:
+		dialog.dialog_text = "Delete the project \"%s\" and its data folder? This can't be undone.\n%s" % [project_name, MTStorage.display_path(path)]
+		dialog.get_ok_button().text = "Delete"
+	dialog.add_cancel_button("Cancel")
+	add_child(dialog)
+	if await dialog.ask() == "ok":
+		if MTStorage.delete_project(path):
+			mt_globals.main_window.remove_recent(path)
+		else:
+			var note := AcceptDialog.new()
+			note.dialog_text = "Couldn't delete " + MTStorage.display_path(path)
+			note.confirmed.connect(note.queue_free)
+			add_child(note)
+			note.popup_centered()
 		refresh()
