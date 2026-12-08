@@ -435,9 +435,19 @@ Projects and history:
   stroke from the area undo reads just before it draws (the screen texture loses alpha). Same
   results in the Mobile and Compatibility renderers. Also fixed: a stroke started and ended while
   the previous one was still merging (quick taps) was lost.
-  - Next: **step 2, the smudge tool** (reads the layer per dab, carries the picked-up paint;
-    built with a paint load from the start, zero for smudge, and the Pigment mixing option), then
-    **step 3, the wet brush** (the brush gets a Wetness setting using the smudge path with the
+  - ✅ **Step 2, Smudge** (2026-12-08): brush type Smudge on Paint layers (Smudge strength; Pigment
+    mixing mixes what it drags as paints). Dabs draw straight into the pixels, each laying down the
+    paint the brush carries: what the dab before left there, and so on. The dabs of a frame all
+    read one copy of the pixels made every frame, so the shader replays that chain from it (up to
+    16 dabs). Two draws per dab (blend_mul then blend_add) blend all four channels: smudging into
+    empty space spreads the paint, empty space smudged over paint thins it. Undo reads back only
+    the touched area from a copy made when the stroke starts. Built with a paint load (the brush's
+    own paint mixed into what it carries), zero for now.
+  - ✅ **Shading brush** (2026-12-08, from the reference Sprite Painter's): brush type Shading paints
+    only on the color the stroke starts on (as the canvas shows it; Contiguous or Global,
+    Tolerance, inside the selection). Worked out off the main thread while painting starts; Paint
+    layers show and merge the stroke through it, vector strokes get it as their clip.
+  - Next: **step 3, the wet brush** (the brush gets a Wetness setting using the smudge path with the
     brush color loaded in).
   - To check on the phone: the cost of the mix in the preview while painting big strokes.
 - ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it

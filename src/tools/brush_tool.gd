@@ -4,8 +4,9 @@ enum E_BRUSH_TYPE {
   BRUSH_DRAW,
   BRUSH_ERASE,
   BRUSH_CLONE,
-  BRUSH_NORMALMAP, # Before SHADING (unused): the settings list shows types by index
+  BRUSH_NORMALMAP,
   BRUSH_SHADING,
+  BRUSH_SMUDGE, # Only append: presets store the index
 }
 
 enum E_BRUSH_SHAPE {
@@ -70,8 +71,17 @@ var _stroke_direction : float = 0.0
 var pigment_mixing := false:
 	set(v):
 		pigment_mixing = v
-		if edited_object is raster_layer and brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
+		if edited_object is raster_layer and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE]:
 			edited_object.set_stroke_pigment(v)
+## Smudge: how much of the paint it carries each dab lays down (1: drags the paint all the way,
+## low: a light blend). Pen pressure on opacity changes it too.
+var smudge_strength := 0.6
+enum E_SHADING_AREA { CONTIGUOUS, GLOBAL } # Only append (presets store the index)
+## Shading: the stroke paints only on the color it starts on, as the canvas shows it: the connected
+## area of that color (Contiguous) or that color everywhere (Global).
+var shading_area : E_SHADING_AREA = E_SHADING_AREA.CONTIGUOUS
+## Shading: how different a color can be and still count as the one the stroke started on.
+var shading_tolerance := 0.1
 var switch_color_function : Callable = switch_color
 
 var ruler_mode := false
@@ -105,8 +115,7 @@ func get_inspector_properties():
 	var PropertiesView : Array = []
 	var PropertiesGroups : Array[String] = []
 	PropertiesGroups.append("Settings")
-	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or\
-	brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
+	if brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_ERASE, E_BRUSH_TYPE.BRUSH_SHADING]:
 		PropertiesGroups.append("Color")
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		PropertiesGroups.append("Pencil")
@@ -114,12 +123,20 @@ func get_inspector_properties():
 		PropertiesGroups.append("Texture")
 	var PropertiesToShow : Dictionary = {}
 	if fixed_brush_type < 0:
-		PropertiesToShow["brush_type,Draw,Erase,Clone,Normal map"] = "Settings"
+		PropertiesToShow["brush_type,Draw,Erase,Clone,Normal map,Shading,Smudge"] = "Settings"
 	PropertiesToShow["brush_shape,Circle,Texture,Line"] = "Settings"
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE:
 		PropertiesGroups.insert(1, "Clone")
 		PropertiesToShow["clone_from,Canvas,Active layer"] = "Clone"
 		PropertiesToShow["clone_aligned"] = "Clone"
+	if brush_type == E_BRUSH_TYPE.BRUSH_SHADING:
+		PropertiesGroups.insert(1, "Shading")
+		PropertiesToShow["shading_area,Contiguous,Global"] = "Shading"
+		PropertiesToShow["shading_tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Shading"
+	if brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE:
+		PropertiesGroups.insert(1, "Smudge")
+		PropertiesToShow["smudge_strength:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Smudge"
+		PropertiesToShow["pigment_mixing"] = "Smudge"
 	if brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP:
 		PropertiesGroups.insert(1, "Normal map")
 		PropertiesToShow["normal_mode,Direction,Fixed angle,Dome,Flat,Pen tilt"] = "Normal map"
@@ -138,11 +155,11 @@ func get_inspector_properties():
 	if correct_geometry != StrokeGeometry.MODE.OFF:
 		PropertiesToShow["geometry_tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 		PropertiesToShow["hold_to_snap"] = "Settings"
-	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW or brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
+	if brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_ERASE, E_BRUSH_TYPE.BRUSH_SHADING]:
 		PropertiesToShow["drawing_color1"] = "Color"
 		PropertiesToShow["drawing_color2"] = "Color"
 		PropertiesToShow["switch_color_function"] = "Color"
-	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
+	if brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING]:
 		PropertiesToShow["pigment_mixing"] = "Color"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		PropertiesToShow["ruler_mode"] = "Pencil"
@@ -170,7 +187,7 @@ func switch_color():
 
 func shortcut_pressed():
 	_check_hold()
-	if Input.is_action_just_pressed("pigment_mixing") and ToolsManager.current_tool == self and brush_type == E_BRUSH_TYPE.BRUSH_DRAW \
+	if Input.is_action_just_pressed("pigment_mixing") and ToolsManager.current_tool == self and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE] \
 			and !Input.is_key_pressed(KEY_CTRL) and !Input.is_key_pressed(KEY_ALT) and !Input.is_key_pressed(KEY_SHIFT):
 		pigment_mixing = !pigment_mixing # Also mid-stroke
 		changed.emit() # The checkbox in the tool settings follows
@@ -261,8 +278,8 @@ func get_strength_range() -> float:
 
 func enable_tool(): # Save History and Enable Tool
 	edited_object = ToolsManager.get_paint_layer()
-	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and !(edited_object is raster_layer):
-		return # Cloning copies pixels: paint layers only
+	if brush_type in [E_BRUSH_TYPE.BRUSH_CLONE, E_BRUSH_TYPE.BRUSH_SMUDGE] and !(edited_object is raster_layer):
+		return # Cloning and smudging move pixels: paint layers only
 	# Strokes start on a guide near the pen, and where a finger landed (its press counts a moment later)
 	start_drawing(MTGraph.snap_to_guides(ToolsManager.press_position()))
 	super.enable_tool()
@@ -308,7 +325,9 @@ func _start_raster_stroke(start_pos : Vector2):
 	var normal_dome : bool = brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP and normal_mode == E_NORMAL_MODE.DOME
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
 			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset,
-			{"pigment": pigment_mixing and brush_type == E_BRUSH_TYPE.BRUSH_DRAW, "normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
+			{"pigment": pigment_mixing and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE],
+			"shading": brush_type == E_BRUSH_TYPE.BRUSH_SHADING,
+			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE, "smudge_strength": smudge_strength, "normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
 	_needs_first_dab = true
@@ -377,6 +396,8 @@ func start_drawing(_start_pos):
 	_hold_since = Time.get_ticks_msec()
 	if edited_object is raster_layer:
 		_start_raster_stroke(_start_pos)
+		if brush_type == E_BRUSH_TYPE.BRUSH_SHADING:
+			_start_shading_area(_start_pos, edited_object, edited_object.stroke_token(), null)
 		return
 
 	current_stroke = Stroke.new()
@@ -405,6 +426,8 @@ func start_drawing(_start_pos):
 		current_stroke.type = Stroke.TYPE.TEXTURE
 		current_stroke.custom_texture = current_brush_texture_resource
 	_clip_to_selection(current_stroke)
+	if brush_type == E_BRUSH_TYPE.BRUSH_SHADING:
+		_start_shading_area(_start_pos, edited_object, -1, current_stroke)
 
 ## A stroke drawn while pixels are selected only shows inside them (as on paint layers).
 func _clip_to_selection(stroke : Stroke) -> void:
@@ -588,7 +611,10 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 ## For the API (api.describe): what each setting does.
 func get_property_descriptions() -> Dictionary:
 	return {
-		"brush_type": "Draw paints, Erase removes paint",
+		"brush_type": "Draw paints, Erase removes paint, Clone copies from elsewhere, Normal map paints surface directions, Shading paints only on the color the stroke starts on, Smudge drags the paint already on a paint layer along the stroke",
+		"shading_area": "shading: the color area the stroke stays in, from where it starts: Contiguous (the connected area of that color) or Global (that color everywhere)",
+		"shading_tolerance": "shading: how different a color can be and still be in the area (0 exact, 1 everything)",
+		"smudge_strength": "smudge: how much of the paint it picks up each dab lays down (1 drags it all the way, low blends lightly)",
 		"brush_shape": "Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil)",
 		"brushsize": "tip diameter in canvas pixels",
 		"hardness": "edge of the round tip: 0 soft, 1 sharp",
@@ -598,7 +624,7 @@ func get_property_descriptions() -> Dictionary:
 		"pen_pressure_usage": "what pen pressure changes",
 		"drawing_color1": "paint color",
 		"drawing_color2": "second color (pressure tint, swap)",
-		"pigment_mixing": "paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Can be switched while painting (P key)",
+		"pigment_mixing": "paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Smudge mixes what it drags the same way. Can be switched while painting (P key)",
 		"tip_rotation": "texture tip on paint layers: Fixed keeps it at tip_angle, Follow stroke turns it along the stroke, Pen tilt turns it the way the pen leans (plus tip_angle); vector layers already lay the texture along the stroke",
 		"tip_angle": "texture tip: how far it's turned, degrees clockwise (on the canvas, whichever way the view is turned)",
 		"ruler_mode": "pencil: show a ruler crosshair",
@@ -623,7 +649,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:
@@ -870,3 +896,33 @@ func _normal_dab_color(at : Vector2) -> Color:
 				_normal_direction = (at - _last_dab_position).normalized()
 			var across := _normal_direction.orthogonal()
 			return encode_normal(Vector3(across.x * sin(tilt), across.y * sin(tilt), cos(tilt)))
+
+# -----------------------------------------------------------------------
+#        Shading: painting only on the color the stroke starts on
+# -----------------------------------------------------------------------
+
+## Works out the color area under [param at] (as the canvas shows it, inside the pixel selection)
+## off the main thread, then limits the stroke to it: on a paint layer through its stroke mask
+## ([param token]: the layer's stroke_token), on a vector layer as the stroke's clip.
+func _start_shading_area(at : Vector2, layer, token : int, stroke : Stroke) -> void:
+	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	var start := Vector2i(at.floor())
+	var selected := ToolsManager.current_project.selection.get_alpha_bytes()
+	var p_tolerance := shading_tolerance
+	var contiguous := shading_area == E_SHADING_AREA.CONTIGUOUS
+	var task := [-1]
+	task[0] = WorkerThreadPool.add_task(func():
+		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous, selected)
+		_shading_area_ready.call_deferred(result, layer, token, stroke, task)
+	, false, "Shading area")
+
+func _shading_area_ready(result : Dictionary, layer, token : int, stroke : Stroke, task : Array) -> void:
+	WorkerThreadPool.wait_for_task_completion(task[0])
+	var mask : Image = result.mask
+	var at : Vector2i = result.rect.position
+	if layer is raster_layer:
+		layer.set_stroke_mask(mask, at, token)
+	elif stroke:
+		if mask.is_empty(): # Started outside the canvas or the selection: nothing shows
+			mask = Image.create(1, 1, false, Image.FORMAT_L8)
+		stroke.set_clip(mask, Vector2(at))

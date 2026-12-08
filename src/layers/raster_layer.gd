@@ -18,6 +18,9 @@ const COMMIT_PAINT_SHADER : Shader = preload("res://src/layers/shaders/raster_co
 const COMMIT_ERASE_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_erase.gdshader")
 const COMMIT_PIGMENT_SHADER : Shader = preload("res://src/layers/shaders/raster_commit_pigment.gdshader")
 const COPY_SHADER : Shader = preload("res://src/layers/shaders/raster_copy.gdshader")
+const SMUDGE_MUL_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_mul.gdshader")
+const SMUDGE_ADD_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_add.gdshader")
+const SMUDGE_REPLACE_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_replace.gdshader")
 const FILL_SHADER : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
 
 ## The layer's pixels, saved as a PNG (premultiplied) in the project data folder.
@@ -54,6 +57,10 @@ var _stroke_opacity : float = 1.0
 ## Pigment mixing: the stroke mixes with the paint under it as paints do (spectral_mix). Can change
 ## while painting (set_stroke_pigment): the preview follows, the merge uses it as it is then.
 var _stroke_pigment : bool = false
+## Shading brush: the stroke's mask (canvas-sized, L8), and whether it's still being worked out.
+var _stroke_mask : Texture2D
+var _stroke_mask_pending := false
+var _stroke_token := 0
 var _stroke_rect := Rect2i()
 var _pending_dabs : Array = [] # [Rect2, Color, angle] waiting for the next stroke buffer render
 var _dab_material : ShaderMaterial
@@ -327,6 +334,10 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 	await _draw_once(nodes)
 	var after := await read_region(rect)
 	_undo_busy = false
+	_record_pixels_change(action_name, before, after, rect)
+
+## One undo step putting back [param before] / [param after] (the area rect of the pixels).
+func _record_pixels_change(action_name : String, before : Image, after : Image, rect : Rect2i) -> void:
 	if cast_shadow or receive_shadows:
 		shadow_content_changed() # The shape may have grown or shrunk
 	if !parent_project or !parent_project.undo_redo:
@@ -362,6 +373,9 @@ static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false,
 		clone_source : Texture2D = null, clone_offset := Vector2.ZERO, options := {}):
 	_finish_pending_fills()
+	if options.get("smudge", false):
+		_begin_smudge(hardness, tip, pixel_hard, options)
+		return
 	var buffer := _get_stroke_buffer(pixels.size)
 	var show_now := !_merging
 	if _merging: # The buffer still holds the stroke being merged: show this one once it's cleared
@@ -373,6 +387,9 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	_stroke_erase = erase
 	_stroke_opacity = stroke_opacity
 	_stroke_pigment = options.get("pigment", false) and !erase
+	_stroke_token += 1
+	_stroke_mask = null
+	_stroke_mask_pending = options.get("shading", false)
 	_stroke_rect = Rect2i()
 	_pending_dabs.clear()
 	_dab_material = ShaderMaterial.new()
@@ -397,6 +414,36 @@ func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : 
 	display_material.set_shader_parameter("stroke_pigment", _stroke_pigment)
 	display_material.set_shader_parameter("stroke_active", show_now)
 
+## Shading brush: the stroke being painted only paints inside [param mask] (L8, white where
+## allowed), placed at [param at] on the canvas. [param token]: stroke_token() when the stroke
+## started (a mask arriving after another stroke started is dropped).
+func set_stroke_mask(mask : Image, at : Vector2i, token : int) -> void:
+	if token != _stroke_token:
+		return
+	var canvas_size := get_canvas_size()
+	var full := Image.create(canvas_size.x, canvas_size.y, false, Image.FORMAT_L8)
+	if !mask.is_empty():
+		if mask.get_format() != Image.FORMAT_L8:
+			mask.convert(Image.FORMAT_L8)
+		full.blit_rect(mask, Rect2i(Vector2i.ZERO, mask.get_size()), at)
+	_stroke_mask = ImageTexture.create_from_image(full)
+	_stroke_mask_pending = false
+	_apply_selection(display.material, _stroke_mask)
+
+## Counts strokes (see set_stroke_mask).
+func stroke_token() -> int:
+	return _stroke_token
+
+## The mask the stroke being painted shows through: nothing while it's worked out.
+func _current_stroke_mask() -> Texture2D:
+	return _nothing_mask() if _stroke_mask_pending else _stroke_mask
+
+static func _nothing_mask() -> Texture2D:
+	if _nothing == null:
+		_nothing = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_L8))
+	return _nothing
+static var _nothing : ImageTexture
+
 ## Switches Pigment mixing for the stroke being painted (the preview shows it right away).
 func set_stroke_pigment(on : bool) -> void:
 	if !_stroke_active or _stroke_erase or on == _stroke_pigment:
@@ -413,7 +460,7 @@ func _apply_stroke_placement():
 		_dab_material.set_shader_parameter("to_canvas_x", to_canvas.x)
 		_dab_material.set_shader_parameter("to_canvas_y", to_canvas.y)
 		_dab_material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
-	_apply_selection(display.material)
+	_apply_selection(display.material, _current_stroke_mask())
 
 ## One stamp of the brush, centered at a canvas position, size in canvas pixels. color.a is the flow.
 ## angle: the tip turned this much (radians, clockwise on the canvas).
@@ -432,11 +479,17 @@ func add_dab(at : Vector2, dab_size : float, color : Color, angle := 0.0):
 	var reach := rect.grow(dab_size * 0.21) if angle != 0.0 else rect
 	var covered := Rect2i(reach.position.floor(), reach.size.ceil() + Vector2.ONE * 2.0)
 	_stroke_rect = covered if _stroke_rect.size == Vector2i.ZERO else _stroke_rect.merge(covered)
+	if _smudging: # (No growing: it only moves paint there is)
+		_pending_dabs[-1].append(at)
+		return
 	if !get_pixel_area().encloses(covered):
 		_request_growth(covered)
 
 ## Called every frame by the holder: renders the dabs added since the last frame.
 func _flush_dabs():
+	if _smudging:
+		_flush_smudge()
+		return
 	if _pending_dabs.is_empty() or _merging or _resizing:
 		return
 	_draw_dabs(_pending_dabs, _dab_texture, _dab_material)
@@ -455,6 +508,9 @@ func _draw_dabs(dabs : Array, texture : Texture2D, material : Material):
 func end_stroke():
 	if !_stroke_active:
 		return
+	if _smudging:
+		_end_smudge()
+		return
 	_stroke_active = false
 	# The stroke as it is now: a next stroke may start while this one waits
 	var erase := _stroke_erase
@@ -465,6 +521,14 @@ func end_stroke():
 	var dab_material := _dab_material
 	var stroke_rect := _stroke_rect
 	_pending_dabs = []
+	# Shading: the stroke paints only where its mask allows, which may still be worked out
+	var token := _stroke_token
+	var shading := _stroke_mask_pending or _stroke_mask != null
+	while shading and _stroke_mask_pending and token == _stroke_token:
+		await RenderingServer.frame_post_draw
+	var stroke_mask : Texture2D = null
+	if shading:
+		stroke_mask = _stroke_mask if token == _stroke_token and _stroke_mask else _nothing_mask()
 	# A stroke that started and ended while the one before was still merging (quick taps): its dabs
 	# wait for the shared buffer, else they'd go in with the old stroke and be cleared with it
 	while _merging:
@@ -481,7 +545,7 @@ func end_stroke():
 	var commit := _sprite_node(_stroke_buffer.get_texture(), Vector2.ZERO,
 		COMMIT_ERASE_SHADER if erase else (COMMIT_PIGMENT_SHADER if pigment else COMMIT_PAINT_SHADER))
 	(commit.material as ShaderMaterial).set_shader_parameter("opacity", stroke_opacity)
-	_apply_selection(commit.material)
+	_apply_selection(commit.material, stroke_mask)
 	# Wait for the last dabs to be in the buffer before merging it. The pixels don't change in
 	# that frame: read the area's "before" for undo meanwhile
 	rect = rect.intersection(Rect2i(Vector2i.ZERO, pixels.size))
@@ -507,6 +571,157 @@ func end_stroke():
 static func _give_pixels_under(before : Image, rect : Rect2i, material : ShaderMaterial) -> void:
 	material.set_shader_parameter("pixels_under", ImageTexture.create_from_image(before))
 	material.set_shader_parameter("under_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
+
+# -----------------------------------------------------------------------
+#     Smudging: dabs that carry the paint along, drawn straight into the pixels
+# -----------------------------------------------------------------------
+
+var _smudging := false
+## The copies below are made and the dabs may draw.
+var _smudge_ready := false
+## Counts smudge strokes: a setup still waiting when its stroke was cancelled stops.
+var _smudge_id := 0
+## The pixels when the stroke started (for undo, and to cancel).
+var _smudge_before : SubViewport
+## The pixels copied every frame: where the dabs pick up paint.
+var _smudge_snapshot : SubViewport
+var _smudge_strength := 0.5
+var _paint_load := 0.0
+var _load_color := Color(0, 0, 0, 0) # Premultiplied
+var _smudge_shape := {}
+## The last dab drawn, [place in the layer's own space, amount] ([] for none yet): its result is in
+## the copy, so the next frame's dabs carry the paint on from it.
+var _last_smudge : Array = []
+const SMUDGE_MAX_CHAIN := 16 # (As in raster_smudge.gdshaderinc)
+
+## Starts a smudge stroke (begin_stroke with options.smudge). options: smudge_strength (how much
+## of the picked-up paint each dab lays down), paint_load and load_color (the brush's own paint
+## mixed into what it carries: the wet brush), pigment (mix as paints).
+func _begin_smudge(hardness : float, tip : Texture2D, pixel_hard : bool, options : Dictionary) -> void:
+	_get_stroke_buffer(pixels.size) # (Makes the white texture for round tips)
+	_smudge_id += 1
+	_smudging = true
+	_smudge_ready = false
+	_stroke_active = true
+	_stroke_erase = false
+	_stroke_pigment = options.get("pigment", false)
+	_stroke_rect = Rect2i()
+	_pending_dabs.clear()
+	_last_smudge = []
+	_smudge_strength = clampf(options.get("smudge_strength", 0.5), 0.0, 1.0)
+	_paint_load = clampf(options.get("paint_load", 0.0), 0.0, 1.0)
+	var load : Color = options.get("load_color", Color(0, 0, 0, 0))
+	_load_color = Color(load.r * load.a, load.g * load.a, load.b * load.a, load.a)
+	_dab_texture = tip if tip else _white
+	_smudge_shape = {"use_tip": tip != null, "hardness": hardness, "pixel_hard": pixel_hard}
+	_smudge_setup(_smudge_id)
+
+## The copies of the pixels, once no other change is landing (a stroke still merging).
+func _smudge_setup(id : int) -> void:
+	while _merging or _undo_busy or _resizing:
+		await RenderingServer.frame_post_draw
+	if id != _smudge_id or !_smudging:
+		return
+	_undo_busy = true # Other changes wait for this stroke's undo step
+	(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
+	var whole := Rect2i(Vector2i.ZERO, pixels.size)
+	_smudge_before = _start_copy(pixels.get_texture(), whole)
+	_smudge_snapshot = _start_copy(pixels.get_texture(), whole)
+	_smudge_snapshot.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	await RenderingServer.frame_post_draw
+	if id == _smudge_id and _smudging:
+		_smudge_ready = true
+
+## Draws the dabs added since the last frame into the pixels.
+func _flush_smudge() -> void:
+	if !_smudge_ready or _pending_dabs.is_empty() or _resizing:
+		return
+	var origin := Vector2(_origin())
+	var nodes : Array = []
+	var shaders : Array = [SMUDGE_REPLACE_SHADER] if _stroke_pigment else [SMUDGE_MUL_SHADER, SMUDGE_ADD_SHADER]
+	var chain : Array = [_last_smudge] if !_last_smudge.is_empty() else [] # [place, amount], oldest first
+	for dab in _pending_dabs:
+		var rect := Rect2(dab[0].position - origin, dab[0].size)
+		var amount := clampf(_smudge_strength * dab[1].a, 0.0, 1.0)
+		var offsets := PackedVector2Array()
+		var amounts := PackedFloat32Array()
+		for i in range(chain.size() - 1, maxi(chain.size() - SMUDGE_MAX_CHAIN, 0) - 1, -1): # Latest first
+			offsets.append(chain[i][0] - dab[3])
+			amounts.append(chain[i][1])
+		chain.append([dab[3], amount])
+		for shader in shaders: # (Each draw blends with the last: one node each, in order)
+			var batch := _DabBatch.new()
+			batch.dabs = [[rect, Color.WHITE, dab[2]]]
+			batch.texture = _dab_texture
+			var material := ShaderMaterial.new()
+			material.shader = shader
+			material.set_shader_parameter("snapshot", _smudge_snapshot.get_texture())
+			material.set_shader_parameter("pixels_size", Vector2(pixels.size))
+			material.set_shader_parameter("chain_count", offsets.size())
+			material.set_shader_parameter("chain_offsets", offsets)
+			material.set_shader_parameter("chain_amounts", amounts)
+			material.set_shader_parameter("amount", amount)
+			material.set_shader_parameter("load_color", _load_color)
+			material.set_shader_parameter("paint_load", _paint_load)
+			for key in _smudge_shape:
+				material.set_shader_parameter(key, _smudge_shape[key])
+			_apply_selection(material)
+			batch.material = material
+			nodes.append(batch)
+	_last_smudge = chain[-1]
+	_pending_dabs = []
+	_draw_once(nodes)
+
+## The smudge stroke is done: one undo step for the area it touched. Its copies are taken over
+## here, so a next stroke can start meanwhile (its copies wait until this one is read back).
+func _end_smudge() -> void:
+	_stroke_active = false
+	var id := _smudge_id
+	while !_smudge_ready and _smudging and id == _smudge_id:
+		await RenderingServer.frame_post_draw
+	if id != _smudge_id or !_smudging:
+		return # Cancelled
+	_flush_smudge()
+	var rect := Rect2i(_stroke_rect.position - _origin(), _stroke_rect.size).intersection(Rect2i(Vector2i.ZERO, pixels.size))
+	var before_copy := _smudge_before
+	var snapshot := _smudge_snapshot
+	_smudging = false
+	_smudge_ready = false
+	_smudge_before = null
+	_smudge_snapshot = null
+	while _pending_draws > 0:
+		await RenderingServer.frame_post_draw
+	snapshot.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if rect.size.x > 0 and rect.size.y > 0:
+		var before_read := _start_copy(before_copy.get_texture(), rect)
+		var after_read := _start_region_read(rect)
+		await RenderingServer.frame_post_draw
+		var before := _finish_region_read(before_read)
+		var after := _finish_region_read(after_read)
+		_record_pixels_change("Smudge", before, after, rect)
+	before_copy.queue_free()
+	snapshot.queue_free()
+	_undo_busy = false
+	stroke_merged.emit()
+
+## Drops the smudge stroke: the pixels as they were.
+func _cancel_smudge() -> void:
+	_smudge_id += 1 # A setup still waiting stops
+	var before_copy := _smudge_before
+	var snapshot := _smudge_snapshot
+	var drew := _smudge_ready # (Before that, no dab was drawn)
+	_smudging = false
+	_smudge_ready = false
+	_smudge_before = null
+	_smudge_snapshot = null
+	if before_copy == null:
+		return # Not set up yet
+	snapshot.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if drew:
+		await _draw_once([_sprite_node(before_copy.get_texture(), Vector2.ZERO, COPY_SHADER)])
+	before_copy.queue_free()
+	snapshot.queue_free()
+	_undo_busy = false
 
 # -----------------------------------------------------------------------
 #                 Growing: painting past the edge of the pixels
@@ -605,6 +820,12 @@ static func _clear_stroke_buffer():
 func restart_stroke():
 	if !_stroke_active:
 		return
+	if _smudging:
+		_pending_dabs.clear()
+		_last_smudge = []
+		if _smudge_ready:
+			_draw_once([_sprite_node(_smudge_before.get_texture(), Vector2.ZERO, COPY_SHADER)])
+		return
 	_pending_dabs.clear()
 	_stroke_rect = Rect2i()
 	if _merging:
@@ -616,6 +837,9 @@ func restart_stroke():
 func cancel_stroke():
 	_stroke_active = false
 	_pending_dabs.clear()
+	if _smudging:
+		_cancel_smudge()
+		return
 	(display.material as ShaderMaterial).set_shader_parameter("stroke_active", false)
 
 # -----------------------------------------------------------------------
@@ -827,15 +1051,17 @@ func _notification(what):
 # -----------------------------------------------------------------------
 
 ## Gives a shader using raster_selection.gdshaderinc the project's selection, seen from this
-## layer's pixels (the layer may be moved, rotated or scaled).
-func _apply_selection(material : ShaderMaterial):
+## layer's pixels (the layer may be moved, rotated or scaled). stroke_mask: a stroke's own mask
+## instead (the Shading brush; it already holds the selection).
+func _apply_selection(material : ShaderMaterial, stroke_mask : Texture2D = null):
 	var selection : PixelSelection = parent_project.selection if parent_project else null
-	var active : bool = selection != null and selection.has_selection()
+	var active : bool = stroke_mask != null or (selection != null and selection.has_selection())
 	material.set_shader_parameter("use_selection", active)
 	if !active:
 		return
 	var to_canvas := _canvas_to_local().affine_inverse()
-	material.set_shader_parameter("selection", selection.texture)
+	material.set_shader_parameter("selection", stroke_mask if stroke_mask else selection.texture)
+	material.set_shader_parameter("selection_red", stroke_mask != null)
 	material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
 	material.set_shader_parameter("layer_size", Vector2(pixels.size))
 	material.set_shader_parameter("to_canvas_x", to_canvas.x)
