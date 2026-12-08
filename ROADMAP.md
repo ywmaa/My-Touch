@@ -462,7 +462,8 @@ Projects and history:
     Pigment mixing drifted over empty canvas (rings, a brighter color): the pigment mix doesn't give
     a color back exactly when mixing it with itself (now corrected in the mix), and the color under a
     dab was guessed from the screen copy whose transparency Mobile loses (now only over paint).
-    Wetness 1 kept almost none of the brush's color: it now keeps some.
+    Wetness 1 is a blender (the brush barely reloads its own color and takes up all it passes over);
+    nearly transparent paint no longer mixes as pigment (specks).
   - ✅ **Big brushes, first pass** (2026-12-08, measured on the desktop; no phone at hand): each painting
     shader is drawn once when the first Paint layer is made (the first stroke of each brush type
     stalled ~30 ms on a desktop while it compiled); smudge and wet strokes copy only the area the

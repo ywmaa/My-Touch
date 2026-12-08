@@ -354,7 +354,7 @@ func _start_raster_stroke(start_pos : Vector2):
 			{"pigment": pigment_mixing and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE],
 			"shading": brush_type == E_BRUSH_TYPE.BRUSH_SHADING,
 			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE or wet,
-			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.06 + 0.3 * (1.0 - wetness) if wet else 0.0, "pickup": 0.8 * wetness if wet else -1.0,
+			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.01 + 0.425 * (1.0 - wetness) if wet else 0.0, "pickup": 0.8 * wetness + 0.2 * pow(wetness, 4.0) if wet else -1.0,
 			"smear_alpha": smear_transparency,
 			"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0

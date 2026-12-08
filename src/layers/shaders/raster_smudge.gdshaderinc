@@ -78,10 +78,13 @@ vec4 mix_paint(vec4 x, vec4 y, float t, bool as_paint) {
 	if (alpha <= 0.0001) {
 		return vec4(0.0);
 	}
-	if (from_x <= 0.0001 || from_y <= 0.0001) {
+	// Nearly transparent paint has no color to speak of (8 bits divided by a tiny alpha: specks)
+	if (x.a < 0.01 || y.a < 0.01 || from_x <= 0.0001 || from_y <= 0.0001) {
 		return mix(x, y, t);
 	}
-	return vec4(spectral_mix(x.rgb / x.a, y.rgb / y.a, from_y / alpha) * alpha, alpha);
+	vec3 color_x = min(x.rgb / x.a, vec3(1.0));
+	vec3 color_y = min(y.rgb / y.a, vec3(1.0));
+	return vec4(spectral_mix(color_x, color_y, from_y / alpha) * alpha, alpha);
 }
 
 // A brush loaded with paint (the wet brush) without smear_alpha always lays paint down: what it
