@@ -18,7 +18,7 @@ boot_splash/image="res://iconbanner.png"
 config/icon="res://icon.png"
 config/macos_native_icon="res://icon.png"
 config/windows_native_icon="res://icon.png"
-config/version="0.4.9"
+config/version="0.4.9.1"
 
 [autoload]
 
