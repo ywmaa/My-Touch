@@ -698,9 +698,6 @@ func _flush_smudge() -> void:
 	var screen_alpha := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var chain : Array = [_last_smudge] if !_last_smudge.is_empty() else [] # [place, amount], oldest first
 	var drawn := Rect2()
-	# Wet paint with Pigment mixing mixes as paints at every dab replayed: fewer of them (what the brush
-	# carries fades as it is loaded with its own paint again, so the older ones count little)
-	var max_chain := 4 if _wet and _stroke_pigment else SMUDGE_MAX_CHAIN
 	for dab in _pending_dabs:
 		var rect := Rect2(dab[0].position - origin, dab[0].size)
 		var reach := Rect2(rect.get_center() - rect.size * 0.75, rect.size * 1.5) # (Turned dabs reach past rect)
@@ -708,7 +705,7 @@ func _flush_smudge() -> void:
 		var amount := clampf(_smudge_strength * dab[1].a, 0.0, 1.0)
 		var offsets := PackedVector2Array()
 		var amounts := PackedFloat32Array()
-		for i in range(chain.size() - 1, maxi(chain.size() - max_chain, 0) - 1, -1): # Latest first
+		for i in range(chain.size() - 1, maxi(chain.size() - SMUDGE_MAX_CHAIN, 0) - 1, -1): # Latest first
 			offsets.append(chain[i][0] - dab[3])
 			amounts.append(chain[i][1])
 		chain.append([dab[3], amount])

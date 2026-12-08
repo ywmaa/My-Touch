@@ -66,8 +66,8 @@ vec4 sample_pixels(vec2 at) {
 	return texture(snapshot, uv);
 }
 
-// Paints x and y (premultiplied) mixed, t of y: as light (plain mix), or with pigment and as_paint
-// as paints, in proportion to how much of each there is (their coverage).
+// Paints x and y (premultiplied) mixed, t of y: with pigment and as_paint as paints (spectral_mix,
+// which costs a lot), in proportion to how much of each there is (their coverage); else as light.
 vec4 mix_paint(vec4 x, vec4 y, float t, bool as_paint) {
 	if (!pigment || !as_paint) {
 		return mix(x, y, t);
@@ -104,27 +104,37 @@ vec4 reload(vec4 carried, bool as_paint) {
 
 // What a dab lays down where the paint [here] is, the brush carrying [carried]: wet paint (the wet
 // brush) mixes with the paint it lands on (more the wetter: pickup); smudging lays down what it carries.
-vec4 laid(vec4 here, vec4 carried, bool as_paint) {
+// How much of the paint [here] wet paint mixes in where it lands (see laid).
+float laid_amount(vec4 here, vec4 carried) {
 	if (paint_load <= 0.0) {
-		return carried;
+		return 0.0;
 	}
 	if (smear_alpha) { // Empty canvas mixes in too: the paint thins
-		return mix_paint(carried, here, 0.75 * max(pickup, 0.0), as_paint);
+		return 0.75 * max(pickup, 0.0);
 	}
 	if (here.a <= 0.0001 || carried.a <= 0.0001) {
-		return carried;
+		return 0.0;
 	}
 	// The same all over the dab (scaled by the tip's shape, the dab's edges would show)
-	return loaded(mix_paint(carried, here, 0.75 * max(pickup, 0.0) * here.a, as_paint));
+	return 0.75 * max(pickup, 0.0) * here.a;
+}
+
+vec4 laid(vec4 here, vec4 carried, bool as_paint) {
+	float amount_here = laid_amount(here, carried);
+	if (amount_here <= 0.0) {
+		return carried;
+	}
+	vec4 mixed = mix_paint(carried, here, amount_here, as_paint);
+	return smear_alpha ? mixed : loaded(mixed);
 }
 
 // The paint the brush carries to [at] (this dab's pixel), [shape] being the tip there. At each dab
 // the brush lays down what it carries (as much as that dab's amount), picks up some of the result
 // there (pickup; smudging: all of it) and is loaded with its own paint again (paint_load).
-// With pigment, smudging mixes the dabs of this frame as light: the pigment mix costs a lot (for every
-// pixel of every dab), and what the brush carries from frame to frame is in the pixels, which the
-// dabs' own mix (added_paint) wrote as paints. Wet paint mixes as paints all along (paints of very
-// different brightness don't mix evenly), over fewer dabs (see raster_layer._flush_smudge).
+// With pigment, smudging mixes the dabs replayed after the earliest as light: the pigment mix costs a
+// lot (for every pixel of every dab), and what the brush carries from frame to frame is in the
+// pixels, which each dab's own mix wrote as paints. Wet paint mixes as paints all along (as light,
+// blue and yellow carried along make grey, not green).
 vec4 carried_paint(vec2 at, float shape) {
 	bool wet = paint_load > 0.0;
 	float p = pickup < 0.0 ? 1.0 : clamp(pickup * shape, 0.0, 1.0);
@@ -135,7 +145,7 @@ vec4 carried_paint(vec2 at, float shape) {
 	for (int m = chain_count - 2; m >= 0; m--) {
 		float a = clamp(chain_amounts[m] * shape, 0.0, 1.0);
 		vec4 here = sample_pixels(at + chain_offsets[m]);
-		vec4 result = mix_paint(here, laid(here, carried, true), a, wet);
+		vec4 result = mix_paint(here, laid(here, carried, wet), a, wet);
 		carried = reload(mix_paint(carried, result, p, wet), wet);
 	}
 	return carried;
@@ -186,8 +196,22 @@ void fragment() {
 #endif
 #ifdef SMUDGE_ADD
 	vec4 here = paint_here(SCREEN_UV);
-	vec4 picked = laid(here, carried_paint(layer_position, shape), true);
-	vec4 added = added_paint(here, picked, a);
+	vec4 carried = carried_paint(layer_position, shape);
+	vec4 added;
+	if (pigment && paint_load > 0.0) {
+		// Wet paint: laid on the paint here (mixing in amount_here of it), then covering a of it, as one
+		// pigment mix (here's part: 1 - a + a * amount_here)
+		float amount_here = laid_amount(here, carried);
+		vec4 brush_paint = smear_alpha || amount_here <= 0.0 ? carried : loaded(carried);
+		vec4 target = mix_paint(here, brush_paint, a * (1.0 - amount_here), true);
+		// The coverage as the two steps make it (the one mix gives the brush only a * (1 - amount_here))
+		float laid_alpha = smear_alpha ? mix(carried.a, here.a, amount_here) : brush_paint.a;
+		float alpha = here.a * (1.0 - a) + laid_alpha * a;
+		target = target.a > 0.0001 ? vec4(target.rgb / target.a * alpha, alpha) : vec4(0.0);
+		added = max(target - here * (1.0 - a), vec4(0.0));
+	} else {
+		added = added_paint(here, laid(here, carried, true), a);
+	}
 	float k = sqrt(max(added.a, 0.0));
 	COLOR = k > 0.00001 ? vec4(added.rgb / k, k) : vec4(0.0);
 #endif
