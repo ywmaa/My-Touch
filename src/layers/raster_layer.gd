@@ -20,7 +20,7 @@ const COMMIT_PIGMENT_SHADER : Shader = preload("res://src/layers/shaders/raster_
 const COPY_SHADER : Shader = preload("res://src/layers/shaders/raster_copy.gdshader")
 const SMUDGE_MUL_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_mul.gdshader")
 const SMUDGE_ADD_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_add.gdshader")
-const SMUDGE_REPLACE_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_replace.gdshader")
+const SMUDGE_ADD_PIGMENT_SHADER : Shader = preload("res://src/layers/shaders/raster_smudge_add_pigment.gdshader")
 const FILL_SHADER : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
 
 ## The layer's pixels, saved as a PNG (premultiplied) in the project data folder.
@@ -587,6 +587,10 @@ var _smudge_before : SubViewport
 var _smudge_snapshot : SubViewport
 var _smudge_strength := 0.5
 var _paint_load := 0.0
+## The wet brush: each dab's own color is the paint loaded in (else load_color).
+var _wet := false
+## How much of the paint under it the brush takes up per dab (-1: all of it, smudging).
+var _pickup := -1.0
 var _load_color := Color(0, 0, 0, 0) # Premultiplied
 var _smudge_shape := {}
 ## The last dab drawn, [place in the layer's own space, amount] ([] for none yet): its result is in
@@ -596,7 +600,8 @@ const SMUDGE_MAX_CHAIN := 16 # (As in raster_smudge.gdshaderinc)
 
 ## Starts a smudge stroke (begin_stroke with options.smudge). options: smudge_strength (how much
 ## of the picked-up paint each dab lays down), paint_load and load_color (the brush's own paint
-## mixed into what it carries: the wet brush), pigment (mix as paints).
+## mixed into what it carries), wet (the wet brush: each dab's color is the paint loaded in),
+## pigment (mix as paints).
 func _begin_smudge(hardness : float, tip : Texture2D, pixel_hard : bool, options : Dictionary) -> void:
 	_get_stroke_buffer(pixels.size) # (Makes the white texture for round tips)
 	_smudge_id += 1
@@ -610,6 +615,8 @@ func _begin_smudge(hardness : float, tip : Texture2D, pixel_hard : bool, options
 	_last_smudge = []
 	_smudge_strength = clampf(options.get("smudge_strength", 0.5), 0.0, 1.0)
 	_paint_load = clampf(options.get("paint_load", 0.0), 0.0, 1.0)
+	_wet = options.get("wet", false)
+	_pickup = options.get("pickup", -1.0)
 	var load : Color = options.get("load_color", Color(0, 0, 0, 0))
 	_load_color = Color(load.r * load.a, load.g * load.a, load.b * load.a, load.a)
 	_dab_texture = tip if tip else _white
@@ -638,7 +645,10 @@ func _flush_smudge() -> void:
 		return
 	var origin := Vector2(_origin())
 	var nodes : Array = []
-	var shaders : Array = [SMUDGE_REPLACE_SHADER] if _stroke_pigment else [SMUDGE_MUL_SHADER, SMUDGE_ADD_SHADER]
+	var shaders : Array = [SMUDGE_MUL_SHADER, SMUDGE_ADD_PIGMENT_SHADER if _stroke_pigment else SMUDGE_ADD_SHADER]
+	# Pigment mixing reads the pixels under each dab as this frame's earlier dabs left them: a copy
+	# of that spot before each dab (the screen texture its shader reads)
+	var screen_alpha := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var chain : Array = [_last_smudge] if !_last_smudge.is_empty() else [] # [place, amount], oldest first
 	for dab in _pending_dabs:
 		var rect := Rect2(dab[0].position - origin, dab[0].size)
@@ -649,6 +659,11 @@ func _flush_smudge() -> void:
 			offsets.append(chain[i][0] - dab[3])
 			amounts.append(chain[i][1])
 		chain.append([dab[3], amount])
+		if _stroke_pigment:
+			var copy := BackBufferCopy.new()
+			copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
+			copy.rect = Rect2(rect.get_center() - rect.size * 0.75, rect.size * 1.5) # (Turned dabs reach past rect)
+			nodes.append(copy)
 		for shader in shaders: # (Each draw blends with the last: one node each, in order)
 			var batch := _DabBatch.new()
 			batch.dabs = [[rect, Color.WHITE, dab[2]]]
@@ -661,8 +676,11 @@ func _flush_smudge() -> void:
 			material.set_shader_parameter("chain_offsets", offsets)
 			material.set_shader_parameter("chain_amounts", amounts)
 			material.set_shader_parameter("amount", amount)
-			material.set_shader_parameter("load_color", _load_color)
+			material.set_shader_parameter("load_color", Color(dab[1].r, dab[1].g, dab[1].b, 1.0) if _wet else _load_color)
 			material.set_shader_parameter("paint_load", _paint_load)
+			material.set_shader_parameter("pickup", _pickup)
+			material.set_shader_parameter("pigment", _stroke_pigment)
+			material.set_shader_parameter("screen_alpha", screen_alpha)
 			for key in _smudge_shape:
 				material.set_shader_parameter(key, _smudge_shape[key])
 			_apply_selection(material)
@@ -677,6 +695,7 @@ func _flush_smudge() -> void:
 func _end_smudge() -> void:
 	_stroke_active = false
 	var id := _smudge_id
+	var wet := _wet # (A next stroke may start before this one is recorded)
 	while !_smudge_ready and _smudging and id == _smudge_id:
 		await RenderingServer.frame_post_draw
 	if id != _smudge_id or !_smudging:
@@ -698,7 +717,7 @@ func _end_smudge() -> void:
 		await RenderingServer.frame_post_draw
 		var before := _finish_region_read(before_read)
 		var after := _finish_region_read(after_read)
-		_record_pixels_change("Smudge", before, after, rect)
+		_record_pixels_change("Paint Stroke" if wet else "Smudge", before, after, rect)
 	before_copy.queue_free()
 	snapshot.queue_free()
 	_undo_busy = false

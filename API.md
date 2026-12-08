@@ -223,6 +223,7 @@ _accepts other parameters_
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
 | `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Smudge mixes what it drags the same way. Can be switched while painting (P key) |
+| `wetness` | float (0.0 to 1.0) |  | draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint) |
 | `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `brush.stroke`
@@ -404,6 +405,7 @@ _accepts other parameters_
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
 | `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Smudge mixes what it drags the same way. Can be switched while painting (P key) |
+| `wetness` | float (0.0 to 1.0) |  | draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint) |
 | `preset` | enum: (no presets yet) |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `draw.switch_color`

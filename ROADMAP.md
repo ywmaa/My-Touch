@@ -447,8 +447,14 @@ Projects and history:
     only on the color the stroke starts on (as the canvas shows it; Contiguous or Global,
     Tolerance, inside the selection). Worked out off the main thread while painting starts; Paint
     layers show and merge the stroke through it, vector strokes get it as their clip.
-  - Next: **step 3, the wet brush** (the brush gets a Wetness setting using the smudge path with the
-    brush color loaded in).
+  - ✅ **Step 3, the wet brush** (2026-12-08): Draw on Paint layers gets Wetness. Above 0 the stroke
+    takes the smudge path with the brush's color loaded in: each dab mixes with the paint it lands
+    on, the brush picks some of it up and carries it on, and is loaded with its own color again
+    (less the wetter). Pigment mixing mixes them as paints (blue through yellow turns green).
+    Also for Smudge with Pigment mixing: dabs now blend with the two draws like plain smudge, aimed
+    at the pigment mix of the pixels as the frame's earlier dabs left them (a BackBufferCopy per
+    dab: the screen texture loses transparency on the Mobile renderer, so it comes from the copy).
+    Before, each dab replaced the pixels from the frame's copy, so its soft edge showed as rings.
   - To check on the phone: the cost of the mix in the preview while painting big strokes.
 - ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it
   freely (Ctrl: 15° steps), 4 / 6 turn it 15° left / right, 5 straightens it, around the middle of

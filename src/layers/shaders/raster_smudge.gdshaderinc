@@ -4,13 +4,15 @@
 // copy of the pixels (snapshot, made every frame), so the chain is replayed from it: chain_offsets
 // (layer pixels from this dab to the earlier ones, latest first) and their amounts. The oldest is
 // the last dab of an earlier frame, already in the copy. paint_load mixes the brush's own paint
-// into what it carries at each dab (the wet brush; 0 for smudging).
+// into what it carries at each dab, and its dabs mix with the paint they land on (the wet brush;
+// 0 for smudging). With pigment, paints mix as pigments (spectral_mix) instead of as light.
 //
 // SMUDGE_MUL then SMUDGE_ADD (two draws per dab) make out = here * (1 - a) + picked * a on all four
 // channels, transparency included, from the pixels as they are (dabs of the same frame build up):
 // blend_mul multiplies by (1 - a); blend_add adds rgb * alpha and alpha * alpha, so the color is
-// sent divided by sqrt(alpha) and the alpha as sqrt(alpha).
-// SMUDGE_REPLACE (Pigment mixing) writes the spectral mix of the copy here and the picked paint.
+// sent divided by sqrt(alpha) and the alpha as sqrt(alpha). (The pixels can't be read as they are
+// in a shader instead: the 2D back buffer loses the transparency on the Mobile renderer.)
+// With pigment the paints don't mix linearly: the add draw aims at the pigment mix (added_paint).
 
 uniform sampler2D snapshot : filter_linear, repeat_disable;
 uniform vec2 pixels_size = vec2(1.0);
@@ -24,11 +26,18 @@ uniform float hardness : hint_range(0.0, 1.0) = 1.0;
 uniform bool pixel_hard = false;
 uniform vec4 load_color = vec4(0.0); // Premultiplied
 uniform float paint_load = 0.0;
+uniform float pickup = -1.0; // How much of the paint under it the brush takes up per dab (-1: all, smudging)
+uniform bool pigment = false;
+
+#ifdef READS_PIXELS
+// The pixels as the dabs before this one left them (a BackBufferCopy of this spot before each dab).
+// On the Mobile renderer its transparency reads 1 (screen_alpha false).
+uniform sampler2D screen_pixels : hint_screen_texture, filter_nearest;
+uniform bool screen_alpha = false;
+#endif
 
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
-#ifdef SMUDGE_REPLACE
 #include "res://src/layers/shaders/spectral_mix.gdshaderinc"
-#endif
 
 varying vec2 layer_position;
 
@@ -56,52 +65,106 @@ vec4 sample_pixels(vec2 at) {
 	return texture(snapshot, uv);
 }
 
-// The paint the brush carries to [at] (this dab's pixel), [shape] being the tip there.
-vec4 carried_paint(vec2 at, float shape) {
-	if (chain_count <= 0) {
-		return mix(sample_pixels(at), load_color, paint_load);
+// Paints x and y (premultiplied) mixed, t of y: as light (plain mix), or with pigment as paints,
+// in proportion to how much of each there is (their coverage).
+vec4 mix_paint(vec4 x, vec4 y, float t) {
+	if (!pigment) {
+		return mix(x, y, t);
 	}
-	vec4 carried = sample_pixels(at + chain_offsets[chain_count - 1]);
+	float from_x = x.a * (1.0 - t);
+	float from_y = y.a * t;
+	float alpha = from_x + from_y;
+	if (alpha <= 0.0001) {
+		return vec4(0.0);
+	}
+	if (from_x <= 0.0001 || from_y <= 0.0001) {
+		return mix(x, y, t);
+	}
+	return vec4(spectral_mix(x.rgb / x.a, y.rgb / y.a, from_y / alpha) * alpha, alpha);
+}
+
+// A brush loaded with paint (the wet brush) always lays paint down: what it carries is the paints
+// mixed (in proportion to how much of each) at full coverage; empty canvas doesn't thin it.
+vec4 loaded(vec4 carried) {
+	if (paint_load <= 0.0 || carried.a <= 0.0001) {
+		return carried;
+	}
+	return vec4(carried.rgb / carried.a, 1.0);
+}
+
+// The brush's paint after a dab: loaded with its own paint again.
+vec4 reload(vec4 carried) {
+	return paint_load > 0.0 ? loaded(mix_paint(carried, load_color, paint_load)) : carried;
+}
+
+// What a dab lays down where the paint [here] is, the brush carrying [carried]: wet paint (the wet
+// brush) mixes with the paint it lands on (more the wetter: pickup); smudging lays down what it carries.
+vec4 laid(vec4 here, vec4 carried) {
+	if (paint_load <= 0.0 || here.a <= 0.0001 || carried.a <= 0.0001) {
+		return carried;
+	}
+	// The same all over the dab (scaled by the tip's shape, the dab's edges would show)
+	return loaded(mix_paint(carried, here, 0.8 * max(pickup, 0.0) * here.a));
+}
+
+// The paint the brush carries to [at] (this dab's pixel), [shape] being the tip there. At each dab
+// the brush lays down what it carries (as much as that dab's amount), picks up some of the result
+// there (pickup; smudging: all of it) and is loaded with its own paint again (paint_load).
+vec4 carried_paint(vec2 at, float shape) {
+	float p = pickup < 0.0 ? 1.0 : clamp(pickup * shape, 0.0, 1.0);
+	if (chain_count <= 0) {
+		return reload(sample_pixels(at));
+	}
+	vec4 carried = reload(sample_pixels(at + chain_offsets[chain_count - 1]));
 	for (int m = chain_count - 2; m >= 0; m--) {
 		float a = clamp(chain_amounts[m] * shape, 0.0, 1.0);
-		carried = mix(sample_pixels(at + chain_offsets[m]), mix(carried, load_color, paint_load), a);
+		vec4 here = sample_pixels(at + chain_offsets[m]);
+		vec4 result = mix_paint(here, laid(here, carried), a);
+		carried = reload(mix_paint(carried, result, p));
 	}
-	return mix(carried, load_color, paint_load);
+	return carried;
+}
+
+// The two draws make out = here * (1 - a) + added. Mixing as light, added is picked * a. With pigment,
+// out is to be the pigment mix of here (the pixels as they are: READS_PIXELS) and the picked paint.
+// added can't be below 0 (rarely needed: here * (1 - a) is dark).
+vec4 added_paint(vec4 here, vec4 picked, float a) {
+	if (!pigment) {
+		return picked * a;
+	}
+	return max(mix_paint(here, picked, a) - here * (1.0 - a), vec4(0.0));
+}
+
+// The paint under this pixel of the dab now: the copy, without this frame's earlier dabs, or with
+// READS_PIXELS the pixels as they are (their transparency, if it can't be read, at least the copy's
+// and the color's: premultiplied, no channel is above it).
+vec4 paint_here(vec2 screen_uv) {
+	vec4 copy = sample_pixels(layer_position);
+#ifdef READS_PIXELS
+	vec4 now = texture(screen_pixels, screen_uv);
+	if (!screen_alpha) {
+		now.a = max(copy.a, max(now.r, max(now.g, now.b)));
+	}
+	return now;
+#else
+	return copy;
+#endif
 }
 
 void fragment() {
 	float shape = dab_shape(UV, TEXTURE) * selected(layer_position / pixels_size);
 	float a = clamp(amount * shape, 0.0, 1.0);
-#ifndef SMUDGE_MUL
-	vec4 picked = carried_paint(layer_position, shape);
-#endif
+	if (a < 0.002) {
+		discard;
+	}
 #ifdef SMUDGE_MUL
 	COLOR = vec4(1.0 - a);
 #endif
 #ifdef SMUDGE_ADD
-	vec4 d = picked * a;
-	float k = sqrt(max(d.a, 0.0));
-	COLOR = k > 0.00001 ? vec4(d.rgb / k, k) : vec4(0.0);
-#endif
-#ifdef SMUDGE_REPLACE
-	if (a < 0.002) {
-		discard;
-	}
-	// The two paints in proportion to how much of each there is (their coverage), mixed as pigments
-	vec4 here = sample_pixels(layer_position);
-	float from_picked = picked.a * a;
-	float from_here = here.a * (1.0 - a);
-	float alpha = from_picked + from_here;
-	vec3 color = vec3(0.0);
-	if (alpha > 0.0001) {
-		if (from_here <= 0.0001) {
-			color = picked.rgb / max(picked.a, 0.0001);
-		} else if (from_picked <= 0.0001) {
-			color = here.rgb / here.a;
-		} else {
-			color = spectral_mix(here.rgb / here.a, picked.rgb / picked.a, from_picked / alpha);
-		}
-	}
-	COLOR = vec4(color * alpha, alpha);
+	vec4 here = paint_here(SCREEN_UV);
+	vec4 picked = laid(here, carried_paint(layer_position, shape));
+	vec4 added = added_paint(here, picked, a);
+	float k = sqrt(max(added.a, 0.0));
+	COLOR = k > 0.00001 ? vec4(added.rgb / k, k) : vec4(0.0);
 #endif
 }

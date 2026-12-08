@@ -76,6 +76,10 @@ var pigment_mixing := false:
 ## Smudge: how much of the paint it carries each dab lays down (1: drags the paint all the way,
 ## low: a light blend). Pen pressure on opacity changes it too.
 var smudge_strength := 0.6
+## Draw on Paint layers: how wet the paint is. Above 0 the brush picks up the paint it passes over
+## and mixes it into its own (on the canvas and in the brush), like wet paint; 1 is very wet. Pigment
+## mixing mixes them as paints.
+var wetness := 0.0
 enum E_SHADING_AREA { CONTIGUOUS, GLOBAL } # Only append (presets store the index)
 ## Shading: the stroke paints only on the color it starts on, as the canvas shows it: the connected
 ## area of that color (Contiguous) or that color everywhere (Global).
@@ -161,6 +165,8 @@ func get_inspector_properties():
 		PropertiesToShow["switch_color_function"] = "Color"
 	if brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING]:
 		PropertiesToShow["pigment_mixing"] = "Color"
+	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
+		PropertiesToShow["wetness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Color"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		PropertiesToShow["ruler_mode"] = "Pencil"
 		PropertiesToShow["jaggies_removal"] = "Pencil"
@@ -323,11 +329,15 @@ func _start_raster_stroke(start_pos : Vector2):
 			clone_offset = _clone_stroke_offset(start_pos)
 	_last_dab_position = Vector2.INF
 	var normal_dome : bool = brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP and normal_mode == E_NORMAL_MODE.DOME
+	# Wet paint: the smudge path, with the brush's own color loaded in
+	var wet := brush_type == E_BRUSH_TYPE.BRUSH_DRAW and wetness > 0.0
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
 			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset,
 			{"pigment": pigment_mixing and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE],
 			"shading": brush_type == E_BRUSH_TYPE.BRUSH_SHADING,
-			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE, "smudge_strength": smudge_strength, "normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
+			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE or wet,
+			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.02 + 0.3 * (1.0 - wetness) if wet else 0.0, "pickup": wetness if wet else -1.0,
+			"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
 	_needs_first_dab = true
@@ -614,6 +624,7 @@ func get_property_descriptions() -> Dictionary:
 		"brush_type": "Draw paints, Erase removes paint, Clone copies from elsewhere, Normal map paints surface directions, Shading paints only on the color the stroke starts on, Smudge drags the paint already on a paint layer along the stroke",
 		"shading_area": "shading: the color area the stroke stays in, from where it starts: Contiguous (the connected area of that color) or Global (that color everywhere)",
 		"shading_tolerance": "shading: how different a color can be and still be in the area (0 exact, 1 everything)",
+		"wetness": "draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint)",
 		"smudge_strength": "smudge: how much of the paint it picks up each dab lays down (1 drags it all the way, low blends lightly)",
 		"brush_shape": "Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil)",
 		"brushsize": "tip diameter in canvas pixels",
@@ -649,7 +660,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance", "wetness"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:
