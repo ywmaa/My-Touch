@@ -424,12 +424,15 @@ static func run_ops(ops : Array) -> void:
 ## one that can't be saved (the history would have a gap). Then the branches hanging from them,
 ## up to `max_steps` more. {} when there's nothing to keep.
 func to_saved(max_steps : int, background := false) -> Dictionary:
-	if max_steps <= 0 or undo_redo == null or !_group_stack.is_empty() or !_open.is_empty():
+	if max_steps <= 0 or undo_redo == null or !_group_stack.is_empty():
 		return {}
-	if steps.size() != undo_redo.get_history_count():
+	# A save while an action is open (a tool mid-drag, a draft saving): the steps before it are
+	# saved. Saving nothing then used to wipe the file's history (UndoRedo won't count while open).
+	var open := !_open.is_empty()
+	if !open and steps.size() != undo_redo.get_history_count():
 		push_warning("Undo history not saved: some changes didn't go through ProjectHistory")
 		return {}
-	var current := undo_redo.get_current_action() # The last step done (-1: none)
+	var current : int = _open.before if open else undo_redo.get_current_action() # The last step done (-1: none)
 	var first := current + 1
 	while first > 0 and steps[first - 1].savable and current - first + 1 < max_steps:
 		first -= 1
