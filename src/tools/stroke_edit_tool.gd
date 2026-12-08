@@ -16,12 +16,16 @@ extends ToolBase
 ## stroke adds a point there, Delete removes the selected points, Smooth evens out the selected
 ## points (or whole strokes when no point is selected).
 ##
+## Redraw mode (N a third time) redraws a part of a stroke: draw starting on it, and what you draw
+## replaces the part between where you started and where you came back onto it. Ending away from
+## the stroke replaces its end, the way you drew.
+##
 ## Erase strokes and gradients aren't picked (they're cuts and backgrounds). A fill moves with the
 ## selection but keeps its shape (its mask isn't turned or scaled), and so does the clip of strokes
 ## drawn inside a pixel selection.
 
-enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE, POINTS, POINT_BOX }
-enum EDIT_MODE { STROKES, POINTS }
+enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE, POINTS, POINT_BOX, REDRAW }
+enum EDIT_MODE { STROKES, POINTS, REDRAW }
 
 const HANDLE_RADIUS_MOUSE := 6.0
 const HANDLE_RADIUS_TOUCH := 14.0
@@ -62,6 +66,9 @@ var selected_points : Dictionary = {}
 var _grab : Dictionary = {}
 ## The point pressed on ([Stroke, index]), before the drag shows whether it's a click.
 var _pressed_point : Array = []
+## Redraw mode: the stroke being redrawn and the path drawn so far (canvas).
+var _redraw_target : Stroke
+var _redraw_path := PackedVector2Array()
 
 func _init():
 	tool_name = "Stroke Edit Tool"
@@ -119,6 +126,7 @@ var stroke_opacity : float:
 		_change_selection("Stroke Opacity", fade, UndoRedo.MERGE_ENDS)
 
 ## Strokes: select, move, turn and scale whole strokes. Points: reshape the selected strokes.
+## Redraw: draw over a part of a stroke to replace it.
 var edit_mode : int = EDIT_MODE.STROKES:
 	set(value):
 		if value == edit_mode:
@@ -148,7 +156,7 @@ func get_inspector_properties():
 	var groups : Array[String] = []
 	var properties := {}
 	groups.append("Edit")
-	properties["edit_mode,Strokes,Points"] = "Edit"
+	properties["edit_mode,Strokes,Points,Redraw"] = "Edit"
 	if edit_mode == EDIT_MODE.POINTS:
 		properties["falloff:minvalue:0.0:maxvalue:1000.0:step:1.0"] = "Edit"
 		properties["smooth_strength:minvalue:1:maxvalue:100:step:1"] = "Edit"
@@ -168,7 +176,7 @@ func get_property_descriptions() -> Dictionary:
 		"stroke_color": "the selected strokes' color (each point keeps its transparency)",
 		"stroke_size": "the selected strokes' width in canvas pixels (pressure still thins them along the way)",
 		"stroke_opacity": "the selected strokes' opacity: the most opaque point gets this, fades along a stroke are kept",
-		"edit_mode": "Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points (N again switches)",
+		"edit_mode": "Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it (N again: the next mode)",
 		"falloff": "Points mode: how far along a stroke (canvas pixels) a drag still pulls neighboring points, fading out; 0 moves only the grabbed or selected points",
 		"smooth_strength": "Points mode: rounds of averaging each point with its neighbors when smoothing",
 	}
@@ -178,9 +186,9 @@ func get_property_descriptions() -> Dictionary:
 func owns_edit_keys() -> bool:
 	return !selected.is_empty() and ToolsManager.current_tool == self
 
-## N while this tool is already current: Strokes and Points mode take turns.
+## N while this tool is already current: the next mode (Strokes, Points, Redraw).
 func shortcut_repeated() -> void:
-	edit_mode = EDIT_MODE.POINTS if edit_mode == EDIT_MODE.STROKES else EDIT_MODE.STROKES
+	edit_mode = (edit_mode + 1) % EDIT_MODE.size()
 
 # -----------------------------------------------------------------------
 #                                  Input
@@ -265,6 +273,9 @@ func _press(pos : Vector2) -> void:
 	if edit_mode == EDIT_MODE.POINTS:
 		_press_points(pos)
 		return
+	if edit_mode == EDIT_MODE.REDRAW:
+		_press_redraw(pos)
+		return
 	# A handle of the selection's box first, then a stroke, then empty space (a box)
 	var handle := _handle_at(pos)
 	if handle != DRAG.NONE:
@@ -296,6 +307,9 @@ func _drag_frame() -> void:
 		_end_drag(pos, dragged)
 		return
 	match _drag:
+		DRAG.REDRAW:
+			if _redraw_path.is_empty() or pos.distance_to(_redraw_path[-1]) >= view_scale:
+				_redraw_path.append(pos)
 		DRAG.POINTS:
 			if dragged:
 				_apply(Transform2D(0.0, pos - _drag_start))
@@ -313,6 +327,11 @@ func _end_drag(pos : Vector2, dragged : bool) -> void:
 	tool_active = false
 	started_by_touch = false
 	match kind:
+		DRAG.REDRAW:
+			_redraw_path.append(pos)
+			redraw(_redraw_target, _redraw_path, _end_reach(_redraw_target))
+			_redraw_target = null
+			_redraw_path = PackedVector2Array()
 		DRAG.POINTS:
 			if dragged:
 				_record("Edit Points", _before)
@@ -404,6 +423,8 @@ func cancel_tool():
 	_grab.clear()
 	_pressed_stroke = null
 	_pressed_point = []
+	_redraw_target = null
+	_redraw_path = PackedVector2Array()
 	super.cancel_tool()
 
 func _scale_transform(pos : Vector2) -> Transform2D:
@@ -564,7 +585,7 @@ func _rotate_knob(bounds : Rect2) -> Vector2:
 
 ## Which box handle is at a canvas position: SCALE (a corner), ROTATE (the knob) or NONE.
 func _handle_at(pos : Vector2) -> DRAG:
-	if selected.is_empty() or edit_mode == EDIT_MODE.POINTS:
+	if selected.is_empty() or edit_mode != EDIT_MODE.STROKES:
 		return DRAG.NONE
 	var bounds := selection_bounds()
 	var reach := _handle_radius() * 1.5
@@ -670,6 +691,9 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 		image_view.draw_rect(box, SELECTION_COLOR, false, line)
 	if edit_mode == EDIT_MODE.POINTS:
 		_draw_points(image_view, line)
+		return
+	if edit_mode == EDIT_MODE.REDRAW:
+		_draw_redraw(image_view, line)
 		return
 	if selected.is_empty():
 		return
@@ -1083,3 +1107,149 @@ func _draw_points(image_view : CanvasItem, line : float) -> void:
 				last_drawn = point
 	if _drag == DRAG.NONE and falloff > 0.0 and _hover and selected.has(_hover):
 		image_view.draw_arc(ToolsManager.current_mouse_position, falloff, 0.0, TAU, 48, Color(1.0, 0.6, 0.15, 0.6), line)
+
+# -----------------------------------------------------------------------
+#                 Redraw mode: drawing over a part of a stroke
+# -----------------------------------------------------------------------
+
+func _press_redraw(pos : Vector2) -> void:
+	# A selected stroke under the press first (it may lie under another), else the top one
+	var target := _selected_stroke_at(pos)
+	if target == null:
+		target = stroke_at(pos)
+	if target == null or !has_editable_points(target) or target.points.size() < 2:
+		return
+	if !selected.has(target):
+		_set_selection([target])
+	_redraw_target = target
+	_redraw_path = PackedVector2Array([pos])
+	_begin_drag(DRAG.REDRAW)
+
+## How near the stroke (canvas pixels) the drawing must end to come back onto it.
+func _end_reach(stroke : Stroke) -> float:
+	return maxf(stroke.size * 0.5, 0.0) + _pick_tolerance() * 2.0
+
+## Where a stroke's line is nearest a position, as a place along it: segment + t (e.g. 3.25).
+static func _place_on(stroke : Stroke, pos : Vector2) -> float:
+	var hit := closest_on_stroke(stroke, pos)
+	return float(hit.segment) + hit.t
+
+## A value of a per-point array at a place along the stroke (segment + t), between its points.
+static func _value_at(values : Array, place : float):
+	var i := clampi(int(floor(place)), 0, values.size() - 1)
+	var j := mini(i + 1, values.size() - 1)
+	var t : float = place - floor(place)
+	return values[i].lerp(values[j], t) if values[i] is Color else lerpf(values[i], values[j], t)
+
+## Redraws a part of [param stroke] with [param path] (canvas points, starting on the stroke), one
+## undo step. Returns false when the path doesn't start on the stroke.
+func redraw(stroke : Stroke, path : PackedVector2Array, end_reach : float) -> bool:
+	if stroke == null or path.size() < 2:
+		return false
+	var before := stroke.get_edit_state()
+	var after := redrawn_state(stroke, before, path, end_reach)
+	if after.is_empty():
+		return false
+	stroke.set_edit_state(after)
+	_record("Redraw Stroke", {stroke: before})
+	return true
+
+## A stroke's edit state with a part replaced by [param path]: between where the path starts and
+## where it comes back within [param end_reach] of the line, or (ending away from it) from where it
+## starts to the end it heads for. Width and color run from one side of the cut to the other.
+## {} when the path is too short or the stroke has no line.
+static func redrawn_state(stroke : Stroke, state : Dictionary, path : PackedVector2Array, end_reach : float) -> Dictionary:
+	var points : PackedVector2Array = state.points
+	if points.size() < 2 or path.size() < 2:
+		return {}
+	var drawn := _resampled(path, clampf(_average_spacing(points), 1.0, 8.0))
+	var from := _place_on(stroke, drawn[0])
+	var to := -1.0 # (-1: the path ends away from the stroke)
+	var end_hit := closest_on_stroke(stroke, drawn[-1])
+	if drawn[-1].distance_to(end_hit.point) <= end_reach:
+		to = float(end_hit.segment) + end_hit.t
+	if to < 0.0:
+		# Ending away: the part from the start to the end of the stroke the drawing heads for
+		var segment := clampi(int(floor(from)), 0, points.size() - 2)
+		var heading := points[segment + 1] - points[segment]
+		to = float(points.size() - 1) if heading.dot(drawn[-1] - drawn[0]) >= 0.0 else 0.0
+	if absf(to - from) < 0.001 and drawn.size() < 3:
+		return {}
+	if to < from: # Drawn against the stroke's direction
+		drawn.reverse()
+		var swap := from
+		from = to
+		to = swap
+	var pressure : Array = Array(state.size_pressure)
+	var colors : Array = Array(state.color)
+	var has_pressure := pressure.size() == points.size()
+	var has_colors := colors.size() == points.size()
+	var result_points := PackedVector2Array()
+	var result_pressure := PackedFloat32Array()
+	var result_colors := PackedColorArray()
+	var keep_until := int(floor(from)) # Points up to this one stay (the cut starts after them)...
+	var keep_from := int(ceil(to)) # ...and from this one on
+	if from <= 0.0:
+		keep_until = -1 # The drawing replaces the start
+	if to >= float(points.size() - 1):
+		keep_from = points.size() # ...or the end
+	for i in keep_until + 1:
+		result_points.append(points[i])
+		if has_pressure: result_pressure.append(pressure[i])
+		if has_colors: result_colors.append(colors[i])
+	var pressure_from : float = _value_at(pressure, from) if has_pressure else 1.0
+	var pressure_to : float = _value_at(pressure, to) if has_pressure else 1.0
+	var color_from : Color = _value_at(colors, from) if has_colors else Color.WHITE
+	var color_to : Color = _value_at(colors, to) if has_colors else Color.WHITE
+	for i in drawn.size():
+		var t := float(i) / float(drawn.size() - 1)
+		result_points.append(drawn[i])
+		if has_pressure: result_pressure.append(lerpf(pressure_from, pressure_to, t))
+		if has_colors: result_colors.append(color_from.lerp(color_to, t))
+	for i in range(keep_from, points.size()):
+		result_points.append(points[i])
+		if has_pressure: result_pressure.append(pressure[i])
+		if has_colors: result_colors.append(colors[i])
+	var result := state.duplicate()
+	result.points = result_points
+	if has_pressure: result.size_pressure = result_pressure
+	if has_colors: result.color = result_colors
+	return result
+
+static func _average_spacing(points : PackedVector2Array) -> float:
+	if points.size() < 2:
+		return 1.0
+	var arc := arc_lengths(points)
+	return arc[-1] / float(points.size() - 1)
+
+## The path with points every [param spacing] canvas pixels along it (its ends kept).
+static func _resampled(path : PackedVector2Array, spacing : float) -> PackedVector2Array:
+	var result := PackedVector2Array([path[0]])
+	var carried := 0.0
+	for i in range(1, path.size()):
+		var a := path[i - 1]
+		var b := path[i]
+		var length := a.distance_to(b)
+		var at := spacing - carried
+		while at <= length:
+			result.append(a.lerp(b, at / length))
+			at += spacing
+		carried = length - (at - spacing)
+	if result[-1].distance_to(path[-1]) > spacing * 0.25:
+		result.append(path[-1])
+	else:
+		result[-1] = path[-1]
+	return result
+
+## While drawing: the path, and what the stroke becomes.
+func _draw_redraw(image_view : CanvasItem, line : float) -> void:
+	if _drag != DRAG.REDRAW or _redraw_target == null or _redraw_path.size() < 2:
+		return
+	var preview := redrawn_state(_redraw_target, _redraw_target.get_edit_state(), _redraw_path, _end_reach(_redraw_target))
+	if !preview.is_empty():
+		image_view.draw_polyline(preview.points, Color(0, 0, 0, 0.5), line * 3.0)
+		image_view.draw_polyline(preview.points, SELECTION_COLOR, line) # What it becomes
+	image_view.draw_polyline(_redraw_path, Color.WHITE, line)
+	var end_hit := closest_on_stroke(_redraw_target, _redraw_path[-1])
+	if _redraw_path[-1].distance_to(end_hit.point) <= _end_reach(_redraw_target):
+		image_view.draw_circle(end_hit.point, _handle_radius() * 0.6, SELECTION_COLOR) # Lands back here

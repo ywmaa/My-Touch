@@ -398,6 +398,13 @@ static func register_all(r):
 		func(a): return stroke_add_point(a)) \
 		.with_result("[stroke index, new point index]") \
 		.with_examples(["stroke_edit.select indices=0; stroke_edit.add_point x=100 y=50"])
+	r.register("stroke_edit.redraw", "Redraws a part of a stroke (like drawing over it in Stroke Edit's Redraw mode), one undo step: the path starts on the stroke and replaces the part up to where it comes back onto it; ending away from the stroke replaces the stroke's end it heads for. Width and color run from one side of the cut to the other.",
+		[MTCommand.param("stroke", "int", "the stroke's index (see stroke_edit.list)"),
+		MTCommand.param("points", "string", "the path on the canvas: \"x,y x,y ...\", starting on the stroke"),
+		MTCommand.param("reach", "float", "how near the stroke (canvas pixels) the path must end to come back onto it (-1: half the width + 10)", -1.0)],
+		func(a): return stroke_redraw(a)) \
+		.with_result("how many points the stroke has now") \
+		.with_examples(["stroke_edit.redraw stroke=0 points=\"100,100 150,60 200,100\""])
 	r.register("stroke_edit.delete_points", "Deletes the selected points (stroke_edit.select_points), one undo step. A stroke left with fewer than two points is deleted.", [],
 		func(_a): return stroke_delete_points()).with_result("how many strokes the layer has now")
 	r.register("stroke_edit.smooth", "Evens out the selected points (fading out over the falloff), or the whole selected strokes when no point is selected; the ends stay. One undo step.",
@@ -1068,6 +1075,26 @@ static func stroke_add_point(a : Dictionary):
 	tool.edit_mode = tool.EDIT_MODE.POINTS
 	var index : int = tool.insert_point(best, pos)
 	return [tool.layer.strokes.find(best), index]
+
+static func stroke_redraw(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var stroke = _stroke_by_index(tool, a.stroke)
+	if stroke is Dictionary: return stroke
+	var path := PackedVector2Array()
+	for pair in str(a.points).split(" ", false):
+		var v := pair.split_floats(",")
+		if v.size() != 2:
+			return MTCommand.fail("points is \"x,y x,y ...\"")
+		path.append(Vector2(v[0], v[1]))
+	if path.size() < 2:
+		return MTCommand.fail("The path needs two points or more")
+	if !tool._hits(stroke, path[0], maxf(a.reach, 10.0)):
+		return MTCommand.fail("The path doesn't start on stroke %d" % a.stroke)
+	var reach : float = a.reach if a.reach >= 0.0 else stroke.size * 0.5 + 10.0
+	if !tool.redraw(stroke, path, reach):
+		return MTCommand.fail("Nothing to redraw (the stroke has no line or the path is too short)")
+	return stroke.points.size()
 
 static func stroke_delete_points():
 	var tool = _stroke_edit_tool()

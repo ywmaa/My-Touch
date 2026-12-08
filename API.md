@@ -1581,6 +1581,22 @@ Returns: {points: [[x, y, pressure]], selected: [indices]}
 stroke_edit.points stroke=0
 ```
 
+#### `stroke_edit.redraw`
+
+Redraws a part of a stroke (like drawing over it in Stroke Edit's Redraw mode), one undo step: the path starts on the stroke and replaces the part up to where it comes back onto it; ending away from the stroke replaces the stroke's end it heads for. Width and color run from one side of the cut to the other.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `stroke` | int | required | the stroke's index (see stroke_edit.list) |
+| `points` | string | required | the path on the canvas: "x,y x,y ...", starting on the stroke |
+| `reach` | float | -1.0 | how near the stroke (canvas pixels) the path must end to come back onto it (-1: half the width + 10) |
+
+Returns: how many points the stroke has now
+
+```
+stroke_edit.redraw stroke=0 points="100,100 150,60 200,100"
+```
+
 #### `stroke_edit.select`
 
 Selects strokes of the active Vector Brush layer for the Stroke Edit tool (and makes it the current tool): by index (see stroke_edit.list), the top one at a point, or the ones a box touches. Then stroke_edit.set (color, size, opacity), stroke_edit.transform, stroke_edit.delete or stroke_edit.duplicate change them.
@@ -1627,7 +1643,7 @@ _accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `edit_mode` | enum: Strokes / Points |  | Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points (N again switches) |
+| `edit_mode` | enum: Strokes / Points / Redraw |  | Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it (N again: the next mode) |
 
 #### `stroke_edit.smooth`
 

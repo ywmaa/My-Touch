@@ -461,7 +461,9 @@ Projects and history:
     falloff; Ctrl+click adds a point, Delete removes points, Smooth evens out the selected points
     (or whole strokes). Commands: `stroke_edit.points / select_points / transform_points /
     add_point / delete_points / smooth`. `ToolBase.shortcut_repeated` for "the shortcut again".
-  - Part 3, redraw over a part of a stroke to replace it.
+  - ✅ Part 3, redraw (2026-12-08): Redraw mode in Stroke Edit (N a third time). Draw starting on
+    a stroke: the part up to where the drawing comes back onto it is replaced; ending away
+    replaces the end it heads for. Width and color run across the cut. `stroke_edit.redraw`.
   - Part 4, width along a stroke (thinner / thicker at points).
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
