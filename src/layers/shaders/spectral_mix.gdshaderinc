@@ -196,6 +196,13 @@ float spectral_km(float ks) {
 	return 1.0 + ks - sqrt(ks * ks + 2.0 * ks);
 }
 
+vec3 spectral_xyz_to_linear(vec3 xyz) {
+	return vec3(
+		dot(vec3(3.2409699419045200, -1.537383177570090, -0.4986107602930030), xyz),
+		dot(vec3(-0.9692436362808790, 1.875967501507720, 0.0415550574071756), xyz),
+		dot(vec3(0.0556300796969936, -0.203976958888976, 1.0569715142428700), xyz));
+}
+
 // color1 and color2 (sRGB, straight) mixed as paints: t = 0 is color1, 1 is color2.
 vec3 spectral_mix(vec3 color1, vec3 color2, float t) {
 	if (t <= 0.0) {
@@ -215,15 +222,22 @@ vec3 spectral_mix(vec3 color1, vec3 color2, float t) {
 	float concentration2 = t * t * luminance2;
 	float total = concentration1 + concentration2;
 	vec3 xyz = vec3(0.0);
+	// Each color's own curve back to a color: the curves only come close (saturated colors are off a
+	// little), so the mix is corrected by how far off each one is. Else a color mixed with itself
+	// comes out another color, and paint mixed again and again (smudge, wet paint) drifts.
+	vec3 xyz1 = vec3(0.0);
+	vec3 xyz2 = vec3(0.0);
 	for (int i = 0; i < 38; i++) {
-		float ks = spectral_ks(spectral_reflectance(wcmy1, rgb1, i)) * concentration1
-			+ spectral_ks(spectral_reflectance(wcmy2, rgb2, i)) * concentration2;
+		float r1 = spectral_reflectance(wcmy1, rgb1, i);
+		float r2 = spectral_reflectance(wcmy2, rgb2, i);
+		float ks = spectral_ks(r1) * concentration1 + spectral_ks(r2) * concentration2;
 		xyz += spectral_km(ks / total) * SPECTRAL_CMF[i];
+		xyz1 += r1 * SPECTRAL_CMF[i];
+		xyz2 += r2 * SPECTRAL_CMF[i];
 	}
-	vec3 lrgb = vec3(
-		dot(vec3(3.2409699419045200, -1.537383177570090, -0.4986107602930030), xyz),
-		dot(vec3(-0.9692436362808790, 1.875967501507720, 0.0415550574071756), xyz),
-		dot(vec3(0.0556300796969936, -0.203976958888976, 1.0569715142428700), xyz));
+	vec3 off1 = vec3(spectral_uncompand(color1.r), spectral_uncompand(color1.g), spectral_uncompand(color1.b)) - spectral_xyz_to_linear(xyz1);
+	vec3 off2 = vec3(spectral_uncompand(color2.r), spectral_uncompand(color2.g), spectral_uncompand(color2.b)) - spectral_xyz_to_linear(xyz2);
+	vec3 lrgb = spectral_xyz_to_linear(xyz) + mix(off1, off2, concentration2 / total);
 	return clamp(vec3(spectral_compand(lrgb.r), spectral_compand(lrgb.g), spectral_compand(lrgb.b)), 0.0, 1.0);
 }
 

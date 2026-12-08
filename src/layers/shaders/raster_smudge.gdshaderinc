@@ -28,6 +28,7 @@ uniform vec4 load_color = vec4(0.0); // Premultiplied
 uniform float paint_load = 0.0;
 uniform float pickup = -1.0; // How much of the paint under it the brush takes up per dab (-1: all, smudging)
 uniform bool pigment = false;
+uniform bool smear_alpha = true; // Transparency mixes as a color does (else only paint mixes)
 
 #ifdef READS_PIXELS
 // The pixels as the dabs before this one left them (a BackBufferCopy of this spot before each dab).
@@ -83,10 +84,11 @@ vec4 mix_paint(vec4 x, vec4 y, float t, bool as_paint) {
 	return vec4(spectral_mix(x.rgb / x.a, y.rgb / y.a, from_y / alpha) * alpha, alpha);
 }
 
-// A brush loaded with paint (the wet brush) always lays paint down: what it carries is the paints
-// mixed (in proportion to how much of each) at full coverage; empty canvas doesn't thin it.
+// A brush loaded with paint (the wet brush) without smear_alpha always lays paint down: what it
+// carries is the paints mixed (in proportion to how much of each) at full coverage; empty canvas
+// doesn't thin it. With smear_alpha it does (reloading brings the coverage back).
 vec4 loaded(vec4 carried) {
-	if (paint_load <= 0.0 || carried.a <= 0.0001) {
+	if (paint_load <= 0.0 || smear_alpha || carried.a <= 0.0001) {
 		return carried;
 	}
 	return vec4(carried.rgb / carried.a, 1.0);
@@ -100,11 +102,17 @@ vec4 reload(vec4 carried, bool as_paint) {
 // What a dab lays down where the paint [here] is, the brush carrying [carried]: wet paint (the wet
 // brush) mixes with the paint it lands on (more the wetter: pickup); smudging lays down what it carries.
 vec4 laid(vec4 here, vec4 carried, bool as_paint) {
-	if (paint_load <= 0.0 || here.a <= 0.0001 || carried.a <= 0.0001) {
+	if (paint_load <= 0.0) {
+		return carried;
+	}
+	if (smear_alpha) { // Empty canvas mixes in too: the paint thins
+		return mix_paint(carried, here, 0.75 * max(pickup, 0.0), as_paint);
+	}
+	if (here.a <= 0.0001 || carried.a <= 0.0001) {
 		return carried;
 	}
 	// The same all over the dab (scaled by the tip's shape, the dab's edges would show)
-	return loaded(mix_paint(carried, here, 0.8 * max(pickup, 0.0) * here.a, as_paint));
+	return loaded(mix_paint(carried, here, 0.75 * max(pickup, 0.0) * here.a, as_paint));
 }
 
 // The paint the brush carries to [at] (this dab's pixel), [shape] being the tip there. At each dab
@@ -132,25 +140,33 @@ vec4 carried_paint(vec2 at, float shape) {
 
 // The two draws make out = here * (1 - a) + added. Mixing as light, added is picked * a. With pigment,
 // out is to be the pigment mix of here (the pixels as they are: READS_PIXELS) and the picked paint.
-// added can't be below 0 (rarely needed: here * (1 - a) is dark).
+// added can't be below 0 (rarely needed: here * (1 - a) is dark). Smudging without smear_alpha aims at
+// the mix with here's coverage.
 vec4 added_paint(vec4 here, vec4 picked, float a) {
-	if (!pigment) {
+	if (!pigment && (smear_alpha || paint_load > 0.0)) {
 		return picked * a;
 	}
-	return max(mix_paint(here, picked, a, true) - here * (1.0 - a), vec4(0.0));
+	vec4 target = mix_paint(here, picked, a, true);
+	if (!smear_alpha && paint_load <= 0.0) {
+		// Smudging without smear_alpha: the colors mix, each pixel keeps its coverage
+		target = target.a > 0.0001 ? vec4(target.rgb / target.a * here.a, here.a) : here;
+	}
+	return max(target - here * (1.0 - a), vec4(0.0));
 }
 
 // The paint under this pixel of the dab now: the copy, without this frame's earlier dabs, or with
-// READS_PIXELS the pixels as they are (their transparency, if it can't be read, at least the copy's
-// and the color's: premultiplied, no channel is above it).
+// READS_PIXELS the pixels as they are. Where their transparency can't be read (screen_alpha false),
+// only where the copy is opaque (dabs over paint keep it opaque): guessing it from the color made
+// paint mixed over empty canvas drift brighter. Elsewhere the copy (over empty canvas it has nothing,
+// and the dab then just covers).
 vec4 paint_here(vec2 screen_uv) {
 	vec4 copy = sample_pixels(layer_position);
 #ifdef READS_PIXELS
 	vec4 now = texture(screen_pixels, screen_uv);
-	if (!screen_alpha) {
-		now.a = max(copy.a, max(now.r, max(now.g, now.b)));
+	if (screen_alpha) {
+		return now;
 	}
-	return now;
+	return copy.a > 0.996 ? vec4(now.rgb, 1.0) : copy;
 #else
 	return copy;
 #endif

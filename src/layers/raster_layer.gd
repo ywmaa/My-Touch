@@ -626,6 +626,9 @@ var _paint_load := 0.0
 var _wet := false
 ## How much of the paint under it the brush takes up per dab (-1: all of it, smudging).
 var _pickup := -1.0
+## Transparency mixes as a color does (else only paint mixes: smudging keeps the coverage, wet
+## paint stays solid).
+var _smear_alpha := true
 var _load_color := Color(0, 0, 0, 0) # Premultiplied
 var _smudge_shape := {}
 ## The last dab drawn, [place in the layer's own space, amount] ([] for none yet): its result is in
@@ -635,8 +638,9 @@ const SMUDGE_MAX_CHAIN := 16 # (As in raster_smudge.gdshaderinc)
 
 ## Starts a smudge stroke (begin_stroke with options.smudge). options: smudge_strength (how much
 ## of the picked-up paint each dab lays down), paint_load and load_color (the brush's own paint
-## mixed into what it carries), wet (the wet brush: each dab's color is the paint loaded in),
-## pigment (mix as paints).
+## mixed into what it carries), wet (the wet brush: each dab's color is the paint loaded in), pickup
+## (how much of the paint under it the brush takes up per dab), smear_alpha (transparency mixes as a
+## color does), pigment (mix as paints).
 func _begin_smudge(hardness : float, tip : Texture2D, pixel_hard : bool, options : Dictionary) -> void:
 	_get_stroke_buffer(pixels.size) # (Makes the white texture for round tips)
 	_smudge_id += 1
@@ -652,6 +656,7 @@ func _begin_smudge(hardness : float, tip : Texture2D, pixel_hard : bool, options
 	_paint_load = clampf(options.get("paint_load", 0.0), 0.0, 1.0)
 	_wet = options.get("wet", false)
 	_pickup = options.get("pickup", -1.0)
+	_smear_alpha = options.get("smear_alpha", true)
 	var load : Color = options.get("load_color", Color(0, 0, 0, 0))
 	_load_color = Color(load.r * load.a, load.g * load.a, load.b * load.a, load.a)
 	_dab_texture = tip if tip else _white
@@ -721,6 +726,7 @@ func _flush_smudge() -> void:
 			material.set_shader_parameter("load_color", Color(dab[1].r, dab[1].g, dab[1].b, 1.0) if _wet else _load_color)
 			material.set_shader_parameter("paint_load", _paint_load)
 			material.set_shader_parameter("pickup", _pickup)
+			material.set_shader_parameter("smear_alpha", _smear_alpha)
 			material.set_shader_parameter("pigment", _stroke_pigment)
 			material.set_shader_parameter("screen_alpha", screen_alpha)
 			for key in _smudge_shape:

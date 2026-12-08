@@ -80,6 +80,22 @@ var smudge_strength := 0.6
 ## and mixes it into its own (on the canvas and in the brush), like wet paint; 1 is very wet. Pigment
 ## mixing mixes them as paints.
 var wetness := 0.0
+## Smudge and wet paint (Draw with Wetness): whether transparency mixes as a color does (Krita's
+## Smear alpha). On, smudging drags empty canvas into paint and paint into empty space, and wet paint
+## thins over empty canvas. Off, only paint mixes: smudge keeps each pixel's coverage (it moves the
+## colors), wet paint stays solid. Smudge and wet paint each keep their own (see the two below).
+var smear_transparency : bool:
+	get:
+		return smudge_smear_transparency if brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE else wet_smear_transparency
+	set(value):
+		if brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE:
+			smudge_smear_transparency = value
+		else:
+			wet_smear_transparency = value
+## Smear transparency for Smudge.
+var smudge_smear_transparency := true
+## Smear transparency for wet paint.
+var wet_smear_transparency := false
 enum E_SHADING_AREA { CONTIGUOUS, GLOBAL } # Only append (presets store the index)
 ## Shading: the stroke paints only on the color it starts on, as the canvas shows it: the connected
 ## area of that color (Contiguous) or that color everywhere (Global).
@@ -140,6 +156,7 @@ func get_inspector_properties():
 	if brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE:
 		PropertiesGroups.insert(1, "Smudge")
 		PropertiesToShow["smudge_strength:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Smudge"
+		PropertiesToShow["smear_transparency"] = "Smudge"
 		PropertiesToShow["pigment_mixing"] = "Smudge"
 	if brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP:
 		PropertiesGroups.insert(1, "Normal map")
@@ -167,6 +184,7 @@ func get_inspector_properties():
 		PropertiesToShow["pigment_mixing"] = "Color"
 	if brush_type == E_BRUSH_TYPE.BRUSH_DRAW:
 		PropertiesToShow["wetness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Color"
+		PropertiesToShow["smear_transparency"] = "Color"
 	if brush_shape == E_BRUSH_SHAPE.BRUSH_LINE:
 		PropertiesToShow["ruler_mode"] = "Pencil"
 		PropertiesToShow["jaggies_removal"] = "Pencil"
@@ -336,7 +354,8 @@ func _start_raster_stroke(start_pos : Vector2):
 			{"pigment": pigment_mixing and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE],
 			"shading": brush_type == E_BRUSH_TYPE.BRUSH_SHADING,
 			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE or wet,
-			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.02 + 0.3 * (1.0 - wetness) if wet else 0.0, "pickup": wetness if wet else -1.0,
+			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.06 + 0.3 * (1.0 - wetness) if wet else 0.0, "pickup": 0.8 * wetness if wet else -1.0,
+			"smear_alpha": smear_transparency,
 			"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
 	_distance_to_next_dab = 0.0
@@ -625,6 +644,7 @@ func get_property_descriptions() -> Dictionary:
 		"shading_area": "shading: the color area the stroke stays in, from where it starts: Contiguous (the connected area of that color) or Global (that color everywhere)",
 		"shading_tolerance": "shading: how different a color can be and still be in the area (0 exact, 1 everything)",
 		"wetness": "draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint)",
+		"smear_transparency": "smudge and wet paint: transparency mixes as a color does (smudging drags empty canvas into paint and paint into empty space, wet paint thins over empty canvas); off, only paint mixes (smudge keeps each pixel's coverage, wet paint stays solid). Smudge and wet paint each keep their own, on for smudge and off for wet paint at first",
 		"smudge_strength": "smudge: how much of the paint it picks up each dab lays down (1 drags it all the way, low blends lightly)",
 		"brush_shape": "Circle: round tip (see hardness); Texture: the brush texture as the tip; Line: hard pixels (pencil)",
 		"brushsize": "tip diameter in canvas pixels",
@@ -660,7 +680,7 @@ const PRESETS_PATH := "user://brush_presets.cfg"
 ## Settings a preset keeps.
 const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness", "opacity", "flow",
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
-	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance", "wetness"]
+	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance", "wetness", "smudge_smear_transparency", "wet_smear_transparency"]
 
 ## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
 var preset : int = 0:

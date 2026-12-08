@@ -455,6 +455,14 @@ Projects and history:
     at the pigment mix of the pixels as the frame's earlier dabs left them (a BackBufferCopy per
     dab: the screen texture loses transparency on the Mobile renderer, so it comes from the copy).
     Before, each dab replaced the pixels from the frame's copy, so its soft edge showed as rings.
+  - ✅ **Smear transparency** (2026-12-08, as Krita's Smear alpha): Smudge and wet paint get a switch for
+    whether transparency mixes as a color does. On (Smudge's default) smudging drags empty canvas into
+    paint and paint into empty space, and wet paint thins over empty canvas; off (wet paint's default)
+    only paint mixes: smudge keeps each pixel's coverage, wet paint stays solid. Also: wet paint with
+    Pigment mixing drifted over empty canvas (rings, a brighter color): the pigment mix doesn't give
+    a color back exactly when mixing it with itself (now corrected in the mix), and the color under a
+    dab was guessed from the screen copy whose transparency Mobile loses (now only over paint).
+    Wetness 1 kept almost none of the brush's color: it now keeps some.
   - ✅ **Big brushes, first pass** (2026-12-08, measured on the desktop; no phone at hand): each painting
     shader is drawn once when the first Paint layer is made (the first stroke of each brush type
     stalled ~30 ms on a desktop while it compiled); smudge and wet strokes copy only the area the
