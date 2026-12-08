@@ -20,12 +20,15 @@ extends ToolBase
 ## replaces the part between where you started and where you came back onto it. Ending away from
 ## the stroke replaces its end, the way you drew.
 ##
+## Width mode (N a fourth time): press on a stroke and drag up to make it thicker there, down to
+## make it thinner, fading out over Falloff along the stroke.
+##
 ## Erase strokes and gradients aren't picked (they're cuts and backgrounds). A fill moves with the
 ## selection but keeps its shape (its mask isn't turned or scaled), and so does the clip of strokes
 ## drawn inside a pixel selection.
 
-enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE, POINTS, POINT_BOX, REDRAW }
-enum EDIT_MODE { STROKES, POINTS, REDRAW }
+enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE, POINTS, POINT_BOX, REDRAW, WIDTH }
+enum EDIT_MODE { STROKES, POINTS, REDRAW, WIDTH }
 
 const HANDLE_RADIUS_MOUSE := 6.0
 const HANDLE_RADIUS_TOUCH := 14.0
@@ -126,7 +129,7 @@ var stroke_opacity : float:
 		_change_selection("Stroke Opacity", fade, UndoRedo.MERGE_ENDS)
 
 ## Strokes: select, move, turn and scale whole strokes. Points: reshape the selected strokes.
-## Redraw: draw over a part of a stroke to replace it.
+## Redraw: draw over a part of a stroke to replace it. Width: drag up / down on a stroke to thicken / thin it there.
 var edit_mode : int = EDIT_MODE.STROKES:
 	set(value):
 		if value == edit_mode:
@@ -156,9 +159,10 @@ func get_inspector_properties():
 	var groups : Array[String] = []
 	var properties := {}
 	groups.append("Edit")
-	properties["edit_mode,Strokes,Points,Redraw"] = "Edit"
-	if edit_mode == EDIT_MODE.POINTS:
+	properties["edit_mode,Strokes,Points,Redraw,Width"] = "Edit"
+	if edit_mode in [EDIT_MODE.POINTS, EDIT_MODE.WIDTH]:
 		properties["falloff:minvalue:0.0:maxvalue:1000.0:step:1.0"] = "Edit"
+	if edit_mode == EDIT_MODE.POINTS:
 		properties["smooth_strength:minvalue:1:maxvalue:100:step:1"] = "Edit"
 		if !selected.is_empty():
 			properties["smooth_function"] = "Edit"
@@ -176,8 +180,8 @@ func get_property_descriptions() -> Dictionary:
 		"stroke_color": "the selected strokes' color (each point keeps its transparency)",
 		"stroke_size": "the selected strokes' width in canvas pixels (pressure still thins them along the way)",
 		"stroke_opacity": "the selected strokes' opacity: the most opaque point gets this, fades along a stroke are kept",
-		"edit_mode": "Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it (N again: the next mode)",
-		"falloff": "Points mode: how far along a stroke (canvas pixels) a drag still pulls neighboring points, fading out; 0 moves only the grabbed or selected points",
+		"edit_mode": "Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it; Width: drag up / down on a stroke to thicken / thin it there (N again: the next mode)",
+		"falloff": "Points and Width modes: how far along a stroke (canvas pixels) a drag still reaches, fading out; 0 changes only the grabbed or selected points",
 		"smooth_strength": "Points mode: rounds of averaging each point with its neighbors when smoothing",
 	}
 
@@ -186,7 +190,7 @@ func get_property_descriptions() -> Dictionary:
 func owns_edit_keys() -> bool:
 	return !selected.is_empty() and ToolsManager.current_tool == self
 
-## N while this tool is already current: the next mode (Strokes, Points, Redraw).
+## N while this tool is already current: the next mode (Strokes, Points, Redraw, Width).
 func shortcut_repeated() -> void:
 	edit_mode = (edit_mode + 1) % EDIT_MODE.size()
 
@@ -276,6 +280,9 @@ func _press(pos : Vector2) -> void:
 	if edit_mode == EDIT_MODE.REDRAW:
 		_press_redraw(pos)
 		return
+	if edit_mode == EDIT_MODE.WIDTH:
+		_press_width(pos)
+		return
 	# A handle of the selection's box first, then a stroke, then empty space (a box)
 	var handle := _handle_at(pos)
 	if handle != DRAG.NONE:
@@ -307,6 +314,9 @@ func _drag_frame() -> void:
 		_end_drag(pos, dragged)
 		return
 	match _drag:
+		DRAG.WIDTH:
+			if dragged:
+				_apply_width(pos)
 		DRAG.REDRAW:
 			if _redraw_path.is_empty() or pos.distance_to(_redraw_path[-1]) >= view_scale:
 				_redraw_path.append(pos)
@@ -327,6 +337,9 @@ func _end_drag(pos : Vector2, dragged : bool) -> void:
 	tool_active = false
 	started_by_touch = false
 	match kind:
+		DRAG.WIDTH:
+			if dragged:
+				_record("Change Width", _before)
 		DRAG.REDRAW:
 			_redraw_path.append(pos)
 			redraw(_redraw_target, _redraw_path, _end_reach(_redraw_target))
@@ -694,6 +707,9 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 		return
 	if edit_mode == EDIT_MODE.REDRAW:
 		_draw_redraw(image_view, line)
+		return
+	if edit_mode == EDIT_MODE.WIDTH:
+		_draw_points(image_view, line, false)
 		return
 	if selected.is_empty():
 		return
@@ -1082,7 +1098,7 @@ static func smoothed(points : PackedVector2Array, weights : PackedFloat32Array, 
 
 ## The selected strokes' points: squares, the selected ones filled, the ones a drag pulls tinted by
 ## how much they follow, and the falloff around the pointer over a stroke.
-func _draw_points(image_view : CanvasItem, line : float) -> void:
+func _draw_points(image_view : CanvasItem, line : float, squares := true) -> void:
 	var weights : Dictionary = _grab if !_grab.is_empty() else selection_weights()
 	var dot := 2.5 * view_scale
 	var spacing := 6.0 * view_scale # Dense brush points: not every one gets a square
@@ -1101,11 +1117,11 @@ func _draw_points(image_view : CanvasItem, line : float) -> void:
 				last_drawn = point
 			elif weight > 0.01:
 				image_view.draw_circle(point, dot, Color(1.0, 0.6, 0.15, 0.25 + 0.75 * weight))
-			elif i == 0 or i == stroke.points.size() - 1 or point.distance_to(last_drawn) >= spacing:
+			elif squares and (i == 0 or i == stroke.points.size() - 1 or point.distance_to(last_drawn) >= spacing):
 				image_view.draw_rect(Rect2(point - Vector2.ONE * dot, Vector2.ONE * dot * 2.0), Color(0, 0, 0, 0.6))
 				image_view.draw_rect(Rect2(point - Vector2.ONE * (dot - line * 0.5), Vector2.ONE * (dot - line * 0.5) * 2.0), Color.WHITE)
 				last_drawn = point
-	if _drag == DRAG.NONE and falloff > 0.0 and _hover and selected.has(_hover):
+	if _drag == DRAG.NONE and falloff > 0.0 and _hover and (selected.has(_hover) or !squares):
 		image_view.draw_arc(ToolsManager.current_mouse_position, falloff, 0.0, TAU, 48, Color(1.0, 0.6, 0.15, 0.6), line)
 
 # -----------------------------------------------------------------------
@@ -1253,3 +1269,57 @@ func _draw_redraw(image_view : CanvasItem, line : float) -> void:
 	var end_hit := closest_on_stroke(_redraw_target, _redraw_path[-1])
 	if _redraw_path[-1].distance_to(end_hit.point) <= _end_reach(_redraw_target):
 		image_view.draw_circle(end_hit.point, _handle_radius() * 0.6, SELECTION_COLOR) # Lands back here
+
+# -----------------------------------------------------------------------
+#              Width mode: thicker / thinner along a stroke
+# -----------------------------------------------------------------------
+
+## Screen pixels of dragging that double (up) or halve (down) the width at the grabbed place.
+const WIDTH_DRAG_DOUBLING := 80.0
+
+func _press_width(pos : Vector2) -> void:
+	var target := _selected_stroke_at(pos)
+	if target == null:
+		target = stroke_at(pos)
+	if target == null or !has_editable_points(target):
+		return
+	if !selected.has(target):
+		_set_selection([target])
+	_begin_points_drag(DRAG.WIDTH, {target: _grab_weights(target, pos)})
+
+func _apply_width(pos : Vector2) -> void:
+	var factor := pow(2.0, -(pos.y - _drag_start.y) / view_scale / WIDTH_DRAG_DOUBLING)
+	for stroke in _grab:
+		stroke.set_edit_state(widened_state(_before[stroke], _grab[stroke], factor))
+
+## A stroke's edit state with its width times [param factor] at each point, as much as the point's
+## weight. The pressure along the stroke can't go over 1: when it would, the stroke's size grows and
+## every point's pressure shrinks to match, so the rest of the stroke keeps its width.
+static func widened_state(state : Dictionary, weights : PackedFloat32Array, factor : float) -> Dictionary:
+	var result := state.duplicate()
+	var count := (state.points as PackedVector2Array).size()
+	var pressure : PackedFloat32Array = (state.size_pressure as PackedFloat32Array).duplicate()
+	var old_size := pressure.size()
+	pressure.resize(count)
+	for i in range(old_size, count):
+		pressure[i] = 1.0 # (Strokes without pressure: full width everywhere)
+	var most := 0.0
+	for i in count:
+		var weight := weights[i] if i < weights.size() else 0.0
+		pressure[i] = maxf(pressure[i] * lerpf(1.0, factor, weight), 0.0)
+		most = maxf(most, pressure[i])
+	var size : float = state.size
+	if most > 1.0:
+		for i in count:
+			pressure[i] /= most
+		size *= most
+	result.size_pressure = pressure
+	result.size = size
+	return result
+
+## Thickens (factor > 1) or thins a stroke around the place nearest a canvas position, fading out
+## over the falloff, as one undo step (commands).
+func change_width(stroke : Stroke, pos : Vector2, factor : float) -> void:
+	var before := {stroke: stroke.get_edit_state()}
+	stroke.set_edit_state(widened_state(before[stroke], _grab_weights(stroke, pos), factor))
+	_record("Change Width", before)

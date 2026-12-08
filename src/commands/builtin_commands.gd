@@ -385,14 +385,15 @@ static func register_all(r):
 		func(a): return stroke_select_points(a)) \
 		.with_result("the selected point indices of that stroke") \
 		.with_examples(["stroke_edit.select_points stroke=0 indices=10-14", "stroke_edit.select_points stroke=2 box=\"40,40,30,30\""])
-	r.register("stroke_edit.transform_points", "Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (stroke_edit.set falloff=..., 0: only the selected ones). Turning and scaling go around the selected points' middle.",
+	r.register("stroke_edit.transform_points", "Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (0: only the selected ones). Turning and scaling go around the selected points' middle.",
 		[MTCommand.param("dx", "float", "move right by this many canvas pixels", 0.0),
 		MTCommand.param("dy", "float", "move down by this many canvas pixels", 0.0),
 		MTCommand.param("angle", "float", "turn clockwise by this many degrees", 0.0),
-		MTCommand.param("scale", "float", "scale by this factor", 1.0, {"min": 0.01})],
+		MTCommand.param("scale", "float", "scale by this factor", 1.0, {"min": 0.01}),
+		MTCommand.param("falloff", "float", "how far along the stroke (canvas pixels) it reaches, fading out (-1: the falloff setting, 0: only there)", -1.0)],
 		func(a): return stroke_transform_points(a)) \
 		.with_result("the selected points' new positions [[x, y]]") \
-		.with_examples(["stroke_edit.set falloff=60; stroke_edit.transform_points dy=-30"])
+		.with_examples(["stroke_edit.select_points stroke=0 indices=20; stroke_edit.transform_points dy=-30 falloff=60"])
 	r.register("stroke_edit.add_point", "Adds a point on the line of a selected stroke, where it's nearest to a canvas position (like Ctrl+click in Points mode); the new point becomes the selected one.",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y")],
 		func(a): return stroke_add_point(a)) \
@@ -405,6 +406,14 @@ static func register_all(r):
 		func(a): return stroke_redraw(a)) \
 		.with_result("how many points the stroke has now") \
 		.with_examples(["stroke_edit.redraw stroke=0 points=\"100,100 150,60 200,100\""])
+	r.register("stroke_edit.width", "Makes a stroke thicker (factor > 1) or thinner around the place nearest a canvas point, fading out over the falloff along the stroke, like dragging in Stroke Edit's Width mode. One undo step.",
+		[MTCommand.param("stroke", "int", "the stroke's index (see stroke_edit.list)"),
+		MTCommand.param("x", "float", "canvas x of the place"), MTCommand.param("y", "float", "canvas y of the place"),
+		MTCommand.param("factor", "float", "width times this there (2: twice as thick, 0.5: half, 0: down to nothing)", 2.0, {"min": 0.0}),
+		MTCommand.param("falloff", "float", "how far along the stroke (canvas pixels) it reaches, fading out (-1: the falloff setting, 0: only there)", -1.0)],
+		func(a): return stroke_width(a)) \
+		.with_result("the stroke's widths along it: [width at each point]") \
+		.with_examples(["stroke_edit.width stroke=0 x=200 y=100 factor=3 falloff=50"])
 	r.register("stroke_edit.delete_points", "Deletes the selected points (stroke_edit.select_points), one undo step. A stroke left with fewer than two points is deleted.", [],
 		func(_a): return stroke_delete_points()).with_result("how many strokes the layer has now")
 	r.register("stroke_edit.smooth", "Evens out the selected points (fading out over the falloff), or the whole selected strokes when no point is selected; the ends stay. One undo step.",
@@ -1049,9 +1058,12 @@ static func stroke_transform_points(a : Dictionary):
 	if tool is Dictionary: return tool
 	if tool.selected_points.is_empty():
 		return MTCommand.fail("No points selected (stroke_edit.select_points)")
+	var setting : float = tool.falloff
+	if a.falloff >= 0.0: tool.falloff = a.falloff
 	tool.transform_points(func(pivot : Vector2) -> Transform2D:
 		return Transform2D(0.0, Vector2(a.dx, a.dy)) * Transform2D(0.0, pivot) \
 			* Transform2D(deg_to_rad(a.angle), Vector2(a.scale, a.scale), 0.0, Vector2.ZERO) * Transform2D(0.0, -pivot))
+	tool.falloff = setting
 	var result : Array = []
 	for stroke in tool.selected_points:
 		for i in tool.selected_points[stroke]:
@@ -1095,6 +1107,20 @@ static func stroke_redraw(a : Dictionary):
 	if !tool.redraw(stroke, path, reach):
 		return MTCommand.fail("Nothing to redraw (the stroke has no line or the path is too short)")
 	return stroke.points.size()
+
+static func stroke_width(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var stroke = _stroke_by_index(tool, a.stroke)
+	if stroke is Dictionary: return stroke
+	var setting : float = tool.falloff
+	if a.falloff >= 0.0: tool.falloff = a.falloff
+	tool.change_width(stroke, Vector2(a.x, a.y), a.factor)
+	tool.falloff = setting
+	var widths : Array = []
+	for p in stroke.size_pressure:
+		widths.append(snappedf(p * stroke.size, 0.01))
+	return widths
 
 static func stroke_delete_points():
 	var tool = _stroke_edit_tool()

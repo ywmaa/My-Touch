@@ -1643,7 +1643,7 @@ _accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `edit_mode` | enum: Strokes / Points / Redraw |  | Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it (N again: the next mode) |
+| `edit_mode` | enum: Strokes / Points / Redraw / Width |  | Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points; Redraw: draw over a part of a stroke to replace it; Width: drag up / down on a stroke to thicken / thin it there (N again: the next mode) |
 
 #### `stroke_edit.smooth`
 
@@ -1677,7 +1677,7 @@ stroke_edit.transform angle=90 scale=1.5
 
 #### `stroke_edit.transform_points`
 
-Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (stroke_edit.set falloff=..., 0: only the selected ones). Turning and scaling go around the selected points' middle.
+Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (0: only the selected ones). Turning and scaling go around the selected points' middle.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -1685,11 +1685,30 @@ Moves, turns and scales the selected points (stroke_edit.select_points) as one u
 | `dy` | float | 0.0 | move down by this many canvas pixels |
 | `angle` | float | 0.0 | turn clockwise by this many degrees |
 | `scale` | float (0.01 to ) | 1.0 | scale by this factor |
+| `falloff` | float | -1.0 | how far along the stroke (canvas pixels) it reaches, fading out (-1: the falloff setting, 0: only there) |
 
 Returns: the selected points' new positions [[x, y]]
 
 ```
-stroke_edit.set falloff=60; stroke_edit.transform_points dy=-30
+stroke_edit.select_points stroke=0 indices=20; stroke_edit.transform_points dy=-30 falloff=60
+```
+
+#### `stroke_edit.width`
+
+Makes a stroke thicker (factor > 1) or thinner around the place nearest a canvas point, fading out over the falloff along the stroke, like dragging in Stroke Edit's Width mode. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `stroke` | int | required | the stroke's index (see stroke_edit.list) |
+| `x` | float | required | canvas x of the place |
+| `y` | float | required | canvas y of the place |
+| `factor` | float (0.0 to ) | 2.0 | width times this there (2: twice as thick, 0.5: half, 0: down to nothing) |
+| `falloff` | float | -1.0 | how far along the stroke (canvas pixels) it reaches, fading out (-1: the falloff setting, 0: only there) |
+
+Returns: the stroke's widths along it: [width at each point]
+
+```
+stroke_edit.width stroke=0 x=200 y=100 factor=3 falloff=50
 ```
 
 ### tool
