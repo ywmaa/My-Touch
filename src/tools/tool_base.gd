@@ -50,6 +50,10 @@ func multi_touch_started():
 func owns_edit_keys() -> bool:
 	return false
 
+## The tool's shortcut pressed while it's already the current tool (e.g. Stroke Edit: Points mode).
+func shortcut_repeated() -> void:
+	pass
+
 func is_tool_disabled() -> bool:
 	return tool_disabled
 

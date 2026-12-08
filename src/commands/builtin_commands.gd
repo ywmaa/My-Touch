@@ -372,6 +372,38 @@ static func register_all(r):
 		func(_a): return stroke_selection_action("delete_selection")).with_result("how many strokes the layer has now")
 	r.register("stroke_edit.duplicate", "Copies the selected strokes in place, each just above its original; the copies become the selection (move them with stroke_edit.transform).", [],
 		func(_a): return stroke_selection_action("duplicate_selection")).with_result("the copies' indices")
+	r.register("stroke_edit.points", "The points of a stroke of the active Vector Brush layer: position, pressure (0..1 of the width) and whether each is selected (Points mode).",
+		[MTCommand.param("stroke", "int", "the stroke's index (see stroke_edit.list)")],
+		func(a): return stroke_points(a)) \
+		.with_result("{points: [[x, y, pressure]], selected: [indices]}") \
+		.with_examples(["stroke_edit.points stroke=0"])
+	r.register("stroke_edit.select_points", "Selects points of a stroke for reshaping (switches Stroke Edit to Points mode and selects the stroke): by index or range, or the ones in a canvas box. Then stroke_edit.transform_points, stroke_edit.smooth or stroke_edit.delete_points work on them.",
+		[MTCommand.param("stroke", "int", "the stroke's index (see stroke_edit.list)"),
+		MTCommand.param("indices", "string", "point indices and ranges, comma separated: \"0,4-9\" (see stroke_edit.points)", ""),
+		MTCommand.param("box", "string", "the points inside this canvas box: \"x,y,w,h\"", ""),
+		MTCommand.param("add", "bool", "add to the selected points instead of replacing them", false)],
+		func(a): return stroke_select_points(a)) \
+		.with_result("the selected point indices of that stroke") \
+		.with_examples(["stroke_edit.select_points stroke=0 indices=10-14", "stroke_edit.select_points stroke=2 box=\"40,40,30,30\""])
+	r.register("stroke_edit.transform_points", "Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (stroke_edit.set falloff=..., 0: only the selected ones). Turning and scaling go around the selected points' middle.",
+		[MTCommand.param("dx", "float", "move right by this many canvas pixels", 0.0),
+		MTCommand.param("dy", "float", "move down by this many canvas pixels", 0.0),
+		MTCommand.param("angle", "float", "turn clockwise by this many degrees", 0.0),
+		MTCommand.param("scale", "float", "scale by this factor", 1.0, {"min": 0.01})],
+		func(a): return stroke_transform_points(a)) \
+		.with_result("the selected points' new positions [[x, y]]") \
+		.with_examples(["stroke_edit.set falloff=60; stroke_edit.transform_points dy=-30"])
+	r.register("stroke_edit.add_point", "Adds a point on the line of a selected stroke, where it's nearest to a canvas position (like Ctrl+click in Points mode); the new point becomes the selected one.",
+		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y")],
+		func(a): return stroke_add_point(a)) \
+		.with_result("[stroke index, new point index]") \
+		.with_examples(["stroke_edit.select indices=0; stroke_edit.add_point x=100 y=50"])
+	r.register("stroke_edit.delete_points", "Deletes the selected points (stroke_edit.select_points), one undo step. A stroke left with fewer than two points is deleted.", [],
+		func(_a): return stroke_delete_points()).with_result("how many strokes the layer has now")
+	r.register("stroke_edit.smooth", "Evens out the selected points (fading out over the falloff), or the whole selected strokes when no point is selected; the ends stay. One undo step.",
+		[MTCommand.param("rounds", "int", "rounds of averaging each point with its neighbors (-1: the smooth_strength setting)", -1)],
+		func(a): return stroke_smooth(a)) \
+		.with_examples(["stroke_edit.select indices=0; stroke_edit.smooth rounds=20"])
 	r.register("bucket.fill", "Fills the area under a point (as the canvas shows it) with a color, on the active paint layer. Uses the bucket settings (bucket.set: tolerance, grow, fill_mode).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("color", "color", "fill color (empty: the bucket's color)", ""),
@@ -960,6 +992,98 @@ static func stroke_transform(a : Dictionary):
 	tool._record("Transform Strokes", before)
 	var bounds : Rect2 = tool.selection_bounds()
 	return [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]
+
+static func _stroke_by_index(tool, index : int):
+	if index < 0 or index >= tool.layer.strokes.size():
+		return MTCommand.fail("No stroke %d (the layer has %d)" % [index, tool.layer.strokes.size()])
+	var stroke : Stroke = tool.layer.strokes[index]
+	if !tool.has_editable_points(stroke):
+		return MTCommand.fail("Stroke %d has no points to edit (a fill)" % index)
+	return stroke
+
+static func stroke_points(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var stroke = _stroke_by_index(tool, a.stroke)
+	if stroke is Dictionary: return stroke
+	var points : Array = []
+	for i in stroke.points.size():
+		points.append([stroke.points[i].x, stroke.points[i].y, stroke.size_pressure[i] if i < stroke.size_pressure.size() else 1.0])
+	return {"points": points, "selected": Array(tool.selected_points.get(stroke, PackedInt32Array()))}
+
+static func stroke_select_points(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var stroke = _stroke_by_index(tool, a.stroke)
+	if stroke is Dictionary: return stroke
+	ToolsManager.assign_tool(tool.tool_name, ToolsManager.TOOLS.find(tool))
+	var indices := PackedInt32Array()
+	for part in str(a.indices).split(",", false):
+		var ends := part.strip_edges().split("-", false)
+		if ends.is_empty() or ends.size() > 2 or !ends[0].is_valid_int() or (ends.size() == 2 and !ends[1].is_valid_int()):
+			return MTCommand.fail("\"%s\" isn't a point index or range" % part)
+		for i in range(ends[0].to_int(), (ends[-1].to_int()) + 1):
+			if i >= stroke.points.size():
+				return MTCommand.fail("No point %d (the stroke has %d)" % [i, stroke.points.size()])
+			indices.append(i)
+	if a.box != "":
+		var v := str(a.box).split_floats(",")
+		if v.size() != 4:
+			return MTCommand.fail("box is \"x,y,w,h\"")
+		var box := Rect2(v[0], v[1], v[2], v[3]).abs()
+		for i in stroke.points.size():
+			if box.has_point(stroke.points[i]):
+				indices.append(i)
+	tool.select_points(stroke, indices, a.add)
+	return Array(tool.selected_points.get(stroke, PackedInt32Array()))
+
+static func stroke_transform_points(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	if tool.selected_points.is_empty():
+		return MTCommand.fail("No points selected (stroke_edit.select_points)")
+	tool.transform_points(func(pivot : Vector2) -> Transform2D:
+		return Transform2D(0.0, Vector2(a.dx, a.dy)) * Transform2D(0.0, pivot) \
+			* Transform2D(deg_to_rad(a.angle), Vector2(a.scale, a.scale), 0.0, Vector2.ZERO) * Transform2D(0.0, -pivot))
+	var result : Array = []
+	for stroke in tool.selected_points:
+		for i in tool.selected_points[stroke]:
+			result.append([stroke.points[i].x, stroke.points[i].y])
+	return result
+
+static func stroke_add_point(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	var pos := Vector2(a.x, a.y)
+	var best : Stroke = null
+	var best_distance := INF
+	for stroke in tool.selected:
+		if tool.has_editable_points(stroke) and stroke.points.size() >= 2:
+			var distance : float = pos.distance_to(tool.closest_on_stroke(stroke, pos).point)
+			if distance < best_distance:
+				best_distance = distance
+				best = stroke
+	if best == null:
+		return MTCommand.fail("No selected stroke with a line (stroke_edit.select)")
+	tool.edit_mode = tool.EDIT_MODE.POINTS
+	var index : int = tool.insert_point(best, pos)
+	return [tool.layer.strokes.find(best), index]
+
+static func stroke_delete_points():
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	if tool.selected_points.is_empty():
+		return MTCommand.fail("No points selected (stroke_edit.select_points)")
+	tool.delete_points()
+	return tool.layer.strokes.size()
+
+static func stroke_smooth(a : Dictionary):
+	var tool = _stroke_edit_tool()
+	if tool is Dictionary: return tool
+	if tool.selected.is_empty():
+		return MTCommand.fail("No strokes selected (stroke_edit.select)")
+	tool.smooth_selection(a.rounds)
+	return true
 
 static func undo(is_undo : bool):
 	if _needs_project(): return _needs_project()

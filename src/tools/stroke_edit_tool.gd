@@ -9,11 +9,19 @@ extends ToolBase
 ## Ctrl+D (Edit > Duplicate) duplicates them in place, A (Edit > Select All) selects them all, Alt+A none. The tool settings change the selection's color, size and
 ## opacity. Every change is one undo step.
 ##
+## Points mode (N again, or the Mode setting) edits the selected strokes' points: drag a stroke to
+## reshape it, the points around fading out over Falloff (canvas pixels along the stroke). Click a
+## point to select it (Shift: add/remove), box over empty space for several; dragging a selected
+## point drags them all, G / R / S move, turn and scale them with the same falloff. Ctrl+click on a
+## stroke adds a point there, Delete removes the selected points, Smooth evens out the selected
+## points (or whole strokes when no point is selected).
+##
 ## Erase strokes and gradients aren't picked (they're cuts and backgrounds). A fill moves with the
 ## selection but keeps its shape (its mask isn't turned or scaled), and so does the clip of strokes
 ## drawn inside a pixel selection.
 
-enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE }
+enum DRAG { NONE, MOVE, BOX, SCALE, ROTATE, KEY_MOVE, KEY_ROTATE, KEY_SCALE, POINTS, POINT_BOX }
+enum EDIT_MODE { STROKES, POINTS }
 
 const HANDLE_RADIUS_MOUSE := 6.0
 const HANDLE_RADIUS_TOUCH := 14.0
@@ -48,6 +56,12 @@ var _hover : Stroke
 var view_scale := 1.0
 ## Decoded fill masks, for picking fills (Stroke -> Image).
 var _fill_masks : Dictionary = {}
+## Points mode: the selected points (Stroke -> PackedInt32Array, in order).
+var selected_points : Dictionary = {}
+## While points are dragged: how much each point follows (Stroke -> PackedFloat32Array, 0..1).
+var _grab : Dictionary = {}
+## The point pressed on ([Stroke, index]), before the drag shows whether it's a click.
+var _pressed_point : Array = []
 
 func _init():
 	tool_name = "Stroke Edit Tool"
@@ -104,6 +118,23 @@ var stroke_opacity : float:
 			stroke.color = colors
 		_change_selection("Stroke Opacity", fade, UndoRedo.MERGE_ENDS)
 
+## Strokes: select, move, turn and scale whole strokes. Points: reshape the selected strokes.
+var edit_mode : int = EDIT_MODE.STROKES:
+	set(value):
+		if value == edit_mode:
+			return
+		if _drag != DRAG.NONE:
+			cancel_tool()
+		edit_mode = value
+		selected_points.clear()
+		changed.emit()
+## Points mode: how far along a stroke (canvas pixels) a drag still pulls the points around the
+## grabbed ones, fading out. 0: only the grabbed or selected points move.
+var falloff := 40.0
+## Points mode: how strongly Smooth evens out the points (rounds of averaging with neighbors).
+var smooth_strength := 8
+var smooth_function : Callable = smooth_selection
+
 var duplicate_function : Callable = duplicate_selection
 var delete_function : Callable = delete_selection
 
@@ -116,6 +147,13 @@ static func _max_alpha(stroke : Stroke) -> float:
 func get_inspector_properties():
 	var groups : Array[String] = []
 	var properties := {}
+	groups.append("Edit")
+	properties["edit_mode,Strokes,Points"] = "Edit"
+	if edit_mode == EDIT_MODE.POINTS:
+		properties["falloff:minvalue:0.0:maxvalue:1000.0:step:1.0"] = "Edit"
+		properties["smooth_strength:minvalue:1:maxvalue:100:step:1"] = "Edit"
+		if !selected.is_empty():
+			properties["smooth_function"] = "Edit"
 	if !selected.is_empty():
 		groups.append("Selected strokes")
 		properties["stroke_color"] = "Selected strokes"
@@ -130,12 +168,19 @@ func get_property_descriptions() -> Dictionary:
 		"stroke_color": "the selected strokes' color (each point keeps its transparency)",
 		"stroke_size": "the selected strokes' width in canvas pixels (pressure still thins them along the way)",
 		"stroke_opacity": "the selected strokes' opacity: the most opaque point gets this, fades along a stroke are kept",
+		"edit_mode": "Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points (N again switches)",
+		"falloff": "Points mode: how far along a stroke (canvas pixels) a drag still pulls neighboring points, fading out; 0 moves only the grabbed or selected points",
+		"smooth_strength": "Points mode: rounds of averaging each point with its neighbors when smoothing",
 	}
 
 ## While strokes are selected, G / R / S and Delete are this tool's (not the layer tools' or the
 ## Layers panel's).
 func owns_edit_keys() -> bool:
 	return !selected.is_empty() and ToolsManager.current_tool == self
+
+## N while this tool is already current: Strokes and Points mode take turns.
+func shortcut_repeated() -> void:
+	edit_mode = EDIT_MODE.POINTS if edit_mode == EDIT_MODE.STROKES else EDIT_MODE.STROKES
 
 # -----------------------------------------------------------------------
 #                                  Input
@@ -153,6 +198,8 @@ func update_every_frame():
 		_set_selection([])
 	elif layer and selected.any(func(stroke): return !layer.strokes.has(stroke)):
 		_set_selection(selected.filter(func(stroke): return layer.strokes.has(stroke)))
+	if !selected_points.is_empty() and _drag == DRAG.NONE:
+		_prune_points()
 
 func shortcut_pressed():
 	if ToolsManager.current_tool != self:
@@ -182,7 +229,10 @@ func shortcut_pressed():
 			delete_selection()
 			return
 		if Input.is_action_just_pressed("cancel"):
-			_set_selection([])
+			if !selected_points.is_empty(): # Points first, then the strokes
+				selected_points.clear()
+			else:
+				_set_selection([])
 			return
 	if ToolsManager.canvas_press_started():
 		_press(ToolsManager.press_position())
@@ -212,6 +262,9 @@ func _handle_radius() -> float:
 
 func _press(pos : Vector2) -> void:
 	_drag_start = pos
+	if edit_mode == EDIT_MODE.POINTS:
+		_press_points(pos)
+		return
 	# A handle of the selection's box first, then a stroke, then empty space (a box)
 	var handle := _handle_at(pos)
 	if handle != DRAG.NONE:
@@ -243,6 +296,9 @@ func _drag_frame() -> void:
 		_end_drag(pos, dragged)
 		return
 	match _drag:
+		DRAG.POINTS:
+			if dragged:
+				_apply(Transform2D(0.0, pos - _drag_start))
 		DRAG.MOVE:
 			if dragged and !(_press_additive and _pressed_stroke):
 				_apply(Transform2D(0.0, pos - _drag_start))
@@ -257,6 +313,13 @@ func _end_drag(pos : Vector2, dragged : bool) -> void:
 	tool_active = false
 	started_by_touch = false
 	match kind:
+		DRAG.POINTS:
+			if dragged:
+				_record("Edit Points", _before)
+			elif !_pressed_point.is_empty(): # A click on one of several selected points: only that one
+				selected_points = {_pressed_point[0]: PackedInt32Array([_pressed_point[1]])}
+		DRAG.POINT_BOX:
+			_end_point_box(pos, dragged)
 		DRAG.MOVE:
 			if _press_additive and _pressed_stroke: # Shift+click: in or out of the selection
 				var new_selection := selected.duplicate()
@@ -287,6 +350,8 @@ func _end_drag(pos : Vector2, dragged : bool) -> void:
 						new_selection.append(stroke)
 				_set_selection(new_selection)
 	_pressed_stroke = null
+	_pressed_point = []
+	_grab.clear()
 	_before.clear()
 
 # -----------------------------------------------------------------------
@@ -296,6 +361,11 @@ func _end_drag(pos : Vector2, dragged : bool) -> void:
 func _begin_key_transform(kind : DRAG) -> void:
 	_drag_start = ToolsManager.current_mouse_position
 	_axis_lock = Vector2.ONE
+	if edit_mode == EDIT_MODE.POINTS:
+		if selected_points.is_empty():
+			return # (Whole strokes move in Strokes mode)
+		_begin_points_drag(kind, selection_weights())
+		return
 	_begin_drag(kind)
 
 func _key_transform_frame() -> void:
@@ -319,9 +389,10 @@ func _key_transform_frame() -> void:
 func confirm_tool():
 	var names := {DRAG.KEY_MOVE: "Move Strokes", DRAG.KEY_ROTATE: "Rotate Strokes", DRAG.KEY_SCALE: "Scale Strokes"}
 	if names.has(_drag):
-		_record(names[_drag], _before)
+		_record("Edit Points" if !_grab.is_empty() else names[_drag], _before)
 	_drag = DRAG.NONE
 	_before.clear()
+	_grab.clear()
 	super.confirm_tool()
 
 ## Puts the strokes back as they were before the drag.
@@ -330,7 +401,9 @@ func cancel_tool():
 		stroke.set_edit_state(_before[stroke])
 	_drag = DRAG.NONE
 	_before.clear()
+	_grab.clear()
 	_pressed_stroke = null
+	_pressed_point = []
 	super.cancel_tool()
 
 func _scale_transform(pos : Vector2) -> Transform2D:
@@ -348,6 +421,9 @@ func _rotate_transform(pos : Vector2) -> Transform2D:
 
 ## Shows the dragged strokes transformed from where they were before the drag.
 func _apply(transform : Transform2D) -> void:
+	if !_grab.is_empty():
+		_apply_to_points(transform)
+		return
 	for stroke in _before:
 		stroke.set_edit_state(transformed_state(stroke, _before[stroke], transform))
 
@@ -376,6 +452,9 @@ func _set_selection(strokes : Array) -> void:
 	if new_selection == selected:
 		return
 	selected = new_selection
+	for stroke in selected_points.keys():
+		if !selected.has(stroke):
+			selected_points.erase(stroke)
 	changed.emit() # The tool settings show the selection's look (or nothing)
 
 ## Edit > Select All with this tool current: every stroke it can pick. False when there's no
@@ -485,7 +564,7 @@ func _rotate_knob(bounds : Rect2) -> Vector2:
 
 ## Which box handle is at a canvas position: SCALE (a corner), ROTATE (the knob) or NONE.
 func _handle_at(pos : Vector2) -> DRAG:
-	if selected.is_empty():
+	if selected.is_empty() or edit_mode == EDIT_MODE.POINTS:
 		return DRAG.NONE
 	var bounds := selection_bounds()
 	var reach := _handle_radius() * 1.5
@@ -529,6 +608,9 @@ func _record(action_name : String, before : Dictionary, merge := UndoRedo.MERGE_
 
 ## Delete (or the button): removes the selected strokes, one undo step.
 func delete_selection() -> void:
+	if edit_mode == EDIT_MODE.POINTS and !selected_points.is_empty():
+		delete_points()
+		return
 	if layer == null or selected.is_empty():
 		return
 	var kept := layer.strokes.filter(func(stroke): return !selected.has(stroke))
@@ -582,10 +664,13 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 		_draw_stroke_outline(image_view, _hover, Color(SELECTION_COLOR, 0.6), line)
 	for stroke in selected:
 		_draw_stroke_outline(image_view, stroke, SELECTION_COLOR, line)
-	if _drag == DRAG.BOX:
+	if _drag in [DRAG.BOX, DRAG.POINT_BOX]:
 		var box := Rect2(_drag_start, Vector2.ZERO).expand(ToolsManager.current_mouse_position)
 		image_view.draw_rect(box, Color(SELECTION_COLOR, 0.12))
 		image_view.draw_rect(box, SELECTION_COLOR, false, line)
+	if edit_mode == EDIT_MODE.POINTS:
+		_draw_points(image_view, line)
+		return
 	if selected.is_empty():
 		return
 	# The box with its handles: corners scale, the knob above turns
@@ -612,3 +697,389 @@ func _draw_stroke_outline(image_view : CanvasItem, stroke : Stroke, color : Colo
 		return
 	image_view.draw_polyline(stroke.points, Color(0, 0, 0, 0.5), width * 3.0)
 	image_view.draw_polyline(stroke.points, color, width)
+
+# -----------------------------------------------------------------------
+#                    Points mode: reshaping the selected strokes
+# -----------------------------------------------------------------------
+
+## Whether a stroke has points to edit (a fill is one position and a mask).
+static func has_editable_points(stroke : Stroke) -> bool:
+	return stroke.type != Stroke.TYPE.FILL and !stroke.points.is_empty()
+
+func _press_points(pos : Vector2) -> void:
+	_press_additive = Input.is_key_pressed(KEY_SHIFT)
+	if Input.is_key_pressed(KEY_CTRL): # Ctrl+click on a stroke: a new point there (brush strokes
+		# have points every few pixels, so a click on the line is always near one)
+		var target := _selected_stroke_at(pos)
+		if target:
+			insert_point(target, pos)
+			return
+	var point := point_at(pos)
+	if !point.is_empty():
+		var stroke : Stroke = point[0]
+		var indices : PackedInt32Array = selected_points.get(stroke, PackedInt32Array())
+		if _press_additive: # Shift+click: that point in or out of the selection, no drag
+			_toggle_point(stroke, point[1])
+			return
+		if !indices.has(point[1]):
+			selected_points = {stroke: PackedInt32Array([point[1]])}
+		_pressed_point = point
+		_begin_points_drag(DRAG.POINTS, selection_weights())
+		return
+	var on_line := _selected_stroke_at(pos)
+	if on_line:
+		_begin_points_drag(DRAG.POINTS, {on_line: _grab_weights(on_line, pos)})
+		return
+	var other := stroke_at(pos)
+	if other: # Another stroke: it becomes the one being edited (Shift: one more)
+		var new_selection : Array = selected.duplicate() if _press_additive else []
+		if !new_selection.has(other):
+			new_selection.append(other)
+		_set_selection(new_selection)
+		return
+	_begin_drag(DRAG.POINT_BOX)
+
+func _end_point_box(pos : Vector2, dragged : bool) -> void:
+	if !dragged: # A click on empty space: the points go, then (a second click) the strokes
+		if _press_additive:
+			return
+		if !selected_points.is_empty():
+			selected_points.clear()
+		else:
+			_set_selection([])
+		return
+	var box := Rect2(_drag_start, Vector2.ZERO).expand(pos)
+	var result : Dictionary = selected_points.duplicate() if _press_additive else {}
+	for stroke in selected:
+		if !has_editable_points(stroke):
+			continue
+		var indices : PackedInt32Array = result.get(stroke, PackedInt32Array())
+		for i in stroke.points.size():
+			if box.has_point(stroke.points[i]) and !indices.has(i):
+				indices.append(i)
+		if !indices.is_empty():
+			indices.sort()
+			result[stroke] = indices
+	selected_points = result
+
+func _toggle_point(stroke : Stroke, index : int) -> void:
+	var indices : PackedInt32Array = selected_points.get(stroke, PackedInt32Array()).duplicate()
+	if indices.has(index):
+		indices.remove_at(indices.find(index))
+	else:
+		indices.append(index)
+		indices.sort()
+	if indices.is_empty():
+		selected_points.erase(stroke)
+	else:
+		selected_points[stroke] = indices
+
+## Selected points that no longer exist (after an undo) leave the selection.
+func _prune_points() -> void:
+	for stroke in selected_points.keys():
+		var count := (stroke as Stroke).points.size()
+		var kept := PackedInt32Array()
+		for i in selected_points[stroke]:
+			if i < count:
+				kept.append(i)
+		if kept.is_empty() or !selected.has(stroke):
+			selected_points.erase(stroke)
+		else:
+			selected_points[stroke] = kept
+
+## Selects points by index on a stroke (commands); the stroke joins the selection.
+func select_points(stroke : Stroke, indices : PackedInt32Array, add := false) -> void:
+	edit_mode = EDIT_MODE.POINTS
+	if !selected.has(stroke):
+		var new_selection : Array = selected.duplicate() if add else []
+		new_selection.append(stroke)
+		_set_selection(new_selection)
+	if !add:
+		selected_points.clear()
+	var result : PackedInt32Array = selected_points.get(stroke, PackedInt32Array()).duplicate()
+	for i in indices:
+		if i >= 0 and i < stroke.points.size() and !result.has(i):
+			result.append(i)
+	result.sort()
+	if result.is_empty():
+		selected_points.erase(stroke)
+	else:
+		selected_points[stroke] = result
+
+## The point of a selected stroke under a canvas position: [Stroke, index] ([] for none).
+func point_at(pos : Vector2) -> Array:
+	var reach := _handle_radius()
+	var best : Array = []
+	var best_distance := INF
+	for stroke in selected:
+		if !has_editable_points(stroke):
+			continue
+		for i in stroke.points.size():
+			var distance := pos.distance_to(stroke.points[i])
+			if distance <= reach and distance < best_distance:
+				best_distance = distance
+				best = [stroke, i]
+	return best
+
+## The top selected stroke whose line is under a canvas position.
+func _selected_stroke_at(pos : Vector2) -> Stroke:
+	var tolerance := _pick_tolerance()
+	for i in range(selected.size() - 1, -1, -1):
+		if has_editable_points(selected[i]) and _hits(selected[i], pos, tolerance):
+			return selected[i]
+	return null
+
+## Where a stroke's line is closest to a canvas position: {segment, t, point}.
+## (segment -1: a single point.)
+static func closest_on_stroke(stroke : Stroke, pos : Vector2) -> Dictionary:
+	var points := stroke.points
+	if points.size() < 2:
+		return {"segment": -1, "t": 0.0, "point": points[0] if !points.is_empty() else pos}
+	var best := {"segment": 0, "t": 0.0, "point": points[0]}
+	var best_distance := INF
+	for i in points.size() - 1:
+		var closest := Geometry2D.get_closest_point_to_segment(pos, points[i], points[i + 1])
+		var distance := pos.distance_to(closest)
+		if distance < best_distance:
+			best_distance = distance
+			var length := points[i].distance_to(points[i + 1])
+			best = {"segment": i, "t": points[i].distance_to(closest) / length if length > 0.0 else 0.0, "point": closest}
+	return best
+
+## How far along the stroke each point is (canvas pixels from the first).
+static func arc_lengths(points : PackedVector2Array) -> PackedFloat32Array:
+	var result := PackedFloat32Array()
+	result.resize(points.size())
+	var total := 0.0
+	for i in points.size():
+		if i > 0:
+			total += points[i - 1].distance_to(points[i])
+		result[i] = total
+	return result
+
+## How much a point this far (along the stroke) from a grabbed one follows it: 1 at the grabbed
+## point, easing out to 0 at the falloff distance.
+func falloff_weight(distance : float) -> float:
+	if falloff <= 0.0:
+		return 1.0 if distance <= 0.0001 else 0.0
+	if distance >= falloff:
+		return 0.0
+	var x := distance / falloff
+	return (1.0 - x * x) * (1.0 - x * x)
+
+## Each point's weight from the grabbed places [param centers] (positions along the stroke, in order).
+func _weights_around(arc : PackedFloat32Array, centers : PackedFloat32Array) -> PackedFloat32Array:
+	var weights := PackedFloat32Array()
+	weights.resize(arc.size())
+	var j := 0
+	for i in arc.size():
+		while j + 1 < centers.size() and centers[j + 1] <= arc[i]:
+			j += 1
+		var distance := absf(arc[i] - centers[j])
+		if j + 1 < centers.size():
+			distance = minf(distance, absf(centers[j + 1] - arc[i]))
+		weights[i] = falloff_weight(distance)
+	return weights
+
+## Weights for grabbing a stroke's line at a canvas position (the nearest point with no falloff).
+func _grab_weights(stroke : Stroke, pos : Vector2) -> PackedFloat32Array:
+	var arc := arc_lengths(stroke.points)
+	var hit := closest_on_stroke(stroke, pos)
+	var at := 0.0
+	if hit.segment >= 0:
+		at = lerpf(arc[hit.segment], arc[hit.segment + 1], hit.t)
+		if falloff <= 0.0: # Only one point moves: the nearer end of the segment
+			at = arc[hit.segment] if hit.t < 0.5 else arc[hit.segment + 1]
+	return _weights_around(arc, PackedFloat32Array([at]))
+
+## Weights from the selected points: 1 on them, fading out along their strokes (Stroke -> weights).
+func selection_weights() -> Dictionary:
+	var result := {}
+	for stroke in selected_points:
+		var arc := arc_lengths(stroke.points)
+		var centers := PackedFloat32Array()
+		for i in selected_points[stroke]:
+			centers.append(arc[i])
+		result[stroke] = _weights_around(arc, centers)
+	return result
+
+func _begin_points_drag(kind : DRAG, grab : Dictionary) -> void:
+	_begin_drag(kind)
+	_grab = grab
+	for stroke in _before.keys():
+		if !_grab.has(stroke):
+			_before.erase(stroke)
+	# Turning and scaling go around the fully grabbed points
+	var total := Vector2.ZERO
+	var count := 0
+	for stroke in _grab:
+		var weights : PackedFloat32Array = _grab[stroke]
+		for i in weights.size():
+			if weights[i] >= 0.999:
+				total += stroke.points[i]
+				count += 1
+	if count > 0:
+		_pivot = total / count
+
+## Moves the grabbed points by [param transform], each as much as its weight.
+func _apply_to_points(transform : Transform2D) -> void:
+	for stroke in _grab:
+		var state : Dictionary = _before[stroke].duplicate()
+		var points : PackedVector2Array = (state.points as PackedVector2Array).duplicate()
+		var weights : PackedFloat32Array = _grab[stroke]
+		for i in mini(points.size(), weights.size()):
+			if weights[i] > 0.0:
+				points[i] = points[i].lerp(transform * points[i], weights[i])
+		state.points = points
+		stroke.set_edit_state(state)
+
+## Moves, turns and scales the selected points (with the falloff) as one undo step (commands).
+func transform_points(transform_around_pivot : Callable) -> void:
+	if selected_points.is_empty():
+		return
+	_begin_points_drag(DRAG.KEY_MOVE, selection_weights())
+	_apply_to_points(transform_around_pivot.call(_pivot))
+	_record("Edit Points", _before)
+	_drag = DRAG.NONE
+	_grab.clear()
+	_before.clear()
+	tool_active = false
+
+## Ctrl+click on a selected stroke: a new point on its line there, which becomes the selected
+## point. Returns its index (-1: none, a stroke of one point has no line).
+func insert_point(stroke : Stroke, pos : Vector2) -> int:
+	var hit := closest_on_stroke(stroke, pos)
+	if hit.segment < 0:
+		return -1
+	var before := {stroke: stroke.get_edit_state()}
+	var state : Dictionary = stroke.get_edit_state()
+	var index : int = hit.segment + 1
+	var points : PackedVector2Array = state.points
+	points.insert(index, hit.point)
+	var pressure : PackedFloat32Array = state.size_pressure
+	if pressure.size() > index:
+		pressure.insert(index, lerpf(pressure[index - 1], pressure[index], hit.t))
+	var colors : PackedColorArray = state.color
+	if colors.size() > index:
+		colors.insert(index, colors[index - 1].lerp(colors[index], hit.t))
+	stroke.set_edit_state(state)
+	_record("Add Point", before)
+	selected_points = {stroke: PackedInt32Array([index])}
+	return index
+
+## A stroke's edit state without the points at [param drop] (their pressure and color go too).
+static func without_points(state : Dictionary, drop : PackedInt32Array) -> Dictionary:
+	var result := state.duplicate()
+	var gone := {}
+	for i in drop:
+		gone[i] = true
+	var points := PackedVector2Array()
+	var pressure := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var old_pressure : PackedFloat32Array = state.size_pressure
+	var old_colors : PackedColorArray = state.color
+	for i in (state.points as PackedVector2Array).size():
+		if gone.has(i):
+			continue
+		points.append(state.points[i])
+		if i < old_pressure.size():
+			pressure.append(old_pressure[i])
+		if i < old_colors.size():
+			colors.append(old_colors[i])
+	result.points = points
+	result.size_pressure = pressure
+	result.color = colors
+	return result
+
+## Delete in Points mode: removes the selected points, one undo step. A stroke left with too few
+## points (fewer than two of a line) is deleted.
+func delete_points() -> void:
+	if layer == null or selected_points.is_empty():
+		return
+	var before := {}
+	var removed : Array = []
+	for stroke in selected_points:
+		var left : int = stroke.points.size() - (selected_points[stroke] as PackedInt32Array).size()
+		if left < 1 or (left < 2 and stroke.points.size() >= 2):
+			removed.append(stroke)
+		else:
+			before[stroke] = stroke.get_edit_state()
+	var history : ProjectHistory = ToolsManager.current_project.history
+	history.create_action("Delete Points")
+	for stroke in before:
+		var after := without_points(before[stroke], selected_points[stroke])
+		stroke.set_edit_state(after)
+		history.add_do_method(stroke.set_edit_state.bind(after))
+		history.add_undo_method(stroke.set_edit_state.bind(before[stroke]))
+	if !removed.is_empty():
+		var kept := _typed(layer.strokes.filter(func(stroke): return !removed.has(stroke)))
+		history.add_do_property(layer, "strokes", kept)
+		history.add_undo_property(layer, "strokes", layer.strokes.duplicate())
+		layer.strokes = kept
+	history.commit_action(false) # Already done
+	selected_points.clear()
+	if !removed.is_empty():
+		_set_selection(selected.filter(func(stroke): return !removed.has(stroke)))
+	ProjectsManager.send_changed_signal()
+
+## Smooth (the button): evens out the selected points, fading out over the falloff, or whole
+## selected strokes when no point is selected. The ends stay. One undo step.
+func smooth_selection(rounds := -1) -> void:
+	if rounds < 0:
+		rounds = smooth_strength
+	var weights := selection_weights()
+	if weights.is_empty():
+		for stroke in selected:
+			if has_editable_points(stroke):
+				var all := PackedFloat32Array()
+				all.resize(stroke.points.size())
+				all.fill(1.0)
+				weights[stroke] = all
+	if weights.is_empty():
+		return
+	var before := {}
+	for stroke in weights:
+		before[stroke] = stroke.get_edit_state()
+		var state : Dictionary = stroke.get_edit_state()
+		state.points = smoothed(state.points, weights[stroke], rounds)
+		stroke.set_edit_state(state)
+	_record("Smooth Strokes", before)
+
+## Points averaged with their neighbors [param rounds] times, each as much as its weight (ends stay).
+static func smoothed(points : PackedVector2Array, weights : PackedFloat32Array, rounds : int) -> PackedVector2Array:
+	var result := points.duplicate()
+	for _pass in rounds:
+		var previous := result.duplicate()
+		for i in range(1, result.size() - 1):
+			var w := weights[i] if i < weights.size() else 0.0
+			if w > 0.0:
+				result[i] = previous[i].lerp((previous[i - 1] + previous[i + 1]) * 0.5, 0.5 * w)
+	return result
+
+## The selected strokes' points: squares, the selected ones filled, the ones a drag pulls tinted by
+## how much they follow, and the falloff around the pointer over a stroke.
+func _draw_points(image_view : CanvasItem, line : float) -> void:
+	var weights : Dictionary = _grab if !_grab.is_empty() else selection_weights()
+	var dot := 2.5 * view_scale
+	var spacing := 6.0 * view_scale # Dense brush points: not every one gets a square
+	for stroke in selected:
+		if !has_editable_points(stroke):
+			continue
+		var stroke_weights : PackedFloat32Array = weights.get(stroke, PackedFloat32Array())
+		var chosen : PackedInt32Array = selected_points.get(stroke, PackedInt32Array())
+		var last_drawn := Vector2.INF
+		for i in stroke.points.size():
+			var point := stroke.points[i]
+			var weight := stroke_weights[i] if i < stroke_weights.size() else 0.0
+			if chosen.has(i):
+				image_view.draw_rect(Rect2(point - Vector2.ONE * dot * 1.6, Vector2.ONE * dot * 3.2), Color(0, 0, 0, 0.7))
+				image_view.draw_rect(Rect2(point - Vector2.ONE * dot * 1.2, Vector2.ONE * dot * 2.4), SELECTION_COLOR)
+				last_drawn = point
+			elif weight > 0.01:
+				image_view.draw_circle(point, dot, Color(1.0, 0.6, 0.15, 0.25 + 0.75 * weight))
+			elif i == 0 or i == stroke.points.size() - 1 or point.distance_to(last_drawn) >= spacing:
+				image_view.draw_rect(Rect2(point - Vector2.ONE * dot, Vector2.ONE * dot * 2.0), Color(0, 0, 0, 0.6))
+				image_view.draw_rect(Rect2(point - Vector2.ONE * (dot - line * 0.5), Vector2.ONE * (dot - line * 0.5) * 2.0), Color.WHITE)
+				last_drawn = point
+	if _drag == DRAG.NONE and falloff > 0.0 and _hover and selected.has(_hover):
+		image_view.draw_arc(ToolsManager.current_mouse_position, falloff, 0.0, TAU, 48, Color(1.0, 0.6, 0.15, 0.6), line)

@@ -455,7 +455,12 @@ Projects and history:
     Commands: `stroke_edit.list / select / transform / set / delete / duplicate`. Erase strokes
     and gradients aren't picked; fills and selection clips only move (their masks keep their shape).
     G / R / S and Delete go to the tool while strokes are selected (`ToolBase.owns_edit_keys`).
-  - Part 2, edit points: drag to reshape with a soft falloff, delete / add points, smooth a part.
+  - ✅ Part 2, edit points (2026-12-08): Points mode in Stroke Edit (N again, or Tool Settings >
+    Mode). Drag a selected stroke to reshape it, neighbors fading out over Falloff (canvas pixels
+    along the stroke); click / Shift+click / box for points, G / R / S move them with the same
+    falloff; Ctrl+click adds a point, Delete removes points, Smooth evens out the selected points
+    (or whole strokes). Commands: `stroke_edit.points / select_points / transform_points /
+    add_point / delete_points / smooth`. `ToolBase.shortcut_repeated` for "the shortcut again".
   - Part 3, redraw over a part of a stroke to replace it.
   - Part 4, width along a stroke (thinner / thicker at points).
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens

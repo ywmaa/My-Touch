@@ -1518,9 +1518,30 @@ Selects the color area under a point (magic wand), as the canvas shows it.
 
 ### stroke_edit
 
+#### `stroke_edit.add_point`
+
+Adds a point on the line of a selected stroke, where it's nearest to a canvas position (like Ctrl+click in Points mode); the new point becomes the selected one.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | float | required | canvas x |
+| `y` | float | required | canvas y |
+
+Returns: [stroke index, new point index]
+
+```
+stroke_edit.select indices=0; stroke_edit.add_point x=100 y=50
+```
+
 #### `stroke_edit.delete`
 
 Deletes the selected strokes (stroke_edit.select), one undo step.
+
+Returns: how many strokes the layer has now
+
+#### `stroke_edit.delete_points`
+
+Deletes the selected points (stroke_edit.select_points), one undo step. A stroke left with fewer than two points is deleted.
 
 Returns: how many strokes the layer has now
 
@@ -1546,6 +1567,20 @@ Returns: {layer, strokes: [{index, type, mode, points, size, color, bounds: [x, 
 stroke_edit.list
 ```
 
+#### `stroke_edit.points`
+
+The points of a stroke of the active Vector Brush layer: position, pressure (0..1 of the width) and whether each is selected (Points mode).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `stroke` | int | required | the stroke's index (see stroke_edit.list) |
+
+Returns: {points: [[x, y, pressure]], selected: [indices]}
+
+```
+stroke_edit.points stroke=0
+```
+
 #### `stroke_edit.select`
 
 Selects strokes of the active Vector Brush layer for the Stroke Edit tool (and makes it the current tool): by index (see stroke_edit.list), the top one at a point, or the ones a box touches. Then stroke_edit.set (color, size, opacity), stroke_edit.transform, stroke_edit.delete or stroke_edit.duplicate change them.
@@ -1566,11 +1601,45 @@ stroke_edit.select x=120 y=80
 stroke_edit.select box="0,0,200,100"
 ```
 
+#### `stroke_edit.select_points`
+
+Selects points of a stroke for reshaping (switches Stroke Edit to Points mode and selects the stroke): by index or range, or the ones in a canvas box. Then stroke_edit.transform_points, stroke_edit.smooth or stroke_edit.delete_points work on them.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `stroke` | int | required | the stroke's index (see stroke_edit.list) |
+| `indices` | string |  | point indices and ranges, comma separated: "0,4-9" (see stroke_edit.points) |
+| `box` | string |  | the points inside this canvas box: "x,y,w,h" |
+| `add` | bool | false | add to the selected points instead of replacing them |
+
+Returns: the selected point indices of that stroke
+
+```
+stroke_edit.select_points stroke=0 indices=10-14
+stroke_edit.select_points stroke=2 box="40,40,30,30"
+```
+
 #### `stroke_edit.set`
 
 Changes Stroke Edit Tool settings (the ones in the tool settings panel).
 
 _accepts other parameters_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `edit_mode` | enum: Strokes / Points |  | Strokes: select and transform whole strokes; Points: reshape the selected strokes by their points (N again switches) |
+
+#### `stroke_edit.smooth`
+
+Evens out the selected points (fading out over the falloff), or the whole selected strokes when no point is selected; the ends stay. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `rounds` | int | -1 | rounds of averaging each point with its neighbors (-1: the smooth_strength setting) |
+
+```
+stroke_edit.select indices=0; stroke_edit.smooth rounds=20
+```
 
 #### `stroke_edit.transform`
 
@@ -1588,6 +1657,23 @@ Returns: the selection's new box [x, y, w, h]
 ```
 stroke_edit.transform dx=40 dy=-10
 stroke_edit.transform angle=90 scale=1.5
+```
+
+#### `stroke_edit.transform_points`
+
+Moves, turns and scales the selected points (stroke_edit.select_points) as one undo step; points around them follow less and less over the falloff (stroke_edit.set falloff=..., 0: only the selected ones). Turning and scaling go around the selected points' middle.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `dx` | float | 0.0 | move right by this many canvas pixels |
+| `dy` | float | 0.0 | move down by this many canvas pixels |
+| `angle` | float | 0.0 | turn clockwise by this many degrees |
+| `scale` | float (0.01 to ) | 1.0 | scale by this factor |
+
+Returns: the selected points' new positions [[x, y]]
+
+```
+stroke_edit.set falloff=60; stroke_edit.transform_points dy=-30
 ```
 
 ### tool
