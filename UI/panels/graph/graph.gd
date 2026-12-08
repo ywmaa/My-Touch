@@ -161,7 +161,7 @@ func _process(_delta):
 	visible = true
 	if !tiles:
 		tiles = Tiles.new(Vector2.ONE)
-		center_view()
+	_update_view_for_project()
 	if ProjectsManager.current_project.canvas_size != tiles.tile_size:
 		on_canvas_size_changed(ProjectsManager.current_project.canvas_size)
 	if $Viewport.msaa_2d != get_viewport().msaa_2d:
@@ -193,6 +193,42 @@ func _process(_delta):
 		camera.offset = camera_position
 
 # Center view
+
+## The project the view shows, and the views of the others (instance id -> [zoom, offset,
+## rotation]), so switching back to a project shows it as it was left. Not saved.
+var _view_project : Project
+var _project_views : Dictionary = {}
+## The project's canvas still needs fitting: it's done once the view has its real size.
+var _fit_pending := false
+## The view as the last automatic fit left it, and the view's size then: [zoom, offset, rotation,
+## size]. While the view is still like that (no one moved it), a new size fits it again (the
+## layout settling after startup, the phone turned).
+var _auto_fit : Array = []
+
+func _update_view_for_project() -> void:
+	var project := ProjectsManager.current_project
+	if project != _view_project:
+		if is_instance_valid(_view_project):
+			_project_views[_view_project.get_instance_id()] = [camera.zoom, camera.offset, camera.rotation]
+		_view_project = project
+		var saved : Array = _project_views.get(project.get_instance_id(), [])
+		_auto_fit = []
+		_fit_pending = saved.is_empty()
+		if !saved.is_empty():
+			camera.zoom = saved[0]
+			camera.offset = saved[1]
+			camera.rotation = saved[2]
+			camera.zoom_changed()
+	# Before the layout is done (startup, the start window going away) the view may have no
+	# real size yet: a fit then would zoom out far away
+	if !is_visible_in_tree() or size.x < 32 or size.y < 32:
+		return
+	var untouched : bool = !_auto_fit.is_empty() and _auto_fit[0] == camera.zoom and _auto_fit[1] == camera.offset \
+		and _auto_fit[2] == camera.rotation
+	if _fit_pending or (untouched and _auto_fit[3] != size):
+		center_view()
+		_fit_pending = false
+		_auto_fit = [camera.zoom, camera.offset, camera.rotation, size]
 
 func center_view() -> void:
 	if !ProjectsManager.current_project:

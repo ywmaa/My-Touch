@@ -421,6 +421,11 @@ Projects and history:
   kept in memory. Projects saved before this have no branches (they were never written down).
   Commands: `history.list`, `history.jump id=`.
 - ✅ **File > Auto Save** (2026-12-08): toggles the "Save every change automatically" preference.
+- ✅ **The canvas starting far away (phones)** (2026-12-08): the view fitted the canvas only once,
+  on the first frame, before the layout had its size, and never for a project opened afterwards
+  (a draft picked in the start window kept the startup canvas's view). Now each project is fitted
+  when it's first shown, once the view has a real size, again if the size settles before anyone
+  moved the view, and switching back to a project brings back its view.
 - ✅ **Start with the projects view:** when the app finds drafts or known project paths, it opens
   with only a projects view (no top bar, no panels); the editor appears once a project is
   chosen. With no drafts and no known projects it opens an empty canvas as today, and when it's
