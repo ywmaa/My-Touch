@@ -23,7 +23,8 @@ extends ToolBase
 ## Width mode (N a fourth time): press on a stroke and drag up to make it thicker there, down to
 ## make it thinner, fading out over Falloff along the stroke.
 ##
-## Erase strokes and gradients aren't picked (they're cuts and backgrounds). A fill moves with the
+## Strokes of other visible Vector Brush layers are picked too (the active layer first): a press on
+## one makes its layer the active one. Erase strokes and gradients aren't picked (they're cuts and backgrounds). A fill moves with the
 ## selection but keeps its shape (its mask isn't turned or scaled), and so does the clip of strokes
 ## drawn inside a pixel selection.
 
@@ -218,7 +219,11 @@ func shortcut_pressed():
 		if _drag != DRAG.NONE:
 			cancel_tool()
 		return
-	if layer == null:
+	if layer == null: # No Vector Brush layer active: a click on a stroke of one picks it
+		if ToolsManager.canvas_press_started():
+			_press(ToolsManager.press_position())
+		else:
+			_update_hover(ToolsManager.current_mouse_position)
 		return
 	if _drag in [DRAG.KEY_MOVE, DRAG.KEY_ROTATE, DRAG.KEY_SCALE]:
 		_key_transform_frame()
@@ -274,6 +279,9 @@ func _handle_radius() -> float:
 
 func _press(pos : Vector2) -> void:
 	_drag_start = pos
+	_activate_layer_under(pos)
+	if layer == null:
+		return
 	if edit_mode == EDIT_MODE.POINTS:
 		_press_points(pos)
 		return
@@ -513,13 +521,14 @@ func select_indices(indices : Array) -> void:
 static func is_pickable(stroke : Stroke) -> bool:
 	return stroke.mode == Stroke.MODE.DRAW and stroke.type != Stroke.TYPE.GRADIANT and !stroke.points.is_empty()
 
-## The top stroke under a canvas position (null for none).
-func stroke_at(pos : Vector2) -> Stroke:
-	if layer == null:
+## The top stroke under a canvas position (null for none), on the active layer (or [param on]).
+func stroke_at(pos : Vector2, on : paint_layer = null) -> Stroke:
+	var target := on if on else layer
+	if target == null:
 		return null
 	var tolerance := _pick_tolerance()
-	for i in range(layer.strokes.size() - 1, -1, -1):
-		var stroke : Stroke = layer.strokes[i]
+	for i in range(target.strokes.size() - 1, -1, -1):
+		var stroke : Stroke = target.strokes[i]
 		if is_pickable(stroke) and _hits(stroke, pos, tolerance):
 			return stroke
 	return null
@@ -617,6 +626,9 @@ func _update_hover(pos : Vector2) -> void:
 		return
 	_hover_checked_at = pos
 	var over := stroke_at(pos) if _handle_at(pos) == DRAG.NONE else null
+	if over == null and _handle_at(pos) == DRAG.NONE:
+		var found := _other_layer_stroke_at(pos)
+		over = found[1] if !found.is_empty() else null
 	_hover = over
 
 ## Changes every selected stroke with [param change] (called with each stroke), as one undo step.
@@ -691,9 +703,13 @@ static func _typed(strokes : Array) -> Array[Stroke]:
 func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 	var screen_scale := image_view.get_global_transform_with_canvas().get_scale().x
 	view_scale = 1.0 / screen_scale if screen_scale > 0.0 else 1.0
-	if layer == null or ToolsManager.current_tool != self:
+	if ToolsManager.current_tool != self:
 		return
 	var line := 1.5 * view_scale
+	if layer == null: # Only the hovered stroke of a layer that isn't active yet
+		if _hover:
+			_draw_stroke_outline(image_view, _hover, Color(SELECTION_COLOR, 0.6), line)
+		return
 	if _hover and !selected.has(_hover) and _drag == DRAG.NONE:
 		_draw_stroke_outline(image_view, _hover, Color(SELECTION_COLOR, 0.6), line)
 	for stroke in selected:
@@ -1323,3 +1339,50 @@ func change_width(stroke : Stroke, pos : Vector2, factor : float) -> void:
 	var before := {stroke: stroke.get_edit_state()}
 	stroke.set_edit_state(widened_state(before[stroke], _grab_weights(stroke, pos), factor))
 	_record("Change Width", before)
+
+# -----------------------------------------------------------------------
+#          Strokes on other layers: picking one makes its layer active
+# -----------------------------------------------------------------------
+
+## The visible Vector Brush layers, the top one first.
+func _paint_layers_top_first() -> Array:
+	var found : Array = []
+	if ToolsManager.current_project:
+		_collect_paint_layers(ToolsManager.current_project.layers_container.layers, found)
+	found.reverse()
+	return found
+
+## (In drawing order: a layer's children draw after it, on top.)
+static func _collect_paint_layers(layers : Array, found : Array) -> void:
+	for each in layers:
+		if each.hidden:
+			continue # (Its children are hidden with it)
+		if each is paint_layer:
+			found.append(each)
+		_collect_paint_layers(each.children, found)
+
+## The top stroke under a canvas position on a visible Vector Brush layer other than the active
+## one: [layer, stroke], or [] for none.
+func _other_layer_stroke_at(pos : Vector2) -> Array:
+	for each in _paint_layers_top_first():
+		if each == layer:
+			continue
+		var stroke := stroke_at(pos, each)
+		if stroke:
+			return [each, stroke]
+	return []
+
+## A press on nothing of the active layer (no handle, point or stroke) but on a stroke of another
+## Vector Brush layer: that layer becomes the active one, so the press picks the stroke there.
+func _activate_layer_under(pos : Vector2) -> void:
+	if layer and (_handle_at(pos) != DRAG.NONE or stroke_at(pos) != null or !point_at(pos).is_empty()):
+		return
+	var found := _other_layer_stroke_at(pos)
+	if found.is_empty():
+		return
+	var layers_container = ToolsManager.current_project.layers_container
+	var none : Array[base_layer] = []
+	layers_container.selected_layers = none
+	layers_container.select_layer(found[0])
+	layer = found[0] # (update_every_frame then keeps it)
+	_set_selection([])
