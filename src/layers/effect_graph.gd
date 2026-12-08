@@ -45,6 +45,8 @@ const MIX_MODES := [
 ## main: the setting the layer setting named like the node changes (layer.set saturation=1.5).
 ## chain: the color input "Add effect" connects the picture to (the node goes in the chain).
 ## category: where the add menu lists it ("" for the input and output nodes, never added).
+## reads_picture: the node reads the layer's picture around each pixel itself (blur, line art), so
+## "Add effect" starts the chain with it; margin: its setting saying how far (canvas pixels) it reads.
 const TYPES := {
 	"input": {label = "Layer Input", category = "", inputs = [],
 		outputs = [["color", COLOR], ["alpha", FLOAT]],
@@ -77,11 +79,18 @@ const TYPES := {
 			{name = "curves", type = CURVES, desc = "a curve per channel mapping input brightness to output: rgb for all three colors, then r, g, b each on its own. As text: \"rgb 0,0 0.25,0.2 0.75,0.85 1,1 | r 0,0 1,0.9\" (points from 0,0 to 1,1, channels left out stay straight)"}],
 		outputs = [["color", COLOR]], code = "{o.color} = apply_curves({i.color}, {u.curves});",
 		desc = "a curve per channel mapping input brightness to output (rgb, then r, g, b)"},
-	"blur": {label = "Blur", category = "Filter", main = "radius",
+	"blur": {label = "Blur", category = "Filter", main = "radius", reads_picture = true, margin = "radius",
 		inputs = [{name = "radius", type = FLOAT, value = 4.0, min = 0.0, max = 100.0, step = 0.5, desc = "blur radius in canvas pixels"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT]],
 		code = "vec4 {t} = blurred(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.radius}); {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0); {o.alpha} = {t}.a;",
 		desc = "the layer's picture blurred (radius in canvas pixels): it reads the picture itself, so it starts a chain"},
+	"line_art": {label = "Line Art", category = "Filter", main = "strength", reads_picture = true, margin = "width",
+		inputs = [{name = "strength", type = FLOAT, value = 0.15, min = 0.0, max = 2.0, step = 0.01, desc = "how different neighboring pixels must be for a line: lower draws more lines (more detail)"},
+			{name = "width", type = FLOAT, value = 1.0, min = 0.5, max = 20.0, step = 0.5, desc = "how far apart the compared pixels are (canvas pixels): thicker lines"},
+			{name = "line_color", type = COLOR, value = Color(0, 0, 0)},
+			{name = "mode", type = ENUM, value = 0, options = ["Lines only", "Lines over the picture"], desc = "only the lines (the rest transparent), or the lines drawn over the picture"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Made from the mode (see LayerEffects)
+		desc = "line art: lines where neighboring colors differ (edges and outlines), like an ink drawing of the picture; it reads the picture itself, so it starts a chain"},
 	"mix": {label = "Mix", category = "Color", chain = "a", main = "factor",
 		inputs = [{name = "factor", type = FLOAT, value = 0.5, min = 0.0, max = 1.0, step = 0.01, desc = "how much of the blend shows: 0 only A, 1 fully blended"},
 			{name = "a", type = COLOR, value = "layer"},
@@ -118,7 +127,7 @@ const TYPES := {
 
 ## The types "Add effect" (Properties panel, layer.effect_add) can put in the chain.
 static func chain_types() -> Array:
-	return TYPES.keys().filter(func(t): return TYPES[t].has("chain") or t == "blur")
+	return TYPES.keys().filter(func(t): return TYPES[t].has("chain") or TYPES[t].get("reads_picture", false))
 
 ## Whether a port is linkable (else it's a setting edited on the node).
 static func is_port(input : Dictionary) -> bool:
@@ -608,8 +617,8 @@ static func upgrade(graph : Dictionary) -> Dictionary:
 	return result
 
 ## Adds an effect at the end of the chain (before the output) and returns [graph, id]: what fed the
-## output's color goes into its chain input. Blur reads the layer's picture, so it goes at the start
-## instead, and the output's alpha comes from it.
+## output's color goes into its chain input. Blur and Line Art read the layer's picture, so they go at
+## the start instead, and the output's alpha comes from them.
 static func add_to_chain(graph : Dictionary, type : String) -> Array:
 	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
 	var output := find_type(result, "output")
@@ -623,7 +632,7 @@ static func add_to_chain(graph : Dictionary, type : String) -> Array:
 	result = added[0]
 	var id : int = added[1]
 	result.nodes[output].pos = out_pos + Vector2(240, 0)
-	if type == "blur":
+	if TYPES[type].get("reads_picture", false):
 		result.nodes[id].pos = (result.nodes[input].pos if input >= 0 else Vector2.ZERO) + Vector2(0, 200)
 		# What the chain starts from: the node reading the input's color nearest the output's color
 		var start := _chain_start(result, output)

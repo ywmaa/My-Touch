@@ -108,7 +108,7 @@ func _time(effects : LayerEffects, graph : Dictionary, run : int) -> float:
 	material.shader = LayerEffects._shader(built.code)
 	for uniform in built.uniforms:
 		material.set_shader_parameter(uniform, built.uniforms[uniform])
-	_group.use_mipmaps = built.max_radius > 0.0
+	_group.use_mipmaps = built.mipmaps
 	render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var best := INF
 	for frame in SETTLE_FRAMES + SAMPLE_FRAMES:

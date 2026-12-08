@@ -179,11 +179,11 @@ static func register_all(r):
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
 	# --- layer effects: a node graph per layer (drawn live: the pixels don't change)
-	r.register("layer.effect_add", "Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node (\"saturation\", or \"saturation_2\" for a second one), the others <name>_<setting> (\"mix_b\"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.",
+	r.register("layer.effect_add", "Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node (\"saturation\", or \"saturation_2\" for a second one), the others <name>_<setting> (\"mix_b\"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": EffectGraph.chain_types()}),
 		MTCommand.param("value", "string", "its main setting: a number, or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the default)", "")],
 		func(a): return layer_effect_add(a)).with_result("the node's name") \
-		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12", "layer.effect_add layer=sky type=curves value=\"rgb 0,0 0.25,0.18 0.75,0.85 1,1\""])
+		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12", "layer.effect_add layer=sky type=line_art value=0.1", "layer.effect_add layer=sky type=curves value=\"rgb 0,0 0.25,0.18 0.75,0.85 1,1\""])
 	r.register("layer.effect_remove", "Removes a node from a layer's effect graph (undoable); what went through it carries on.",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("effect", "string", "the node's name (see layer.effect_list)")],
 		func(a): return layer_effect_remove(a)).with_examples(["layer.effect_remove layer=sky effect=blur"])

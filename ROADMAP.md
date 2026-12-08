@@ -446,6 +446,10 @@ Projects and history:
 - ✅ **Brush tip rotation** (2026-12-08): texture tips on Paint layers get Tip rotation (Fixed,
   Follow stroke, Pen tilt) and Tip angle in the brush's Texture settings. Angles are on the canvas
   (the view's turn doesn't change the marks). Vector layers already lay textures along the stroke.
+- ✅ **Line Art effect** (2026-12-08): a Line Art node (Filter) in the Node Editor and in Add effect:
+  lines where neighboring colors differ, Strength (detail), Width, line color, Lines only / over the
+  picture. After "Line art" by Ayano on godotshaders.com (CC0). Effects on Vector Brush layers
+  drew a white box: fixed (the shader goes on the layer's own CanvasGroup).
 - ✅ **Delete projects from the Projects window** (2026-12-08): right-click / long press a saved project
   for Remove from list or Delete project... (confirmed; on desktop the file and its data folder go
   to the system trash). Drafts already had Delete draft. A hint under the list says so. Commands:

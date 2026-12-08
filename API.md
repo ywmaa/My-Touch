@@ -84,6 +84,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `gamma` (Gamma): above 1 brightens the midtones, below 1 darkens them; black and white stay. In: `color` (color), `gamma` (float). Out: `color` (color)
 - `curves` (Curves): a curve per channel mapping input brightness to output (rgb, then r, g, b). In: `color` (color), `curves` (curves, setting). Out: `color` (color)
 - `blur` (Blur): the layer's picture blurred (radius in canvas pixels): it reads the picture itself, so it starts a chain. In: `radius` (float). Out: `color` (color), `alpha` (float)
+- `line_art` (Line Art): line art: lines where neighboring colors differ (edges and outlines), like an ink drawing of the picture; it reads the picture itself, so it starts a chain. In: `strength` (float), `width` (float), `line_color` (color), `mode` (enum, setting). Out: `color` (color), `alpha` (float)
 - `mix` (Mix): blends color B onto color A (mix, multiply, screen, add, subtract, overlay, difference, darken, lighten). In: `factor` (float), `a` (color), `b` (color), `mode` (enum, setting). Out: `color` (color)
 - `math` (Math): a math operation on two numbers (add, subtract, multiply, divide, power, minimum, maximum, greater than, less than, absolute). In: `a` (float), `b` (float), `operation` (enum, setting). Out: `value` (float)
 - `value` (Value): a number to connect to other nodes. In: `value` (float, setting). Out: `value` (float)
@@ -612,12 +613,12 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur (which reads the layer's picture, so it goes at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
+Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / mix / separate_rgb | saturation | the effect |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / separate_rgb | saturation | the effect |
 | `value` | string |  | its main setting: a number, or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the default) |
 
 Returns: the node's name
@@ -625,6 +626,7 @@ Returns: the node's name
 ```
 layer.effect_add layer=sky type=saturation value=1.5
 layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12
+layer.effect_add layer=sky type=line_art value=0.1
 layer.effect_add layer=sky type=curves value="rgb 0,0 0.25,0.18 0.75,0.85 1,1"
 ```
 
@@ -668,7 +670,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / mix / math / value / color_value / separate_rgb / combine_rgb | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / separate_rgb / combine_rgb | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 

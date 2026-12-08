@@ -75,8 +75,8 @@ func update() -> void:
 	for uniform in built.uniforms:
 		material.set_shader_parameter(uniform, built.uniforms[uniform])
 	var radius : float = built.max_radius
-	group.use_mipmaps = radius > 0.0 # The blur reads smaller copies of the picture
-	group.fit_margin = 10.0 + radius # Blur spreads past the layer's edges
+	group.use_mipmaps = built.mipmaps # The blur reads smaller copies of the picture
+	group.fit_margin = 10.0 + radius # Blur and line art spread past the layer's edges
 	group.clear_margin = 10.0 + radius
 
 ## Post mode: how much of the effects shows (0 the picture as it was, 1 fully).
@@ -113,7 +113,7 @@ static func _shader(code : String) -> Shader:
 #                          The graph as a shader
 # -----------------------------------------------------------------------
 
-## The shader for a graph: {code, uniforms: {name: value}, max_radius}. The group's picture has
+## The shader for a graph: {code, uniforms: {name: value}, max_radius, mipmaps}. The group's picture has
 ## premultiplied colors: blurred as they are (transparent pixels don't darken the edges),
 ## straightened for the nodes (layer_rgb, layer_a). Unlinked ports read uniforms (u<id>_<port>), so
 ## changing a value doesn't change the code; options (math operation, blend mode) do.
@@ -124,6 +124,7 @@ func _build(graph : Dictionary) -> Dictionary:
 	var body := PackedStringArray()
 	var max_radius := 0.0
 	var uses_blur := false
+	var uses_line_art := false
 	var result_rgb := "layer_rgb"
 	var result_a := "layer_a"
 	for id in EffectGraph.evaluation_order(graph):
@@ -144,6 +145,11 @@ func _build(graph : Dictionary) -> Dictionary:
 		if node.type == "mix":
 			var mode : Array = EffectGraph.MIX_MODES[clampi(int(EffectGraph.value_of(graph, id, "mode")), 0, EffectGraph.MIX_MODES.size() - 1)]
 			code = "{o.color} = mix({i.a}, %s, clamp({i.factor}, 0.0, 1.0));" % mode[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
+		elif node.type == "line_art":
+			var over := int(EffectGraph.value_of(graph, id, "mode")) == 1
+			code = "float {t} = line_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}, {i.strength}); " + \
+				("{o.color} = mix(layer_rgb * layer_a, {i.line_color}, {t}); {o.alpha} = max(layer_a, {t}); {o.color} = {o.alpha} > 0.0001 ? {o.color} / {o.alpha} : vec3(0.0);" if over \
+				else "{o.color} = {i.line_color}; {o.alpha} = {t};")
 		elif node.type == "math":
 			var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
 			code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
@@ -166,10 +172,12 @@ func _build(graph : Dictionary) -> Dictionary:
 			code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
 		code = code.replace("{t}", "t%d" % id)
 		body.append("	" + code)
-		if node.type == "blur":
-			uses_blur = true
-			var linked := !EffectGraph.link_into(graph, id, "radius").is_empty() and EffectGraph.exposed_into(graph, id, "radius").is_empty()
-			max_radius = maxf(max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, "radius")))
+		uses_blur = uses_blur or node.type == "blur"
+		uses_line_art = uses_line_art or node.type == "line_art"
+		var margin : String = type.get("margin", "")
+		if margin != "": # How far around it reads the picture (the group draws that much more)
+			var linked := !EffectGraph.link_into(graph, id, margin).is_empty() and EffectGraph.exposed_into(graph, id, margin).is_empty()
+			max_radius = maxf(max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, margin)))
 	var lines := PackedStringArray([
 		"shader_type canvas_item;",
 		"render_mode unshaded;",
@@ -205,6 +213,20 @@ func _build(graph : Dictionary) -> Dictionary:
 			"	return sum / total;",
 			"}",
 		])
+	if uses_line_art:
+		# Line art (after "Line art" by Ayano on godotshaders.com, CC0): how much the premultiplied
+		# color differs from its neighbors [width] pixels away, eased into a line from [strength] on
+		lines.append_array([
+			"float line_amount(vec2 uv, vec2 pixel, float width, float strength) {",
+			"	vec4 c = textureLod(screen_texture, uv, 0.0);",
+			"	vec2 o = pixel * max(width, 0.5);",
+			"	float d = length(c - textureLod(screen_texture, uv + vec2(o.x, 0.0), 0.0));",
+			"	d = max(d, length(c - textureLod(screen_texture, uv - vec2(o.x, 0.0), 0.0)));",
+			"	d = max(d, length(c - textureLod(screen_texture, uv + vec2(0.0, o.y), 0.0)));",
+			"	d = max(d, length(c - textureLod(screen_texture, uv - vec2(0.0, o.y), 0.0)));",
+			"	return smoothstep(strength, strength * 1.25 + 0.02, d);",
+			"}",
+		])
 	lines.append("void fragment() {")
 	lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
 	lines.append("	vec3 layer_rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
@@ -218,7 +240,7 @@ func _build(graph : Dictionary) -> Dictionary:
 	else:
 		lines.append("	COLOR = vec4(out_rgb, out_a);")
 	lines.append("}")
-	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius}
+	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0}
 
 ## What an input port reads: the linked output (converted between number and color), else its
 ## value as a uniform, or the layer's picture.
