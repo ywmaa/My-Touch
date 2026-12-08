@@ -237,10 +237,14 @@ Paints a stroke with the brush settings (brush.set) along the points, on the act
 | `pressures` | floats |  | pen pressure per point, 0 to 1 (empty: full) |
 | `layer` | layer |  | paint on this layer instead of the active one |
 | `tilts` | points |  | pen tilt per point, x,y from -1 to 1 (right, toward the user); for the normal map brush's Pen tilt mode (empty: upright) |
+| `seconds` | float (0.0 to 30.0) | 0.0 | paint it over this long, a part each frame as by hand, and return the frame times (for profiling); 0 paints it at once |
+
+Returns: the layer painted on; with seconds: {layer, frame_ms: {average, worst, frames}}
 
 ```
 brush.set brushsize=12 drawing_color1=#202020; brush.stroke points="10,10 200,80 300,60"
 brush.stroke points="0,0 100,100" pressures="0.2 1"
+brush.stroke points="0,0 800,0 0,0 800,0" seconds=2
 ```
 
 #### `brush.switch_color`

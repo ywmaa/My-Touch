@@ -324,10 +324,12 @@ static func register_all(r):
 		[MTCommand.param("points", "points", "the path, canvas pixels"),
 		MTCommand.param("pressures", "floats", "pen pressure per point, 0 to 1 (empty: full)", ""),
 		MTCommand.param("layer", "layer", "paint on this layer instead of the active one", ""),
-		MTCommand.param("tilts", "points", "pen tilt per point, x,y from -1 to 1 (right, toward the user); for the normal map brush's Pen tilt mode (empty: upright)", "")],
+		MTCommand.param("tilts", "points", "pen tilt per point, x,y from -1 to 1 (right, toward the user); for the normal map brush's Pen tilt mode (empty: upright)", ""),
+		MTCommand.param("seconds", "float", "paint it over this long, a part each frame as by hand, and return the frame times (for profiling); 0 paints it at once", 0.0, {"min": 0.0, "max": 30.0})],
 		func(a): return await brush_stroke(a)) \
+		.with_result("the layer painted on; with seconds: {layer, frame_ms: {average, worst, frames}}") \
 		.with_examples(["brush.set brushsize=12 drawing_color1=#202020; brush.stroke points=\"10,10 200,80 300,60\"",
-			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\""])
+			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\"", "brush.stroke points=\"0,0 800,0 0,0 800,0\" seconds=2"])
 	r.register("color.pick", "Picks the color shown at a point into a tool's color (as the Color Picker tool).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("tool", "string", "tool to set (empty: the last painting tool)", ""),
@@ -1252,7 +1254,9 @@ static func brush_stroke(a : Dictionary):
 	var brush = find_tool("brush")
 	await RenderingServer.frame_post_draw # The canvas shows the latest changes (clone copies it)
 	var tilts : PackedVector2Array = a.tilts if a.tilts is PackedVector2Array else PackedVector2Array()
-	await brush.paint_stroke(points, pressures, tilts)
+	await brush.paint_stroke(points, pressures, tilts, a.seconds)
+	if a.seconds > 0.0:
+		return {"layer": ToolsManager.get_paint_layer().name, "frame_ms": brush.last_stroke_frame_ms}
 	return ToolsManager.get_paint_layer().name
 
 static func bucket_fill(a : Dictionary):

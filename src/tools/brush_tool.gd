@@ -613,7 +613,10 @@ func draw_adjust_preview(image_view : CanvasItem):
 
 ## Paints a whole stroke along the points (brush.stroke command, scripts). Returns when the
 ## stroke is in the layer.
-func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = PackedFloat32Array(), tilts : PackedVector2Array = PackedVector2Array()):
+## Paints a stroke along [param points] (canvas pixels) as the pen would. [param seconds] above 0
+## spreads it over that long, a part each frame, like a stroke painted by hand (for profiling: the
+## frame times are in [member last_stroke_frame_ms]); 0 paints it at once.
+func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = PackedFloat32Array(), tilts : PackedVector2Array = PackedVector2Array(), seconds := 0.0):
 	if points.is_empty():
 		return
 	ToolsManager.current_mouse_position = points[0]
@@ -621,24 +624,59 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 	# Vector layers add a point only after the pen moved a bit (they expect many small mouse
 	# moves), so long segments are walked in small steps. Raster layers space their dabs themselves.
 	var step : float = INF if edited_object is raster_layer else maxf(brushsize * 0.25, 1.0)
+	var lengths := PackedFloat32Array([0.0]) # Along the path to each point
 	for i in range(1, points.size()):
-		var from := ToolsManager.current_mouse_position
-		var steps := maxi(1, ceili(from.distance_to(points[i]) / step))
-		for s in range(1, steps + 1):
-			var t := float(s) / steps
-			var at := from.lerp(points[i], t)
-			var motion := InputEventMouseMotion.new()
-			motion.relative = at - ToolsManager.current_mouse_position
-			var pressure_from : float = pressures[i - 1] if i - 1 < pressures.size() else 1.0
-			motion.pressure = lerpf(pressure_from, pressures[i] if i < pressures.size() else 1.0, t)
-			var tilt_from : Vector2 = tilts[i - 1] if i - 1 < tilts.size() else Vector2.ZERO
-			motion.tilt = tilt_from.lerp(tilts[i] if i < tilts.size() else Vector2.ZERO, t)
-			ToolsManager.current_mouse_position = at
-			mouse_moved(motion)
+		lengths.append(lengths[i - 1] + points[i - 1].distance_to(points[i]))
+	var walked := [0.0, 0] # Distance along the path, the segment it's in
+	last_stroke_frame_ms = {}
+	if seconds <= 0.0:
+		_walk_stroke(points, pressures, tilts, lengths, walked, lengths[-1], step)
+	else:
+		var start := Time.get_ticks_usec()
+		var last := start
+		var times := PackedFloat32Array()
+		while true:
+			var part := clampf((Time.get_ticks_usec() - start) / (seconds * 1000000.0), 0.0, 1.0)
+			_walk_stroke(points, pressures, tilts, lengths, walked, lengths[-1] * part, step)
+			if part >= 1.0:
+				break
+			await Engine.get_main_loop().process_frame
+			var now := Time.get_ticks_usec()
+			times.append((now - last) / 1000.0)
+			last = now
+		if !times.is_empty():
+			var total := 0.0
+			for time in times:
+				total += time
+			last_stroke_frame_ms = {"average": total / times.size(), "worst": Array(times).max(), "frames": times.size()}
 	var layer = edited_object
 	confirm_tool()
 	if layer is raster_layer:
 		await layer.stroke_merged
+
+## Frame times while the last stroke of paint_stroke with seconds was painted: {average, worst, frames}.
+var last_stroke_frame_ms := {}
+
+## Moves the pen along the path up to [param to] (distance along it), stopping at each point and
+## at least every [param step].
+func _walk_stroke(points : PackedVector2Array, pressures : PackedFloat32Array, tilts : PackedVector2Array,
+		lengths : PackedFloat32Array, walked : Array, to : float, step : float) -> void:
+	while walked[0] < to - 0.0001 and walked[1] < points.size() - 1:
+		var i : int = walked[1]
+		var next := minf(minf(to, lengths[i + 1]), walked[0] + step)
+		var length := lengths[i + 1] - lengths[i]
+		var t := (next - lengths[i]) / length if length > 0.0 else 1.0
+		var at := points[i].lerp(points[i + 1], t)
+		var motion := InputEventMouseMotion.new()
+		motion.relative = at - ToolsManager.current_mouse_position
+		motion.pressure = lerpf(pressures[i] if i < pressures.size() else 1.0, pressures[i + 1] if i + 1 < pressures.size() else 1.0, t)
+		var tilt_from : Vector2 = tilts[i] if i < tilts.size() else Vector2.ZERO
+		motion.tilt = tilt_from.lerp(tilts[i + 1] if i + 1 < tilts.size() else Vector2.ZERO, t)
+		ToolsManager.current_mouse_position = at
+		mouse_moved(motion)
+		walked[0] = next
+		if next >= lengths[i + 1] - 0.0001:
+			walked[1] = i + 1
 
 ## For the API (api.describe): what each setting does.
 func get_property_descriptions() -> Dictionary:
