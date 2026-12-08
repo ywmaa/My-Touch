@@ -455,6 +455,13 @@ Projects and history:
     at the pigment mix of the pixels as the frame's earlier dabs left them (a BackBufferCopy per
     dab: the screen texture loses transparency on the Mobile renderer, so it comes from the copy).
     Before, each dab replaced the pixels from the frame's copy, so its soft edge showed as rings.
+  - ✅ **Big brushes, first pass** (2026-12-08, measured on the desktop; no phone at hand): each painting
+    shader is drawn once when the first Paint layer is made (the first stroke of each brush type
+    stalled ~30 ms on a desktop while it compiled); smudge and wet strokes copy only the area the
+    frame's dabs changed, in frames with dabs (was the whole layer every frame); the pigment mix gets
+    each paint's luminance from two dot products (was a 38-step loop, same result); pigment smudge
+    mixes the frame's replayed dabs as light, wet pigment replays at most 4. Fewer wavelengths in
+    the pigment mix was tried and dropped (up to 24/255 off on vivid colors).
   - To check on the phone: the cost of the mix in the preview while painting big strokes.
 - ✅ **Turning the view on desktop, Krita-like** (2026-12-08): Shift+Space + left drag turns it
   freely (Ctrl: 15° steps), 4 / 6 turn it 15° left / right, 5 straightens it, around the middle of

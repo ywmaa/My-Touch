@@ -65,10 +65,10 @@ vec4 sample_pixels(vec2 at) {
 	return texture(snapshot, uv);
 }
 
-// Paints x and y (premultiplied) mixed, t of y: as light (plain mix), or with pigment as paints,
-// in proportion to how much of each there is (their coverage).
-vec4 mix_paint(vec4 x, vec4 y, float t) {
-	if (!pigment) {
+// Paints x and y (premultiplied) mixed, t of y: as light (plain mix), or with pigment and as_paint
+// as paints, in proportion to how much of each there is (their coverage).
+vec4 mix_paint(vec4 x, vec4 y, float t, bool as_paint) {
+	if (!pigment || !as_paint) {
 		return mix(x, y, t);
 	}
 	float from_x = x.a * (1.0 - t);
@@ -93,34 +93,39 @@ vec4 loaded(vec4 carried) {
 }
 
 // The brush's paint after a dab: loaded with its own paint again.
-vec4 reload(vec4 carried) {
-	return paint_load > 0.0 ? loaded(mix_paint(carried, load_color, paint_load)) : carried;
+vec4 reload(vec4 carried, bool as_paint) {
+	return paint_load > 0.0 ? loaded(mix_paint(carried, load_color, paint_load, as_paint)) : carried;
 }
 
 // What a dab lays down where the paint [here] is, the brush carrying [carried]: wet paint (the wet
 // brush) mixes with the paint it lands on (more the wetter: pickup); smudging lays down what it carries.
-vec4 laid(vec4 here, vec4 carried) {
+vec4 laid(vec4 here, vec4 carried, bool as_paint) {
 	if (paint_load <= 0.0 || here.a <= 0.0001 || carried.a <= 0.0001) {
 		return carried;
 	}
 	// The same all over the dab (scaled by the tip's shape, the dab's edges would show)
-	return loaded(mix_paint(carried, here, 0.8 * max(pickup, 0.0) * here.a));
+	return loaded(mix_paint(carried, here, 0.8 * max(pickup, 0.0) * here.a, as_paint));
 }
 
 // The paint the brush carries to [at] (this dab's pixel), [shape] being the tip there. At each dab
 // the brush lays down what it carries (as much as that dab's amount), picks up some of the result
 // there (pickup; smudging: all of it) and is loaded with its own paint again (paint_load).
+// With pigment, smudging mixes the dabs of this frame as light: the pigment mix costs a lot (for every
+// pixel of every dab), and what the brush carries from frame to frame is in the pixels, which the
+// dabs' own mix (added_paint) wrote as paints. Wet paint mixes as paints all along (paints of very
+// different brightness don't mix evenly), over fewer dabs (see raster_layer._flush_smudge).
 vec4 carried_paint(vec2 at, float shape) {
+	bool wet = paint_load > 0.0;
 	float p = pickup < 0.0 ? 1.0 : clamp(pickup * shape, 0.0, 1.0);
 	if (chain_count <= 0) {
-		return reload(sample_pixels(at));
+		return reload(sample_pixels(at), true);
 	}
-	vec4 carried = reload(sample_pixels(at + chain_offsets[chain_count - 1]));
+	vec4 carried = reload(sample_pixels(at + chain_offsets[chain_count - 1]), true);
 	for (int m = chain_count - 2; m >= 0; m--) {
 		float a = clamp(chain_amounts[m] * shape, 0.0, 1.0);
 		vec4 here = sample_pixels(at + chain_offsets[m]);
-		vec4 result = mix_paint(here, laid(here, carried), a);
-		carried = reload(mix_paint(carried, result, p));
+		vec4 result = mix_paint(here, laid(here, carried, true), a, wet);
+		carried = reload(mix_paint(carried, result, p, wet), wet);
 	}
 	return carried;
 }
@@ -132,7 +137,7 @@ vec4 added_paint(vec4 here, vec4 picked, float a) {
 	if (!pigment) {
 		return picked * a;
 	}
-	return max(mix_paint(here, picked, a) - here * (1.0 - a), vec4(0.0));
+	return max(mix_paint(here, picked, a, true) - here * (1.0 - a), vec4(0.0));
 }
 
 // The paint under this pixel of the dab now: the copy, without this frame's earlier dabs, or with
@@ -162,7 +167,7 @@ void fragment() {
 #endif
 #ifdef SMUDGE_ADD
 	vec4 here = paint_here(SCREEN_UV);
-	vec4 picked = laid(here, carried_paint(layer_position, shape));
+	vec4 picked = laid(here, carried_paint(layer_position, shape), true);
 	vec4 added = added_paint(here, picked, a);
 	float k = sqrt(max(added.a, 0.0));
 	COLOR = k > 0.00001 ? vec4(added.rgb / k, k) : vec4(0.0);

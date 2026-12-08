@@ -178,6 +178,16 @@ float spectral_reflectance(vec4 wcmy, vec3 rgb_weights, int i) {
 	return max(SPECTRAL_EPSILON, dot(wcmy, SPECTRAL_WCMY[i]) + dot(rgb_weights, SPECTRAL_RGB[i]));
 }
 
+// The luminance of a color's reflectance curve: the sum over the wavelengths of reflectance * CMF.y.
+// The curve is a weighted sum of the primaries' curves, so the sum is the same weights times the
+// primaries' luminances (summed beforehand; they are the luminances of white, cyan... in linear RGB).
+const vec4 SPECTRAL_LUMINANCE_WCMY = vec4(1.0, 0.7873609941284897, 0.2848313212322436, 0.9278076846392659);
+const vec3 SPECTRAL_LUMINANCE_RGB = vec3(0.2126390058715100, 0.7151686787677557, 0.0721923153607335);
+
+float spectral_luminance(vec4 wcmy, vec3 rgb_weights) {
+	return dot(wcmy, SPECTRAL_LUMINANCE_WCMY) + dot(rgb_weights, SPECTRAL_LUMINANCE_RGB);
+}
+
 float spectral_ks(float r) {
 	return (1.0 - r) * (1.0 - r) / (2.0 * r);
 }
@@ -199,12 +209,8 @@ vec3 spectral_mix(vec3 color1, vec3 color2, float t) {
 	vec4 wcmy1 = spectral_weights(color1, rgb1);
 	vec4 wcmy2 = spectral_weights(color2, rgb2);
 	// A brighter paint tints more (its concentration goes with its luminance)
-	float luminance1 = 0.0;
-	float luminance2 = 0.0;
-	for (int i = 0; i < 38; i++) {
-		luminance1 += spectral_reflectance(wcmy1, rgb1, i) * SPECTRAL_CMF[i].y;
-		luminance2 += spectral_reflectance(wcmy2, rgb2, i) * SPECTRAL_CMF[i].y;
-	}
+	float luminance1 = spectral_luminance(wcmy1, rgb1);
+	float luminance2 = spectral_luminance(wcmy2, rgb2);
 	float concentration1 = (1.0 - t) * (1.0 - t) * luminance1;
 	float concentration2 = t * t * luminance2;
 	float total = concentration1 + concentration2;

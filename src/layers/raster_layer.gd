@@ -145,6 +145,7 @@ func refresh():
 	if pixels.get_parent() == null and mt_globals.main_window and !_adding_pixels:
 		_adding_pixels = true
 		_viewports_parent().add_child.call_deferred(pixels) # The editor may still be setting up
+		_warm_up_shaders.call_deferred()
 	update_shadow() # Re-added too (the canvas strips the holder's children)
 	_apply_normal_map.call_deferred() # The other layer may load after this one
 	if display.get_parent() != holder:
@@ -352,6 +353,40 @@ func _record_pixels_change(action_name : String, before : Image, after : Image, 
 # -----------------------------------------------------------------------
 #                                 Strokes
 # -----------------------------------------------------------------------
+
+static var _shaders_warmed := false
+
+## Draws each painting shader once, out of sight, when the first Paint layer is made: the GPU
+## compiles a shader the first time it draws with it, which held up the first stroke of each brush
+## type (tens of milliseconds on a desktop, more on phones).
+static func _warm_up_shaders() -> void:
+	if _shaders_warmed or !is_instance_valid(mt_globals.main_window):
+		return
+	_shaders_warmed = true
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(8, 8)
+	viewport.transparent_bg = true
+	viewport.disable_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var texture := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var nodes : Array = []
+	for shader in [DAB_SHADER, COMMIT_PAINT_SHADER, COMMIT_ERASE_SHADER, COMMIT_PIGMENT_SHADER,
+			SMUDGE_MUL_SHADER, SMUDGE_ADD_SHADER, SMUDGE_ADD_PIGMENT_SHADER]:
+		if shader == SMUDGE_ADD_PIGMENT_SHADER: # (Drawn after a copy, as when painting)
+			var copy := BackBufferCopy.new()
+			copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
+			copy.rect = Rect2(0, 0, 8, 8)
+			nodes.append(copy)
+		var batch := _DabBatch.new()
+		batch.dabs = [[Rect2(0, 0, 4, 4), Color.WHITE, 0.0]]
+		batch.texture = texture
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		batch.material = material
+		nodes.append(batch)
+	_viewports_parent().add_child(viewport)
+	await _draw_once_into(viewport, nodes)
+	viewport.queue_free()
 
 static func _get_stroke_buffer(canvas_size : Vector2i) -> SubViewport:
 	if !is_instance_valid(_stroke_buffer):
@@ -634,7 +669,8 @@ func _smudge_setup(id : int) -> void:
 	var whole := Rect2i(Vector2i.ZERO, pixels.size)
 	_smudge_before = _start_copy(pixels.get_texture(), whole)
 	_smudge_snapshot = _start_copy(pixels.get_texture(), whole)
-	_smudge_snapshot.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Then only where dabs drew, in the frames they draw (see _flush_smudge)
+	_smudge_snapshot.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE
 	await RenderingServer.frame_post_draw
 	if id == _smudge_id and _smudging:
 		_smudge_ready = true
@@ -650,19 +686,25 @@ func _flush_smudge() -> void:
 	# of that spot before each dab (the screen texture its shader reads)
 	var screen_alpha := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var chain : Array = [_last_smudge] if !_last_smudge.is_empty() else [] # [place, amount], oldest first
+	var drawn := Rect2()
+	# Wet paint with Pigment mixing mixes as paints at every dab replayed: fewer of them (what the brush
+	# carries fades as it is loaded with its own paint again, so the older ones count little)
+	var max_chain := 4 if _wet and _stroke_pigment else SMUDGE_MAX_CHAIN
 	for dab in _pending_dabs:
 		var rect := Rect2(dab[0].position - origin, dab[0].size)
+		var reach := Rect2(rect.get_center() - rect.size * 0.75, rect.size * 1.5) # (Turned dabs reach past rect)
+		drawn = reach if !drawn.has_area() else drawn.merge(reach)
 		var amount := clampf(_smudge_strength * dab[1].a, 0.0, 1.0)
 		var offsets := PackedVector2Array()
 		var amounts := PackedFloat32Array()
-		for i in range(chain.size() - 1, maxi(chain.size() - SMUDGE_MAX_CHAIN, 0) - 1, -1): # Latest first
+		for i in range(chain.size() - 1, maxi(chain.size() - max_chain, 0) - 1, -1): # Latest first
 			offsets.append(chain[i][0] - dab[3])
 			amounts.append(chain[i][1])
 		chain.append([dab[3], amount])
 		if _stroke_pigment:
 			var copy := BackBufferCopy.new()
 			copy.copy_mode = BackBufferCopy.COPY_MODE_RECT
-			copy.rect = Rect2(rect.get_center() - rect.size * 0.75, rect.size * 1.5) # (Turned dabs reach past rect)
+			copy.rect = reach
 			nodes.append(copy)
 		for shader in shaders: # (Each draw blends with the last: one node each, in order)
 			var batch := _DabBatch.new()
@@ -689,6 +731,14 @@ func _flush_smudge() -> void:
 	_last_smudge = chain[-1]
 	_pending_dabs = []
 	_draw_once(nodes)
+	# The copy the next frame's dabs read: these dabs' area, copied once they're drawn (the copy uses
+	# the pixels' texture, so it renders after them)
+	var area := Rect2i(Vector2i(drawn.position.floor()), Vector2i(drawn.size.ceil()) + Vector2i.ONE).intersection(Rect2i(Vector2i.ZERO, pixels.size))
+	if area.has_area():
+		var sprite : Sprite2D = _smudge_snapshot.get_child(0)
+		sprite.region_rect = Rect2(area)
+		sprite.position = Vector2(area.position)
+		_smudge_snapshot.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 ## The smudge stroke is done: one undo step for the area it touched. Its copies are taken over
 ## here, so a next stroke can start meanwhile (its copies wait until this one is read back).
