@@ -463,6 +463,8 @@ Projects and history:
     a color back exactly when mixing it with itself (now corrected in the mix), and the color under a
     dab was guessed from the screen copy whose transparency Mobile loses (now only over paint).
     Wetness 1 is a blender (the brush barely reloads its own color and takes up all it passes over);
+    Wetness works on a curve: up to the middle the brush keeps most of its own color (new colors layer
+    over others), around 0.8 it mixes evenly, near 1 it blends.
     nearly transparent paint no longer mixes as pigment (specks).
   - ✅ **Big brushes, first pass** (2026-12-08, measured on the desktop; no phone at hand): each painting
     shader is drawn once when the first Paint layer is made (the first stroke of each brush type

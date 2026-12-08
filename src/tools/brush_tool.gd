@@ -349,12 +349,15 @@ func _start_raster_stroke(start_pos : Vector2):
 	var normal_dome : bool = brush_type == E_BRUSH_TYPE.BRUSH_NORMALMAP and normal_mode == E_NORMAL_MODE.DOME
 	# Wet paint: the smudge path, with the brush's own color loaded in
 	var wet := brush_type == E_BRUSH_TYPE.BRUSH_DRAW and wetness > 0.0
+	# On a curve: low and middle wetness keep most of the brush's own color (new colors layer over
+	# others), near 1 it blends what it passes over
+	var wet_mix := wetness * wetness
 	edited_object.begin_stroke(brush_type == E_BRUSH_TYPE.BRUSH_ERASE, opacity, hardness, tip,
 			brush_shape == E_BRUSH_SHAPE.BRUSH_LINE, clone_source, clone_offset,
 			{"pigment": pigment_mixing and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE],
 			"shading": brush_type == E_BRUSH_TYPE.BRUSH_SHADING,
 			"smudge": brush_type == E_BRUSH_TYPE.BRUSH_SMUDGE or wet,
-			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.01 + 0.425 * (1.0 - wetness) if wet else 0.0, "pickup": 0.8 * wetness + 0.2 * pow(wetness, 4.0) if wet else -1.0,
+			"smudge_strength": smudge_strength if !wet else opacity, "wet": wet, "paint_load": 0.01 + 0.425 * (1.0 - wet_mix) if wet else 0.0, "pickup": 0.8 * wet_mix + 0.2 * pow(wet_mix, 4.0) if wet else -1.0,
 			"smear_alpha": smear_transparency,
 			"normal_dome": normal_dome, "normal_tilt": deg_to_rad(normal_tilt), "normal_flip_green": normal_flip_green})
 	_last_pressure = 1.0
