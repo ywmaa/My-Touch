@@ -91,6 +91,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `color_value` (Color): a color to connect to other nodes. In: `color` (color, setting). Out: `color` (color)
 - `selection_mask` (Selection Mask): a selection layer's boundary as a number for each pixel: 1 inside, 0 outside (soft at its edges). Connect it to a Mix node's factor to apply effects only inside a selection. In: `layer` (layer name, setting), `area` (enum, setting). Out: `mask` (float)
 - `layer_picture` (Layer): another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here. In: `layer` (layer name, setting). Out: `color` (color), `alpha` (float)
+- `text` (Text): text as a picture: its color, and its alpha (1 on the letters, 0 elsewhere). Mix it over the layer, or use its alpha as a mask. Shows only where the layer draws (its effect group's area): on a paint layer, anywhere on the canvas. In: `text` (text, setting), `color` (color, setting), `font_size` (float, setting), `font` (text, setting), `font_weight` (float, setting), `offset_x` (float, setting), `offset_y` (float, setting). Out: `color` (color), `alpha` (float)
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 
@@ -680,7 +681,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / separate_rgb / combine_rgb | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / separate_rgb / combine_rgb | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 
@@ -688,6 +689,7 @@ Returns: the node's name
 
 ```
 layer.graph_add_node layer=sky type=math; layer.set layer=sky math_operation=Multiply math_b=2
+layer.graph_add_node layer=paper type=text; layer.graph_set layer=paper node=text setting=text value="Hello"; layer.graph_connect layer=paper from=text.alpha to=output.alpha
 ```
 
 #### `layer.graph_connect`
@@ -754,7 +756,7 @@ layer.graph_expose layer=sky to=blur.radius name=softness; layer.set layer=sky s
 
 #### `layer.graph_get`
 
-A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).
+A layer's effect graph: its nodes (with their settings) and the links between their ports. Text layers also give "source": the Text node behind the layer (its input node), made of the layer's own settings. Port names are in api.describe's node types (graph_node_types).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

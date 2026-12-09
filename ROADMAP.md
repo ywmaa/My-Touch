@@ -827,7 +827,23 @@ Canvas:
     Those draw into a render of their own (as nested effects do), shown through its effects;
     several chain. Hide, opacity, moving the parent and moving it in or out all follow. Limit: 2D
     light layers don't light the layers it takes.
-  - ⬜ A first layer kind (text) with a node behind it, as a trial before the others.
+  - ✅ **The text layer's node, and a Text node** (2026-12-09), the trial before the other kinds:
+    - A text layer's input node in the Node Editor is its **Text** node: the layer's own settings
+      (text, color, size, font, weight) edited on it, the same settings as in the Properties
+      panel (one undo step each, quick edits joined; changes from elsewhere show on it). Its color
+      and alpha are the layer's picture, as before. `layer.graph_get` gives it as "source".
+    - **Text node** (Node Editor > Input > Text, `text`) for any layer: text as a picture (color,
+      and alpha 1 on the letters), with text, color, size, font, weight and an offset from the
+      layer's origin; it follows the layer's moves. Mix it over a paint layer, or make its alpha
+      the layer's alpha (a stencil). Drawn into a viewport of its own sized to the text, redrawn
+      only when a setting changes. A new setting kind for nodes: text (`layer.graph_set ...
+      setting=text value="Hi"`). Example: "Text nodes: text as a stencil and a caption".
+    - Font settings (the text layer's, the node's) list the installed fonts beside the field
+      (▾); the field still takes any name or a font file.
+    - Limits: the Text node shows only where the layer draws (on a text or vector layer, its own
+      area; a paint layer covers the canvas). The text layer's settings are still the layer's
+      properties, shown on the node: the other kinds get theirs the same way next (a gradient
+      layer's ramp, an image layer's file...).
 
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)

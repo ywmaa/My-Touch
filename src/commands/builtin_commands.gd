@@ -197,14 +197,14 @@ static func register_all(r):
 	r.register("layer.effect_list", "A layer's effect nodes: the ones making the picture first, in order (each works on what the ones before made), then the unconnected ones.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_effect_list(a)) \
 		.with_result("[{name, type, value, enabled}]")
-	r.register("layer.graph_get", "A layer's effect graph: its nodes (with their settings) and the links between their ports. Port names are in api.describe's node types (graph_node_types).",
+	r.register("layer.graph_get", "A layer's effect graph: its nodes (with their settings) and the links between their ports. Text layers also give \"source\": the Text node behind the layer (its input node), made of the layer's own settings. Port names are in api.describe's node types (graph_node_types).",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return layer_graph_get(a)) \
 		.with_result("{nodes: [{name, type, position, settings, enabled}], links: [{from: \"node.port\", to: \"node.port\"}], inputs: [{name, type, value}] (exposed inputs: input.<name> in links)}")
 	r.register("layer.graph_add_node", "Adds a node to a layer's effect graph, unconnected (undoable): connect it with layer.graph_connect, set its settings with layer.set <name>_<setting>=... (its main one: <name>=...).",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the node type", "math", {"options": addable_node_types()}),
 		MTCommand.param("x", "float", "position in the node editor", 0.0), MTCommand.param("y", "float", "position in the node editor", 200.0)],
 		func(a): return layer_graph_add_node(a)).with_result("the node's name") \
-		.with_examples(["layer.graph_add_node layer=sky type=math; layer.set layer=sky math_operation=Multiply math_b=2"])
+		.with_examples(["layer.graph_add_node layer=sky type=math; layer.set layer=sky math_operation=Multiply math_b=2", "layer.graph_add_node layer=paper type=text; layer.graph_set layer=paper node=text setting=text value=\"Hello\"; layer.graph_connect layer=paper from=text.alpha to=output.alpha"])
 	r.register("layer.graph_connect", "Links a node's output to another node's input in a layer's effect graph (undoable), replacing the input's link. Numbers and colors convert (a color as a number is its brightness). Refused if it would make a loop.",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("from", "string", "node.output, e.g. input.color or math.value"),
 		MTCommand.param("to", "string", "node.input, e.g. saturation.saturation or output.alpha")],
@@ -737,7 +737,7 @@ static func layer_graph_get(a : Dictionary):
 			var value = EffectGraph.value_of(graph, id, input.name)
 			if input.type == EffectGraph.ENUM:
 				value = input.options[clampi(int(value), 0, input.options.size() - 1)]
-			if !(value is String and value.begins_with("layer")): # (Ports taking the layer's picture)
+			if !(value is String and EffectGraph.is_port(input)): # (Ports taking the layer's picture)
 				settings[input.name] = MTCommand._json_value(value)
 		nodes.append({"name": all[id], "type": node.type, "position": MTCommand._json_value(node.get("pos", Vector2.ZERO)),
 			"settings": settings, "enabled": !node.get("muted", false)})
@@ -751,7 +751,14 @@ static func layer_graph_get(a : Dictionary):
 		if input.type == EffectGraph.ENUM:
 			value = input.options[clampi(int(value), 0, input.options.size() - 1)]
 		inputs.append({"name": input.name, "type": input.type, "value": MTCommand._json_value(value)})
-	return {"nodes": nodes, "links": links, "inputs": inputs}
+	var result := {"nodes": nodes, "links": links, "inputs": inputs}
+	var source : Dictionary = layer.get_source_node()
+	if !source.is_empty(): # The node behind the layer: its input node, made of the layer's own settings
+		var values := {}
+		for setting in source.settings:
+			values[setting.name] = MTCommand._json_value(layer.get(setting.name))
+		result["source"] = {"node": "input", "label": source.label, "settings": values, "note": "the layer's own settings (change them with layer.set)"}
+	return result
 
 static func layer_graph_add_node(a : Dictionary):
 	var layer = _effect_layer(a)
@@ -807,6 +814,7 @@ static func _effect_input_spec(input : Dictionary) -> Dictionary:
 		EffectGraph.ENUM: return {"name": input.name, "type": "enum", "options": input.get("options", [])}
 		EffectGraph.CURVES: return {"name": input.name, "type": "curves"}
 		EffectGraph.LAYER_REF: return {"name": input.name, "type": "string"}
+		EffectGraph.STRING: return {"name": input.name, "type": "string"}
 	return {"name": input.name, "type": "color"}
 
 static func layer_graph_set(a : Dictionary):

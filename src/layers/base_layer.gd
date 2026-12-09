@@ -775,6 +775,12 @@ signal effect_graph_changed
 		emit_changed()
 var _effects : LayerEffects
 
+## The node behind the layer ("nodes behind every layer"): the layer's own settings that make its
+## picture, shown on its input node in the Node Editor: {label, desc, settings: [EffectGraph input
+## definitions, named like the layer's properties]}. {} for kinds that don't have one yet.
+func get_source_node() -> Dictionary:
+	return {}
+
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:
 	return true
@@ -864,6 +870,7 @@ static func _effect_value(input : Dictionary, value):
 		EffectGraph.ENUM: return clampi(int(value), 0, input.get("options", [""]).size() - 1)
 		EffectGraph.FLOAT: return clampf(float(value), input.get("min", -INF), input.get("max", INF))
 		EffectGraph.LAYER_REF: return str(value)
+		EffectGraph.STRING: return str(value)
 	return value if value is Color else Color(0.5, 0.5, 0.5)
 
 ## The "Add effect" button: a menu of the effects at the pointer.

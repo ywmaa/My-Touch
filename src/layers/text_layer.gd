@@ -36,8 +36,7 @@ var text_label : RichTextLabel = RichTextLabel.new()
 @export var font_size : int = 16:
 	set(v):
 		font_size = maxi(v, 1)
-		for slot in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
-			text_label.add_theme_font_size_override(slot, font_size)
+		apply_font_size(text_label, font_size)
 		emit_changed()
 
 func get_inspector_properties() -> Array:
@@ -54,10 +53,11 @@ func get_inspector_properties() -> Array:
 
 static var _system_fonts : Array = []
 
-## The installed fonts, sorted (the font setting's list). Read once: asking the system is slow.
 func get_property_choices(property : String) -> Array:
-	if property != "font":
-		return []
+	return system_fonts() if property == "font" else []
+
+## The installed fonts, sorted (font settings' lists). Read once: asking the system is slow.
+static func system_fonts() -> Array:
 	if _system_fonts.is_empty():
 		var found := {}
 		for name_found in OS.get_system_fonts():
@@ -65,6 +65,18 @@ func get_property_choices(property : String) -> Array:
 		_system_fonts = found.keys()
 		_system_fonts.sort_custom(func(a, b): return a.naturalnocasecmp_to(b) < 0)
 	return _system_fonts
+
+## The Text node behind the layer: its settings show on the layer's input node in the Node Editor.
+func get_source_node() -> Dictionary:
+	var descriptions := get_property_descriptions()
+	var settings : Array = []
+	for input in EffectGraph.TYPES.text.inputs:
+		if descriptions.has(input.name): # (Not the node's offset: the layer's position is that)
+			var setting : Dictionary = input.duplicate()
+			setting.desc = descriptions[input.name]
+			settings.append(setting)
+	return {label = "Text", settings = settings,
+		desc = "the text layer's text: the layer's own settings (as in the Properties panel)"}
 
 ## The list's first entry, emptying the font: the app's font.
 func get_empty_choice_label(_property : String) -> String:
@@ -105,25 +117,34 @@ func refresh():
 
 ## Sets the label's fonts from font and font_weight ([b] text one step bolder).
 func _apply_font():
+	apply_font(text_label, font, font_weight)
+
+## Sets [param label]'s fonts: [param font_name] (an installed font or a file; empty: the app's
+## font) at [param weight], [b] text 300 bolder. Shared with the Text node (TextSource).
+static func apply_font(label : RichTextLabel, font_name : String, weight : int) -> void:
 	for slot in ["normal_font", "bold_font", "italics_font", "bold_italics_font"]:
-		text_label.remove_theme_font_override(slot)
-	if font.strip_edges() == "":
+		label.remove_theme_font_override(slot)
+	if font_name.strip_edges() == "":
 		return
-	var normal := _load_font(font_weight, false)
+	var normal := load_font(font_name, weight, false)
 	if normal == null:
 		return
-	var bold := _load_font(mini(font_weight + 300, 900), false)
-	text_label.add_theme_font_override("normal_font", normal)
-	text_label.add_theme_font_override("bold_font", bold)
-	text_label.add_theme_font_override("italics_font", _load_font(font_weight, true))
-	text_label.add_theme_font_override("bold_italics_font", _load_font(mini(font_weight + 300, 900), true))
+	label.add_theme_font_override("normal_font", normal)
+	label.add_theme_font_override("bold_font", load_font(font_name, mini(weight + 300, 900), false))
+	label.add_theme_font_override("italics_font", load_font(font_name, weight, true))
+	label.add_theme_font_override("bold_italics_font", load_font(font_name, mini(weight + 300, 900), true))
+
+## Sets [param label]'s text size in every style.
+static func apply_font_size(label : RichTextLabel, size : int) -> void:
+	for slot in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+		label.add_theme_font_size_override(slot, size)
 
 ## The font at a weight: a file as is, an installed font through the system's font list. Variable
 ## fonts are set to the exact weight; others use the closest style the system finds (or embolden).
-func _load_font(weight : int, italic : bool) -> Font:
-	var path := font
+static func load_font(font_name : String, weight : int, italic : bool) -> Font:
+	var path := font_name
 	if !FileAccess.file_exists(path):
-		path = OS.get_system_font_path(font, weight, 100, italic)
+		path = OS.get_system_font_path(font_name, weight, 100, italic)
 		if path == "":
 			return null
 	var file := FontFile.new()

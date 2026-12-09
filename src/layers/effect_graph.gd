@@ -23,6 +23,7 @@ const ENUM := "enum" # An option index (a setting)
 const COLOR_SETTING := "color_setting" # A Color (a setting)
 const LAYER_REF := "layer_ref" # Another layer's name (a setting, e.g. a selection layer). Its input's "layers":
 ## "selection" lists only selection layers in the Node Editor, else every layer with a picture.
+const STRING := "string" # Text (a setting). Its input's "choices": "fonts" offers the installed fonts.
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -125,6 +126,16 @@ const TYPES := {
 		inputs = [{name = "layer", type = LAYER_REF, value = "", desc = "the layer whose picture to read (where it is now: it follows the layer when moved; its own effects aren't applied; it can be hidden)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Made from the layer (see LayerEffects)
 		desc = "another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here"},
+	"text": {label = "Text", category = "Input",
+		inputs = [{name = "text", type = STRING, value = "Text", desc = "the text, with BBCode for parts of it: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]"},
+			{name = "color", type = COLOR_SETTING, value = Color(1, 1, 1), desc = "the text's color ([color=...] in the text still wins)"},
+			{name = "font_size", type = FLOAT, value = 48.0, min = 1.0, max = 1000.0, step = 1.0, setting = true, desc = "the text's size in canvas pixels"},
+			{name = "font", type = STRING, value = "", choices = "fonts", desc = "an installed font's name (see font.list) or a font file path; empty: the app's font"},
+			{name = "font_weight", type = FLOAT, value = 400.0, min = 100.0, max = 900.0, step = 100.0, setting = true, desc = "100 thin, 400 regular, 700 bold, 900 black"},
+			{name = "offset_x", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the text's top left is, from the layer's origin (canvas pixels, the layer's own axes)"},
+			{name = "offset_y", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the text's top left is, from the layer's origin (canvas pixels, the layer's own axes)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Drawn into a texture of its own (see LayerEffects)
+		desc = "text as a picture: its color, and its alpha (1 on the letters, 0 elsewhere). Mix it over the layer, or use its alpha as a mask. Shows only where the layer draws (its effect group's area): on a paint layer, anywhere on the canvas"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
@@ -730,11 +741,13 @@ static func describe_types() -> Array:
 	for type in TYPES:
 		var inputs := []
 		for input in TYPES[type].inputs:
-			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else ("layer name" if input.type == LAYER_REF else input.type))),
+			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else ("layer name" if input.type == LAYER_REF else ("text" if input.type == STRING else input.type)))),
 				"setting": !is_port(input)}
 			var value = input.get("value")
 			if input.type == LAYER_REF:
 				entry.default = "" # (None picked)
+			elif value is String and input.type == STRING:
+				entry.default = value
 			elif value is String:
 				entry.default = "the layer's picture" if value == "layer" else "the layer's alpha"
 			elif value != null:
