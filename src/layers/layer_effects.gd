@@ -395,6 +395,9 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 	elif node.type in EffectGraph.DRAWING_NODES and layer.draws_node(id) and _only_color_used(graph, id):
 		# The layer draws this picture itself, under what comes in (see base_layer.own_drawn_nodes)
 		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha};"
+	elif node.type == "strokes":
+		# No picture of the strokes reaches the shader (yet): what comes in passes on
+		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha}; {o.mask} = 0.0;"
 	elif node.type in ["layer_picture", "text", "image", "paint"]:
 		var prefix := "u%d_pic" % id
 		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)

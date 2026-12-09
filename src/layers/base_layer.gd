@@ -890,9 +890,9 @@ class LayerNode extends Node2D:
 var drawings := {}
 
 ## Whether a drawing node of [param node_type] can draw on this layer (layers with a picture; Paint
-## on layers whose node is a LayerNode, which runs the pixels' frame).
+## and Brush Strokes on layers whose node is a LayerNode, which runs their frame).
 func can_draw(node_type : String) -> bool:
-	return has_picture() and (node_type != "paint" or get_canvas_node() is LayerNode)
+	return has_picture() and (!(node_type in ["paint", "strokes"]) or get_canvas_node() is LayerNode)
 
 ## The part of drawing node [param id] (made as needed), or null.
 func drawing(id : int) -> LayerDrawing:
@@ -1024,6 +1024,7 @@ static func _drawing_type(part : LayerDrawing) -> String:
 	if part is TextDrawing: return "text"
 	if part is ImageDrawing: return "image"
 	if part is PaintDrawing: return "paint"
+	if part is StrokesDrawing: return "strokes"
 	return ""
 
 ## Puts the drawings' items first in the layer's node, in [param order] (under the children).
@@ -1195,6 +1196,136 @@ func restore_all_pixels_later(image : Image):
 	var found := get_layer_pixels()
 	if found:
 		found.restore_all_pixels_later(image)
+
+# -----------------------------------------------------------------------
+#   Strokes: what a Brush Strokes node brings (vector strokes), on any layer
+# -----------------------------------------------------------------------
+# A layer with a Brush Strokes node keeps vector strokes (lines, fills, gradients: Stroke), which
+# the Brush paints and the Stroke Edit tool edits, whatever kind the layer started as. They draw in
+# a CanvasGroup (erasing strokes erase only them), made when first needed and kept with the layer,
+# also while the node is removed; inside the layer's effect group (itself a CanvasGroup, which
+# keeps erasing inside the layer) they draw in a plain node instead: a CanvasGroup inside another
+# draws a box. Undo sets the whole list (the setter syncs the nodes).
+
+## The layer's vector strokes, bottom to top.
+@export var strokes : Array[Stroke]:
+	set(value):
+		# Strokes no longer in the list leave the group, the others are put back in order
+		# (_draw_strokes makes the nodes of new ones)
+		var group := strokes_container()
+		if group:
+			for stroke in strokes:
+				if stroke.stroke_node and stroke.stroke_node.get_parent() == group and !value.has(stroke):
+					group.remove_child(stroke.stroke_node)
+		strokes = value
+		if group:
+			var index := 0
+			for stroke in strokes:
+				if stroke.stroke_node:
+					if stroke.stroke_node.get_parent() == null:
+						group.add_child(stroke.stroke_node)
+					if stroke.stroke_node.get_parent() == group:
+						group.move_child(stroke.stroke_node, index)
+						index += 1
+			group.queue_redraw()
+
+## The strokes' group, once made (see get_strokes_group), else null.
+var strokes_group : CanvasGroup
+## Where the strokes draw inside the layer's effect group (see above).
+var _strokes_plain : Node2D
+var _strokes_in_plain := false
+
+## What holds the strokes' nodes now: the group, or the plain node inside an effect group.
+func strokes_container() -> CanvasItem:
+	return _strokes_plain if _strokes_in_plain else strokes_group
+
+## Moves the strokes' nodes into the plain node ([param on]) or back into the group, in order; the
+## new holder takes the old one's place in the layer's node.
+func _use_plain_strokes(on : bool) -> void:
+	if on == _strokes_in_plain or strokes_group == null:
+		return
+	if _strokes_plain == null:
+		_strokes_plain = Node2D.new()
+		_strokes_plain.draw.connect(_draw_strokes)
+	var from := strokes_container()
+	_strokes_in_plain = on
+	var to := strokes_container()
+	for child in from.get_children():
+		from.remove_child(child)
+		to.add_child(child)
+	var parent_node := from.get_parent()
+	if parent_node:
+		var index := from.get_index()
+		parent_node.remove_child(from)
+		parent_node.add_child(to)
+		parent_node.move_child(to, index)
+
+## Whether the Brush paints vector strokes on this layer: it has a Brush Strokes node.
+func has_strokes() -> bool:
+	return EffectGraph.find_type(effect_graph, "strokes") >= 0 and can_draw("strokes")
+
+## The group the strokes draw in (made the first time), or null where the node can't draw.
+func get_strokes_group() -> CanvasGroup:
+	if strokes_group == null and can_draw("strokes"):
+		strokes_group = CanvasGroup.new()
+		strokes_group.draw.connect(_draw_strokes)
+		strokes_group.process_thread_group = Node.PROCESS_THREAD_GROUP_SUB_THREAD
+		strokes_group.process_thread_messages = Node.FLAG_PROCESS_THREAD_MESSAGES_ALL
+		strokes = strokes # (Puts the nodes of strokes made before in it)
+		strokes_group.queue_redraw()
+	return strokes_group
+
+## The strokes changed (one added, its points...): their nodes follow with the next frame.
+func refresh_strokes() -> void:
+	var holder := strokes_container()
+	if holder:
+		holder.queue_redraw() # (Its draw makes the nodes, see _draw_strokes)
+
+## Makes the nodes of new strokes and redraws the changed ones (the group's draw).
+func _draw_strokes() -> void:
+	var group := strokes_container()
+	for stroke in strokes:
+		if stroke.stroke_node and !stroke.stroke_node.get_parent():
+			group.add_child(stroke.stroke_node) # Back from the canvas stripping it
+		if !stroke.need_redraw:
+			continue
+		if !stroke.stroke_node:
+			stroke.stroke_node = stroke._create_stroke_node()
+			group.add_child(stroke.stroke_node)
+		stroke.update_line2D()
+		stroke.need_redraw = false
+
+## The area the strokes cover in the layer's own space (gradient strokes cover the canvas).
+func strokes_bounds() -> Rect2:
+	var bounds := Rect2()
+	var has_bounds := false
+	for stroke in strokes:
+		if stroke.type == Stroke.TYPE.GRADIANT:
+			if parent_project:
+				return Rect2(Vector2.ZERO, parent_project.canvas_size)
+			continue
+		if stroke.mode == Stroke.MODE.ERASE:
+			continue
+		if stroke.type == Stroke.TYPE.FILL:
+			if stroke.points.is_empty():
+				continue
+			var fill_rect := Rect2(stroke.points[0], stroke.fill_size).grow(stroke.fill_grow)
+			bounds = fill_rect if !has_bounds else bounds.merge(fill_rect)
+			has_bounds = true
+			continue
+		var half := stroke.size * 0.5
+		for point in stroke.points:
+			var point_rect := Rect2(point - Vector2(half, half), Vector2(stroke.size, stroke.size))
+			bounds = point_rect if !has_bounds else bounds.merge(point_rect)
+			has_bounds = true
+	return bounds
+
+## Nodes aren't freed with the resource: the strokes' group goes with the layer.
+func _notification(what):
+	if what == NOTIFICATION_PREDELETE:
+		for holder in [strokes_group, _strokes_plain]:
+			if is_instance_valid(holder):
+				holder.queue_free()
 
 # -----------------------------------------------------------------------
 #   Node settings by type: what tools edit (the Gradient tool: any layer with a Gradient node)

@@ -95,6 +95,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `gradient` (Gradient): a gradient drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the gradient's own alpha, factor where each pixel is along it (0 at the start, 1 at the end; e.g. into a Mix node's factor). A gradient layer is this node with its settings exposed. In: `color` (color), `alpha` (float), `ramp` (color ramp, setting), `start_point` (vector2, setting), `end_point` (vector2, setting), `shape` (enum, setting), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float), `factor` (float)
 - `image` (Image): an image file drawn over its color and alpha (the layer's picture unless linked), its center at the layer's origin: color and alpha are the result, mask the image's own alpha. An image layer is this node with its settings exposed. Shows only where the layer draws. In: `color` (color), `alpha` (float), `image` (text, setting), `offset_x` (float, setting), `offset_y` (float, setting), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float)
 - `paint` (Paint): the layer's own pixels (what's painted on a paint layer; on other layers their own picture) drawn over its color and alpha: color and alpha are the result, mask the pixels' alpha. A paint layer is this node: switch it off and its painting hides, leaving its children. In: `color` (color), `alpha` (float), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float)
+- `strokes` (Brush Strokes): the layer's vector brush strokes (lines, fills and gradients kept as editable strokes, see the Stroke Edit tool) drawn over its color and alpha. A vector brush layer is this node; on any layer it makes the Brush paint strokes there. Shows only while the layer draws it itself (wired from the Layer Input, drawn under it). In: `color` (color), `alpha` (float), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float)
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 - `color_ramp` (Color Ramp): a color for a number, from a color ramp, like Blender's: 0 gives the first stop's color, 1 the last. Added as an effect it's a gradient map: the picture's brightness picks the colors (its alpha output is the ramp's alpha; the layer's alpha stays). In: `fac` (float), `ramp` (color ramp, setting). Out: `color` (color), `alpha` (float)
@@ -597,7 +598,7 @@ Adds a layer on top and makes it the active one.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS / SELECTION / LIGHT_3D / OBJECT | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows; OBJECT: a Layer Object, no kind of its own: add nodes (layer.graph_add_node) to make it paint (a paint node), text, a gradient or an image |
+| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS / SELECTION / LIGHT_3D / OBJECT | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows; OBJECT: a Layer Object, no kind of its own: add nodes (layer.graph_add_node) to make it paint (a paint node: pixels; strokes: vector brush strokes), text, a gradient or an image |
 | `name` | string |  | layer name (empty: a free one) |
 
 Returns: the new layer's name
@@ -687,7 +688,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / image / paint / separate_rgb / combine_rgb / color_ramp / invert | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / image / paint / strokes / separate_rgb / combine_rgb / color_ramp / invert | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 

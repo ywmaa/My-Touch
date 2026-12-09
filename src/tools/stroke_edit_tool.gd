@@ -45,7 +45,7 @@ const SNAP_SCALE := 0.1
 const SELECTION_COLOR := Color(0.25, 0.65, 1.0)
 
 ## The Vector Brush layer the selection is on.
-var layer : paint_layer
+var layer : base_layer
 var selected : Array[Stroke] = []
 var _drag := DRAG.NONE
 ## Where the drag started, on the canvas.
@@ -203,7 +203,7 @@ func update_every_frame():
 	# The selection belongs to the active layer: it goes when another layer is active, and
 	# strokes that left the layer (undo) leave the selection
 	var active = ToolsManager.current_project.layers_container.get_active_layer() if ToolsManager.current_project else null
-	var editable : paint_layer = active if active is paint_layer else null
+	var editable : base_layer = active if active and active.has_strokes() else null
 	if editable != layer:
 		if _drag != DRAG.NONE:
 			cancel_tool()
@@ -527,7 +527,7 @@ static func is_pickable(stroke : Stroke) -> bool:
 	return stroke.mode == Stroke.MODE.DRAW and stroke.type != Stroke.TYPE.GRADIANT and !stroke.points.is_empty()
 
 ## The top stroke under a canvas position (null for none), on the active layer (or [param on]).
-func stroke_at(pos : Vector2, on : paint_layer = null) -> Stroke:
+func stroke_at(pos : Vector2, on : base_layer = null) -> Stroke:
 	var target := on if on else layer
 	if target == null:
 		return null
@@ -692,7 +692,7 @@ func duplicate_selection() -> void:
 	history.add_do_property(layer, "strokes", _typed(with_copies))
 	history.add_undo_property(layer, "strokes", layer.strokes.duplicate())
 	history.commit_action()
-	layer.refresh() # The copies' lines are made on the next draw
+	layer.refresh_strokes() # The copies' lines are made on the next draw
 	_set_selection(copies)
 	ProjectsManager.send_changed_signal()
 
@@ -1362,7 +1362,7 @@ static func _collect_paint_layers(layers : Array, found : Array) -> void:
 	for each in layers:
 		if each.hidden:
 			continue # (Its children are hidden with it)
-		if each is paint_layer:
+		if each.has_strokes():
 			found.append(each)
 		_collect_paint_layers(each.children, found)
 

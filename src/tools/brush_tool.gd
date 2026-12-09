@@ -452,7 +452,7 @@ func start_drawing(_start_pos):
 	history.add_do_property(edited_object, "strokes", edited_object.strokes.duplicate())
 	history.commit_action(false)
 	current_stroke.need_redraw = true
-	edited_object.main_object.queue_redraw()
+	edited_object.refresh_strokes()
 
 	if brush_type == E_BRUSH_TYPE.BRUSH_ERASE:
 		current_stroke.mode = Stroke.MODE.ERASE

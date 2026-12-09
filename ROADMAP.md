@@ -938,8 +938,13 @@ Canvas:
     - ✅ Step 3a: the Layer Object kind (Add Layer > Layer Object, `layer.add type=OBJECT`): Layer
       Input -> Layer Output, its nodes make it what it is. The Gradient tool edits any layer with a
       Gradient node (`node_setting` / `set_node_setting`). Example: "Layer Objects".
-    - ⬜ Step 3b: vector brush and selection layers as templates (their strokes and boundary as
-      nodes), then the other kinds' classes reduced to their ready-made graphs.
+    - ✅ Step 3b: the vector brush layer is a template: a Brush Strokes node brings the layer's
+      vector strokes (`strokes` on any layer, `has_strokes()`); the Brush and Stroke Edit work on
+      any layer with one. Limit: a rewired Brush Strokes node isn't drawn by the shader (no
+      picture of the strokes reaches it yet).
+    - ⬜ Step 3c: the selection layer (its Cut a hole mode draws onto the layers below, which no
+      node of its own graph can: needs a decision), then the kinds' classes reduced to their
+      ready-made graphs.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

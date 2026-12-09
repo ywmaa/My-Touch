@@ -365,9 +365,9 @@ func update_tool_cursors() -> void:
 
 
 ## Layers brushes and fills paint on: layers with a Paint node (pixels, see base_layer.has_pixels)
-## and vector brush layers.
+## or a Brush Strokes node (vector strokes, see base_layer.has_strokes).
 func is_paintable(layer : base_layer) -> bool:
-	return layer != null and (layer.has_pixels() or layer.type == base_layer.LAYER_TYPE.BRUSH)
+	return layer != null and (layer.has_pixels() or layer.has_strokes())
 
 ## The layer to paint on: the active one if it can be painted, else the first paintable layer,
 ## else a new raster layer. Switching to another layer selects only it, so the layers that were
