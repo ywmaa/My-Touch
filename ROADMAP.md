@@ -859,7 +859,7 @@ Canvas:
       text layer hid the text).
     - Limits: a Text node shows only where its layer draws (a paint layer covers the canvas; a
       text layer, its text). Next kinds the same way: gradient and image (done,
-      below), then a paint layer's pixels as nodes.
+      below), then paint (below).
   - ✅ **Gradient node; the gradient layer becomes a template** (2026-12-09), the same way.
     - **Gradient node** (Node Editor > Input > Gradient, `gradient`): a gradient drawn over its
       color and alpha, or under them ("draw"). Settings: the color ramp (any stops, Linear,
@@ -882,8 +882,7 @@ Canvas:
       picks the colors): `layer.effect_add type=color_ramp value="0:#1d3557 1:#f1faee"`.
     - **Invert node** (Color > Invert, `invert`): a negative of the colors, alpha kept; its amount
       0 to 1 (`layer.effect_add type=invert`).
-    - Limits: Erase works only while drawn directly (through effects the gradient is drawn); a
-      gradient layer with effects casts no shadow (its node only marks the area then).
+    - (Erase and shadows work through effects too since the paint layer's change below.)
 
   - ✅ **Image node; the image layer becomes a template** (2026-12-09).
     - **Image node** (Node Editor > Input > Image, `image`): an image file drawn over its color and
@@ -895,8 +894,25 @@ Canvas:
       under "Image". Its sprite still shows the file, so shadows, normal maps, thumbnails and
       Layer nodes reading it work as before; drawn directly while it's only the template.
     - Projects from before open converted (checked against the previous version, examples too).
-    - Limits: the normal map shades the image only while drawn directly (through effects the
-      graph draws the plain image).
+    - (The normal map works through effects too since the paint layer's change below.)
+
+  - ✅ **Paint node; the paint layer becomes a template** (2026-12-09).
+    - **Paint node** (Node Editor > Input > Paint, `paint`): the layer's own pixels (on other
+      layers, their own picture) over or under its input; outputs color, alpha, mask. A paint
+      layer is Layer Input -> Paint -> Layer Output (nothing exposed). Switch the node off and the
+      painting hides, the children stay.
+    - **Templates draw their own picture while wired as made** (all four kinds): while the
+      template node is fed by the Layer Input and draws under it, the layer draws its picture
+      itself, also through effects (inside the effect group, before its children and received
+      shadows), and the node passes its input on. So painting shows the stroke live, and 2D
+      lights, normal maps, a gradient's Erase and shadows work as before. Fixed with it: text,
+      gradient and image layers with effects weren't lit by light layers (the group's own drawing
+      is unlit). Only a rewired template node draws its picture in the shader (unlit; a Paint node
+      then shows the pixels without the stroke being painted); its mask is read from its picture.
+    - Projects from before open converted (checked pixel for pixel: an old paint project with
+      effects and a child, the old gradient and image projects, all built-in examples).
+    - Glow from a Blur after a text layer's Text node is a bit softer now: the Blur reads the
+      group's picture, as on other layers, as text layers did before they were templates.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

@@ -139,6 +139,7 @@ func _sync_masks() -> void:
 			"text": values = _text_uniforms(id)
 			"gradient": values = _gradient_uniforms(id)
 			"image": values = _image_uniforms(id)
+			"paint": values = _paint_uniforms(id)
 			_: values = mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
 			material.set_shader_parameter(uniform, values[uniform])
@@ -203,7 +204,7 @@ func _text_offset(id : int) -> Vector2:
 ## Tells the layer where its Text nodes draw (layer pixels), when it wants to know (a text layer's
 ## node marks that area, see text_layer).
 func _report_text_bounds() -> void:
-	if !layer.has_method("_set_source_bounds"):
+	if !layer.has_method("_set_source_bounds") or layer.layer_draws_template() >= 0: # (It tells its own then)
 		return
 	var bounds := Rect2()
 	var first := true
@@ -237,6 +238,28 @@ func _text_uniforms(id : int) -> Dictionary:
 	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, source.size(), 0.0, offset)
 	var to_uv := placed.affine_inverse()
 	return {prefix: source.texture(), prefix + "_on": true, prefix + "_premul": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
+## How a drawing node's picture ({t}) and what comes in ({t}u) combine: the picture over or under
+## it, or only what comes in when the layer draws the picture itself (inside the group, under
+## what comes in already: see base_layer.layer_draws_template).
+func _composite(graph : Dictionary, id : int) -> String:
+	if id == layer.layer_draws_template():
+		return "{t}u"
+	return "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"
+
+## Whether only a node's color and alpha outputs are linked (not its mask, factor...).
+static func _only_color_used(graph : Dictionary, id : int) -> bool:
+	return !EffectGraph.links(graph).any(func(l): return l[0] == id and !(l[1] in ["color", "alpha"]))
+
+## A Paint node's uniforms (the same as a Layer node's): the layer's own pixels and from canvas
+## pixels to their UV.
+func _paint_uniforms(id : int) -> Dictionary:
+	var prefix := "u%d_pic" % id
+	var source : Array = layer.get_shadow_source()
+	if source.is_empty() or source[0] == null or !(source[1] as Node).is_inside_tree():
+		return {prefix + "_on": false}
+	var to_uv := base_layer.shape_uv_to_canvas(source, _canvas_inverse(source[1])).affine_inverse()
+	return {prefix: source[0], prefix + "_on": true, prefix + "_premul": layer.picture_is_premultiplied(), prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
 
 ## The Image nodes' pictures while the shader uses them: {node id: texture} (kept alive here).
 var _images := {}
@@ -457,7 +480,10 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 		masks[id] = ["selection_mask", layer_name]
 		uniforms.merge(mask_uniforms(layer, id, layer_name), true)
-	elif node.type in ["layer_picture", "text", "image"]:
+	elif node.type in EffectGraph.DRAWING_NODES and id == layer.layer_draws_template() and _only_color_used(graph, id):
+		# The layer draws this picture itself, under what comes in (see base_layer.layer_draws_template)
+		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha};"
+	elif node.type in ["layer_picture", "text", "image", "paint"]:
 		var prefix := "u%d_pic" % id
 		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
 		declarations.append("uniform bool %s_on = false;" % prefix)
@@ -467,16 +493,21 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); {o.alpha} = {t}.a; {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix]
 		if node.type == "text":
 			# The letters over what comes in, or under it (premultiplied: a over b is a + b * (1 - a.a))
-			code = "vec4 {t} = picture_at(%s, %s_on, true, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"]
+			code = "vec4 {t} = picture_at(%s, %s_on, true, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			_text_source(graph, id)
 			ctx.texts[id] = true
 			masks[id] = ["text", ""]
 			uniforms.merge(_text_uniforms(id), true)
 		elif node.type == "image":
 			# The image over what comes in, or under it (straight colors from the file)
-			code = "vec4 {t} = picture_at(%s, %s_on, false, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"]
+			code = "vec4 {t} = picture_at(%s, %s_on, false, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			masks[id] = ["image", ""]
 			uniforms.merge(_image_uniforms(id), true)
+		elif node.type == "paint":
+			# The layer's own pixels over what comes in, or under it
+			code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
+			masks[id] = ["paint", ""]
+			uniforms.merge(_paint_uniforms(id), true)
 		else:
 			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 			masks[id] = ["layer_picture", layer_name]
@@ -497,7 +528,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		var shape := clampi(int(EffectGraph.value_of(graph, id, "shape")), 0, 2)
 		code = ("vec2 {t}p = %s_x * canvas_pos.x + %s_y * canvas_pos.y + %s_o; {o.factor} = gradient_factor({t}p, {u.start_point}, {u.end_point}, %d); " % [prefix, prefix, prefix, shape]) + \
 			"vec4 {t} = texture({u.ramp}, vec2({o.factor}, 0.5)); {t}.rgb *= {t}.a; vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" \
-			% ("{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)")
+			% (_composite(graph, id))
 		masks[id] = ["gradient", ""]
 		uniforms.merge(_gradient_uniforms(id), true)
 	elif node.type == "math":
@@ -527,7 +558,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 	for output in type.outputs:
 		code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
 	code = code.replace("{t}", "t%d" % id)
-	if node.type in ["selection_mask", "layer_picture", "text", "gradient", "image"]:
+	if node.type in ["selection_mask", "layer_picture", "text", "gradient", "image", "paint"] and code.contains("canvas_pos"):
 		ctx.canvas_pos = true
 	ctx.uses_blur = ctx.uses_blur or node.type == "blur"
 	ctx.uses_line_art = ctx.uses_line_art or node.type == "line_art"

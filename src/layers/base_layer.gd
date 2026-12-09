@@ -855,50 +855,85 @@ func set_template_value(layer_setting : String, value) -> void:
 	_set(StringName(layer_setting), value)
 
 ## The template node, when the graph is only Layer Input -> it -> Layer Output and nothing comes
-## into it (no children, no received shadows): the layer can draw it itself. Else -1.
+## into it (no children, no received shadows): the layer shows it without an effect group. Else -1.
 func simple_template_node() -> int:
-	if template_type() == "" or !children.is_empty() or receive_shadows:
-		return -1
-	var order := EffectGraph.evaluation_order(effect_graph).filter(func(id): return EffectGraph.nodes(effect_graph)[id].type != "input")
-	if order.size() != 2:
-		return -1
-	var id : int = order[0]
-	var output : int = order[1]
-	if EffectGraph.nodes(effect_graph)[id].type != template_type() or EffectGraph.nodes(effect_graph)[id].get("muted", false):
-		return -1
-	var color := EffectGraph.link_into(effect_graph, output, "color")
-	var alpha := EffectGraph.link_into(effect_graph, output, "alpha")
-	if color.size() != 4 or alpha.size() != 4 or color[0] != id or color[1] != "color" or alpha[0] != id or alpha[1] != "alpha":
-		return -1
-	return id
+	_update_template_state()
+	return _template_state[0]
 
 ## Whether the layer shows its graph without an effect group (see simple_template_node).
 func draws_graph_itself() -> bool:
 	return simple_template_node() >= 0
 
+## The template node while it's wired as the template made it (its picture under what comes from
+## the Layer Input, which feeds it): the layer then draws that picture itself, also inside the
+## effect group, before its children and received shadows. So 2D lights and normal maps shade it,
+## and a paint layer's stroke shows as it's painted (the group's own drawing is unlit). The node
+## then passes its input on (see LayerEffects). Else -1: the node draws its picture in the shader.
+func layer_draws_template() -> int:
+	_update_template_state()
+	return _template_state[1]
+
+## [simple_template_node, layer_draws_template], worked out again when the graph, the children or
+## receive_shadows change (they're asked every frame).
+var _template_state := [-1, -1]
+var _template_state_of := []
+
+func _update_template_state() -> void:
+	var key := [effect_graph, children.size(), receive_shadows]
+	if !_template_state_of.is_empty() and is_same(key[0], _template_state_of[0]) and key[1] == _template_state_of[1] and key[2] == _template_state_of[2]:
+		return
+	_template_state_of = key
+	_template_state = [-1, -1]
+	if template_type() == "":
+		return
+	var nodes := EffectGraph.nodes(effect_graph)
+	var id := EffectGraph.find_type(effect_graph, template_type())
+	var input := EffectGraph.find_type(effect_graph, "input")
+	if id < 0 or input < 0 or nodes[id].get("muted", false) or int(EffectGraph.value_of(effect_graph, id, "draw")) != 1:
+		return
+	var color := EffectGraph.link_into(effect_graph, id, "color")
+	var alpha := EffectGraph.link_into(effect_graph, id, "alpha")
+	if color.size() != 4 or alpha.size() != 4 or color[0] != input or color[1] != "color" or alpha[0] != input or alpha[1] != "alpha":
+		return
+	_template_state[1] = id
+	if !children.is_empty() or receive_shadows:
+		return
+	var order := EffectGraph.evaluation_order(effect_graph).filter(func(n): return nodes[n].type != "input")
+	if order.size() != 2 or order[0] != id:
+		return
+	var output : int = order[1]
+	var out_color := EffectGraph.link_into(effect_graph, output, "color")
+	var out_alpha := EffectGraph.link_into(effect_graph, output, "alpha")
+	if out_color.size() == 4 and out_alpha.size() == 4 and out_color[0] == id and out_color[1] == "color" and out_alpha[0] == id and out_alpha[1] == "alpha":
+		_template_state[0] = id
+
 var _was_direct := false
+var _was_drawing := false
 var _direct_known := false # (The first frame: placed as it should be already)
 
-## Every frame, from the layer's node (template layers): switches between drawing the node itself
-## and the effect group when children or received shadows come or go (graph changes place the
-## layer themselves), and keeps the direct drawing up to date.
+## Every frame, from the layer's node (template layers): switches between showing the graph without
+## and with the effect group when children or received shadows come or go (graph changes place
+## the layer themselves), and between the layer drawing its node's picture or the shader, and keeps
+## the layer's drawing up to date.
 func _follow_template() -> void:
-	var id := simple_template_node()
-	var direct := id >= 0
-	if direct != _was_direct or !_direct_known:
-		_template_mode_changed(direct)
+	var direct := simple_template_node() >= 0
+	var own := layer_draws_template()
+	var drawing := own >= 0
+	if drawing != _was_drawing or !_direct_known:
+		_template_mode_changed(drawing)
 	if direct != _was_direct and _direct_known:
 		_effects_placement_changed() # The canvas places the layer again: with or without the group
 	_was_direct = direct
+	_was_drawing = drawing
 	_direct_known = true
-	if direct:
-		_draw_template_directly(id)
+	if drawing:
+		_draw_template_directly(own)
 
-## The layer starts or stops drawing its node itself.
-func _template_mode_changed(_direct : bool) -> void:
+## The layer starts or stops drawing its node's picture itself (see layer_draws_template).
+func _template_mode_changed(_drawing : bool) -> void:
 	pass
 
-## Draws the template node (id) itself, every frame while it can.
+## Draws the template node's (id) picture itself, every frame while it does.
 func _draw_template_directly(_id : int) -> void:
 	pass
 

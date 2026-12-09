@@ -8,6 +8,7 @@ uniform bool stroke_active = false;
 uniform bool stroke_erase = false;
 uniform float stroke_opacity = 1.0;
 uniform bool stroke_pigment = false; // Mixes with the layer as paints do (spectral_over)
+uniform bool area_only = false; // Its effect graph draws the pixels: only mark the area (see raster_layer)
 
 #include "res://src/layers/shaders/normal_from_layer.gdshaderinc"
 #include "res://src/layers/shaders/raster_selection.gdshaderinc"
@@ -32,5 +33,5 @@ void fragment() {
 		}
 	}
 	NORMAL_MAP = layer_normal(UV);
-	COLOR = layer * layer_opacity;
+	COLOR = area_only ? vec4(0.0) : layer * layer_opacity;
 }

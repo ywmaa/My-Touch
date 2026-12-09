@@ -132,10 +132,12 @@ func _init():
 func init(_name: String, project: Project, parent_layer: base_layer = null):
 	name = _name
 	parent_project = project
+	ensure_template()
 	refresh()
 	parent_project.layers_container.add_layer(self, parent_layer)
 
 func get_canvas_node() -> Node:
+	ensure_template() # (A project from before)
 	return holder
 
 ## Also called after the canvas re-adds the layers (it strips their children), so put the
@@ -1069,6 +1071,7 @@ class _Holder extends Node2D:
 		var layer : raster_layer = layer_ref.get_ref() if layer_ref else null
 		if layer == null:
 			return
+		layer._follow_template()
 		# Sharp pixels when only moved by whole pixels, smooth when rotated or scaled
 		var exact := transform.x == Vector2.RIGHT and transform.y == Vector2.DOWN and transform.origin == transform.origin.round()
 		layer.display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if exact else CanvasItem.TEXTURE_FILTER_LINEAR
@@ -1243,6 +1246,23 @@ func _apply_to_selection(action_name : String, shader : Shader, color : Color) -
 ## old stroke, or of a stroke shown twice when it merges.
 static func _viewports_parent() -> Node:
 	return mt_globals.main_window.app_render
+
+# -----------------------------------------------------------------------
+#   A template (see base_layer's Templates): Layer Input -> Paint -> Layer Output
+# -----------------------------------------------------------------------
+# The Paint node is the layer's pixels. While it's wired as the template made it, the display
+# draws them (with the stroke being painted, normal maps and lights), also through effects; else
+# the display only marks the area and the graph draws the pixels (without the live stroke).
+
+func template_type() -> String:
+	return "paint"
+
+## Under: the children and received shadows land on the pixels, as before.
+func template_node_values() -> Dictionary:
+	return {draw = 1}
+
+func _template_mode_changed(drawing : bool) -> void:
+	(display.material as ShaderMaterial).set_shader_parameter("area_only", !drawing)
 
 ## The pixels cast the fake shadow (see base_layer.update_shadow).
 func get_shadow_source() -> Array:

@@ -173,7 +173,7 @@ func get_normal_source_texture() -> Texture2D:
 ## The shader only while a normal map is picked: the image draws as usual otherwise. (Only while
 ## drawn directly: through effects the sprite only marks the area.)
 func _apply_normal_map():
-	if image == null or (_direct_known and !_was_direct):
+	if image == null or (_direct_known and !_was_drawing):
 		return
 	var source := _normal_map_source()
 	if source == null:
