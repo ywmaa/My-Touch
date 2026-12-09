@@ -168,6 +168,16 @@ Design:
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.
+- ✅ **Quick actions, as Blender's context menus** (requested 2026-12-09): a right click on the canvas
+  while the tool isn't busy (and isn't using right clicks itself), Ctrl+A anywhere, or a right
+  click (a long press on touch screens) on a tool's toolbar button opens the tool's menu: its
+  presets (picking one from the toolbar also switches to that tool), then its actions. Actions are
+  the buttons of its settings by default (Select All / None / Invert / Erase...); the Selection
+  tool lists Convert to Selection Layer and Convert to Paint Layer with each kind in a submenu.
+  Tools add their own with `get_quick_actions()`. Long presses on the canvas still pick colors.
+- ✅ **Built-in brush preset "Wet Paint"** (requested 2026-12-09): pigment mixing on, wetness 0.8 (only
+  those settings change). Listed first in the brush tools' presets (not in the eraser's), can't
+  be deleted; a saved preset with the same name replaces it.
 
 ## Phase 5: shadows and lighting
 

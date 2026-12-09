@@ -256,6 +256,11 @@ func shortcut_pressed():
 		return
 	_update_hover(ToolsManager.current_mouse_position)
 
+
+## Right clicks cancel a drag.
+func uses_right_click() -> bool:
+	return tool_active or _drag != DRAG.NONE
+
 func mouse_pressed(event : InputEventMouseButton, _image : base_layer):
 	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and _drag != DRAG.NONE:
 		cancel_tool()

@@ -26,6 +26,10 @@ func shortcut_pressed():
 	if Input.is_action_just_pressed("cancel"):
 		cancel_tool()
 
+## A right drag moves the clone offset.
+func uses_right_click() -> bool:
+	return true
+
 func mouse_pressed(
 	event : InputEventMouseButton,
 	image : base_layer,

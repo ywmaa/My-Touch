@@ -240,6 +240,12 @@ func handle_image_input(event) -> bool:
 		if current_tool != null: current_tool.mouse_moved(event)
 		if shortcut_tool != null: shortcut_tool.mouse_moved(event)
 
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and event.device != InputEvent.DEVICE_ID_EMULATION and current_tool \
+			and !TOOLS.any(func(t): return t.uses_right_click()):
+		# A real right click (a long press on touch screens picks a color) while no tool uses it:
+		# the current tool's quick actions
+		QuickActionsMenu.open(current_tool, mt_globals.main_window.get_global_mouse_position())
 	elif event is InputEventMouseButton:
 		if current_tool:
 	#		current_tool.selection = selection

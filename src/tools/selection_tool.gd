@@ -37,6 +37,23 @@ func _init():
 	tool_desc = "Selects pixels to paint in: rectangle, ellipse, lasso or magic wand (Shift adds, Alt subtracts, Shift+Alt intersects, a click selects nothing)"
 	tool_icon = get_icon_from_project_folder("polygonselect")
 
+## The convert buttons as submenus, one entry per kind (no need to pick the kind first).
+func get_quick_actions() -> Array:
+	var actions : Array = super.get_quick_actions().filter(func(a): return !a.label.begins_with("Convert"))
+	var as_layer : Array = []
+	for mode in [[selection_layer.E_MODE.COPY, "Copy of the canvas"], [selection_layer.E_MODE.BOUNDARY, "Boundary only"], [selection_layer.E_MODE.HOLE, "Cut a hole"]]:
+		as_layer.append({label = mode[1], run = func():
+			as_selection = mode[0]
+			convert_to_selection_layer_function.call()})
+	var as_paint_layer : Array = []
+	for source in [[selection_layer.E_PAINT_SOURCE.MERGED, "Copy merged canvas"], [selection_layer.E_PAINT_SOURCE.ACTIVE_COPY, "Copy active layer"], [selection_layer.E_PAINT_SOURCE.ACTIVE_CUT, "Cut from active layer"], [selection_layer.E_PAINT_SOURCE.FILL, "Fill with color"]]:
+		as_paint_layer.append({label = source[1], run = func():
+			as_paint = source[0]
+			convert_to_paint_layer_function.call()})
+	actions.append({label = "Convert to Selection Layer", items = as_layer})
+	actions.append({label = "Convert to Paint Layer", items = as_paint_layer})
+	return actions
+
 func get_inspector_properties():
 	var PropertiesToShow : Dictionary = {}
 	PropertiesToShow["shape,Rectangle,Ellipse,Lasso,Magic wand"] = "Settings"

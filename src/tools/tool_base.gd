@@ -84,6 +84,28 @@ func set_image_pixelv(image : Image, pos : Vector2i, color : Color):
 func get_inspector_properties():
 	printerr("Not implemented: get_inspector_properties! (" + get_script().resource_path.get_file() + ")")
 
+## The tool's quick actions (QuickActionsMenu: a right click on the canvas while it isn't busy,
+## Ctrl+A, or a right click on its toolbar button): [{label, run: Callable}] or, for a submenu,
+## [{label, items: [{label, run}]}]. By default the buttons of its settings; tools can offer more.
+func get_quick_actions() -> Array:
+	var actions : Array = []
+	var view = get_inspector_properties() if has_method("get_inspector_properties") else null
+	if !(view is Array) or view.size() < 2 or !(view[1] is Dictionary):
+		return actions
+	for key in view[1]:
+		var property : String = str(key).get_slice(":", 0).get_slice(",", 0)
+		if property.ends_with("_function") and get(property) is Callable:
+			var label := property.trim_suffix("_function").capitalize()
+			if label.ends_with(" Dialog"): # It asks first
+				label = label.trim_suffix(" Dialog") + "…"
+			actions.append({label = label, run = get(property)})
+	return actions
+
+## Whether a right click on the canvas is the tool's own right now (cancelling what it's doing,
+## its own use); else it opens the quick actions.
+func uses_right_click() -> bool:
+	return tool_active
+
 func shortcut_pressed():
 	printerr("Not implemented: shortcut_pressed! (" + get_script().resource_path.get_file() + ")")
 

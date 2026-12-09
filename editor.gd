@@ -90,6 +90,7 @@ const MENU = [
 	{ menu="Edit/Duplicate", command="edit_duplicate", shortcut="Control+D" },
 	{ menu="Edit/-" },
 	{ menu="Edit/Select All", command="edit_select_all", shortcut="A" },
+	{ menu="Edit/Quick Actions", command="quick_actions", shortcut="Control+A" },
 	{ menu="Edit/Select None", command="edit_select_none", shortcut="Alt+A" },
 	{ menu="Edit/Invert Selection", command="edit_select_invert", shortcut="Control+I" },
 	{ menu="Edit/Parent Layer", command="parent_layer", shortcut="Control+P" },
@@ -910,6 +911,10 @@ func edit_duplicate() -> void:
 		ToolsManager.current_tool.duplicate_selection()
 		return
 	ProjectsManager.duplicate_selected()
+
+## The current tool's presets and quick actions at the mouse (Ctrl+A, as Blender's context menus).
+func quick_actions() -> void:
+	QuickActionsMenu.open_for_current_tool()
 
 func edit_select_all() -> void:
 	if ToolsManager.current_tool and ToolsManager.current_tool.has_method("select_all_strokes") and ToolsManager.current_tool.select_all_strokes():

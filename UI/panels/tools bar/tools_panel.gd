@@ -65,6 +65,7 @@ func create_menu(menu_def : Array, object, menu:FlowContainer):
 		tool_button.tooltip_text = menu_item_tip
 		menu.add_child(tool_button)
 		tool_button.connect("pressed", on_menu_item_pressed.bind(menu_def, object, i))
+		tool_button.gui_input.connect(_on_tool_button_input.bind(menu_def[i]))
 ## The buttons' size when the preference is 0: finger-sized on phones.
 static func auto_button_size() -> float:
 	return 72.0 if OS.get_name() == "Android" or OS.get_name() == "iOS" else 32.0
@@ -108,6 +109,12 @@ func create_temp_tool_settings_panel(p_position:Vector2):
 
 
 
+
+## A right click (a long press on touch screens) on a tool's button: its presets and quick actions.
+func _on_tool_button_input(event : InputEvent, tool : ToolBase) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		accept_event()
+		QuickActionsMenu.open(tool, mt_globals.main_window.get_global_mouse_position(), true)
 
 func on_menu_item_pressed(menu_def, object, id) -> void:
 	if ToolsManager.current_tool == ToolsManager.TOOLS[id]:

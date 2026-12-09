@@ -195,7 +195,7 @@ func get_inspector_properties():
 	PropertiesGroups.append("Presets")
 	PropertiesToShow[_preset_property_key()] = "Presets"
 	PropertiesToShow["save_preset_dialog_function"] = "Presets"
-	if _current_preset != "":
+	if _current_preset != "" and _load_presets().has_section(_current_preset): # (Built-in presets stay)
 		PropertiesToShow["delete_preset_dialog_function"] = "Presets"
 	PropertiesView.append(PropertiesGroups)
 	PropertiesView.append(PropertiesToShow)
@@ -247,6 +247,10 @@ func shortcut_pressed():
 			return
 	if Input.is_action_just_pressed("cancel"):
 		cancel_tool()
+
+## Right clicks cancel a size / strength adjustment too.
+func uses_right_click() -> bool:
+	return tool_active or adjust_mode != E_ADJUST_MODE.NONE
 
 func mouse_pressed(
 	event : InputEventMouseButton,
@@ -723,7 +727,21 @@ const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness"
 	"spacing", "pen_pressure_usage", "drawing_color1", "drawing_color2", "ruler_mode", "jaggies_removal",
 	"correct_geometry", "geometry_tolerance", "hold_to_snap", "pigment_mixing", "tip_rotation", "tip_angle", "smudge_strength", "shading_area", "shading_tolerance", "wetness", "smudge_smear_transparency", "wet_smear_transparency"]
 
-## The preset picker in the tool settings: 0 is the "choose" entry, then the saved presets.
+## Presets that come with the app: only the settings they name change (the rest stay as they are).
+## They can't be deleted; a saved preset with the same name takes their place.
+const BUILTIN_PRESETS := {
+	"Wet Paint": {brush_type = E_BRUSH_TYPE.BRUSH_DRAW, pigment_mixing = true, wetness = 0.8},
+}
+
+## The built-in presets this tool can use (drawing ones aren't for a tool that only erases).
+func get_builtin_preset_names() -> PackedStringArray:
+	var names := PackedStringArray()
+	for preset_name in BUILTIN_PRESETS:
+		var wanted_type : int = BUILTIN_PRESETS[preset_name].get("brush_type", -1)
+		if fixed_brush_type < 0 or wanted_type < 0 or wanted_type == fixed_brush_type:
+			names.append(preset_name)
+	return names
+
 var preset : int = 0:
 	set(v):
 		var names := get_preset_names()
@@ -747,6 +765,9 @@ static func _load_presets() -> ConfigFile:
 func get_preset_names() -> PackedStringArray:
 	var names := _load_presets().get_sections()
 	names.sort()
+	for builtin in get_builtin_preset_names(): # The built-in ones first
+		if !names.has(builtin):
+			names.insert(0, builtin)
 	return names
 
 ## Saves the current settings under a name (replaces a preset with that name).
@@ -767,7 +788,14 @@ func save_preset(preset_name : String) -> String:
 func load_preset(preset_name : String) -> bool:
 	var config := _load_presets()
 	if !config.has_section(preset_name):
-		return false
+		if !get_builtin_preset_names().has(preset_name):
+			return false
+		var builtin : Dictionary = BUILTIN_PRESETS[preset_name]
+		for property in builtin:
+			set(property, builtin[property])
+		_current_preset = preset_name
+		changed.emit()
+		return true
 	for property in config.get_section_keys(preset_name):
 		if property in PRESET_PROPERTIES:
 			set(property, config.get_value(preset_name, property))
