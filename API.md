@@ -852,7 +852,7 @@ Adds an image file as a new image layer.
 
 #### `layer.list`
 
-The layers tree of the current project.
+The layers tree of the current project. plain: the layer's kind node (a paint layer's Paint node...) was removed in its graph: it draws nothing of its own and tools for its kind skip it, until the node is added back.
 
 #### `layer.move`
 

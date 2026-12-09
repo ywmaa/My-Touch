@@ -914,6 +914,21 @@ Canvas:
     - Glow from a Blur after a text layer's Text node is a bit softer now: the Blur reads the
       group's picture, as on other layers, as text layers did before they were templates.
 
+  - ✅ **A layer is what its nodes make it** (2026-12-09, stage 1). Removing a template's node
+    (a paint layer's Paint node, a gradient layer's Gradient node...) in the Node Editor sticks,
+    also when only Input and Output are left: the layer becomes a plain layer that draws nothing
+    of its own (its children and received shadows still show), and the tools for that kind skip
+    it (brushes, fills and selection fill/clear pick or make another paint layer; the Gradient
+    tool makes a new gradient). Adding the node back (Add > Input > Paint) makes it that kind
+    again, its pixels or settings kept. `layer.list` marks such layers `plain`.
+  - ⬜ **Layer Object: any node on any layer** (stage 2, requested 2026-12-09). Layers become one
+    kind of object whose abilities come from their nodes: a Paint node added to any layer brings
+    pixels with it (paintable), a Text node makes it a text layer, with nothing left it's a plain
+    "Layer Object"; the layer kinds in Add Layer become ready-made graphs. Needs the kinds' data
+    and drawing moved out of their layer classes into what the nodes own (raster_layer's pixel
+    viewport and painting, the text and image sprites, the gradient polygon), saved projects still
+    loading as they are. Vector brush and selection layers go through the template step first.
+
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 
 The addon was removed; what we didn't have is kept in `reference/sprite_painter/` (MIT, read it

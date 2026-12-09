@@ -144,7 +144,7 @@ func get_editable_layer() -> gradient_layer:
 	if !ToolsManager.current_project:
 		return null
 	var layer := ToolsManager.current_project.layers_container.get_active_layer() as gradient_layer
-	if layer == null or layer.hidden or !ToolsManager.current_project.layers_container.find_parent_array(layer):
+	if layer == null or layer.hidden or !ToolsManager.current_project.layers_container.find_parent_array(layer) or !layer.has_template_node():
 		return null
 	return layer
 

@@ -140,7 +140,7 @@ static func register_all(r):
 		.with_examples(["history.jump id=12"])
 
 	# --- layers
-	r.register("layer.list", "The layers tree of the current project.", [],
+	r.register("layer.list", "The layers tree of the current project. plain: the layer's kind node (a paint layer's Paint node...) was removed in its graph: it draws nothing of its own and tools for its kind skip it, until the node is added back.", [],
 		func(_a): return project_state().layers if ToolsManager.current_project else MTCommand.fail("No project open"))
 	r.register("live_server.status", "The live server (AI agents over MCP): on or off, its address, whether it's in use, connected agents, request count.", [],
 		func(_a): return r.mcp_server.get_status()) \
@@ -641,6 +641,7 @@ static func _layers_state(layers : Array, project : Project) -> Array:
 	var result : Array = []
 	for layer in layers:
 		result.append({"name": layer.name, "type": base_layer.LAYER_TYPE.keys()[layer.type],
+			"plain": !layer.has_template_node(), # (Its kind's node removed: it draws nothing of its own)
 			"selected": project.layers_container.selected_layers.has(layer),
 			"properties": values_of(layer), "children": _layers_state(layer.children, project)})
 	return result
@@ -1437,7 +1438,7 @@ static func selection_wand(a : Dictionary):
 static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	if _needs_project(): return _needs_project()
 	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
-	if !(layer is raster_layer):
+	if !(layer is raster_layer and layer.has_template_node()):
 		return MTCommand.fail("Needs a paint (RASTER) layer (layer.add type=RASTER, or layer.select)")
 	var done : bool
 	if fill:

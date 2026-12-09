@@ -840,6 +840,13 @@ func ensure_template() -> void:
 	if template_type() != "" and !effect_graph.has("template"):
 		effect_graph = _template_graph(effect_graph)
 
+## Whether the layer has its kind's node (a paint layer its Paint node...). Layers are what their
+## nodes make them: without it (removed in the Node Editor) the layer is a plain one, drawing nothing
+## of its own (its children, received shadows), and tools for that kind leave it alone; adding the
+## node back makes it that kind again. True for kinds that aren't templates.
+func has_template_node() -> bool:
+	return template_type() == "" or EffectGraph.find_type(effect_graph, template_type()) >= 0
+
 ## A template setting's value: the exposed input's (as _get gives it), else what came before the
 ## graph, else the old default.
 func template_value(layer_setting : String):

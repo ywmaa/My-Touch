@@ -86,7 +86,7 @@ func _selection() -> PixelSelection:
 
 func _erase_selected() -> void:
 	var layer = ToolsManager.current_project.layers_container.get_active_layer()
-	if layer is raster_layer:
+	if layer is raster_layer and layer.has_template_node():
 		await layer.clear_selected()
 
 func _mode() -> PixelSelection.MODE:

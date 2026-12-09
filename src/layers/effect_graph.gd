@@ -488,7 +488,9 @@ static func remove_node(graph : Dictionary, id : int) -> Dictionary:
 	for other in result.nodes:
 		if !(result.nodes[other].type in ["input", "output"]):
 			return result
-	return {}
+	# Only the input and output left: no graph, unless it's a template's (its node removed: the
+	# layer then draws nothing of its own, a plain layer; kept so the template isn't put back)
+	return result if result.has("template") else {}
 
 ## A copy of some nodes for pasting (the input and output nodes stay out): {nodes: {id: node},
 ## links: [links between them], inputs: [links into them from other nodes]}. Plain data.

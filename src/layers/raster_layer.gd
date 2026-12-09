@@ -1302,6 +1302,7 @@ func get_inspector_properties() -> Array:
 func get_property_descriptions() -> Dictionary:
 	return {"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION}
 
-## The pixels themselves (a live texture: the layers list follows painting).
+## The pixels themselves (a live texture: the layers list follows painting). None without its
+## Paint node: the pixels don't show then (a plain layer).
 func get_thumbnail() -> Texture2D:
-	return pixels.get_texture() if pixels else null
+	return pixels.get_texture() if pixels and has_template_node() else null
