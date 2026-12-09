@@ -188,13 +188,9 @@ static func _shader(code : String) -> Shader:
 ## changing a value doesn't change the code; options (math operation, blend mode) do.
 func _build(graph : Dictionary) -> Dictionary:
 	var nodes := EffectGraph.nodes(graph)
-	var uniforms := {}
-	var declarations := PackedStringArray()
+	var ctx := {uniforms = {}, declarations = PackedStringArray(), masks = {}, max_radius = 0.0, uses_blur = false,
+		uses_line_art = false, functions = PackedStringArray(), canvas_pos = false}
 	var body := PackedStringArray()
-	var max_radius := 0.0
-	var uses_blur := false
-	var uses_line_art := false
-	var masks := {}
 	var result_rgb := "layer_rgb"
 	var result_a := "layer_a"
 	for id in EffectGraph.evaluation_order(graph):
@@ -203,74 +199,21 @@ func _build(graph : Dictionary) -> Dictionary:
 		if node.type == "input" or type.is_empty():
 			continue # (An unknown node: the nodes reading it fall back to their values)
 		if node.type == "output":
-			result_rgb = _input_expr(graph, id, "color", COLOR_TYPE, uniforms, declarations)
-			result_a = _input_expr(graph, id, "alpha", FLOAT_TYPE, uniforms, declarations)
+			result_rgb = _input_expr(graph, id, "color", COLOR_TYPE, ctx.uniforms, ctx.declarations)
+			result_a = _input_expr(graph, id, "alpha", FLOAT_TYPE, ctx.uniforms, ctx.declarations)
 			continue
 		for output in type.outputs:
 			body.append("	%s n%d_%s;" % ["vec3" if output[1] == COLOR_TYPE else "float", id, output[0]])
-		if node.get("muted", false):
-			body.append("	" + _muted_code(graph, id, uniforms, declarations))
-			continue
-		var code : String = type.get("code", "")
-		if node.type == "mix":
-			var mode : Array = EffectGraph.MIX_MODES[clampi(int(EffectGraph.value_of(graph, id, "mode")), 0, EffectGraph.MIX_MODES.size() - 1)]
-			code = "{o.color} = mix({i.a}, %s, clamp({i.factor}, 0.0, 1.0));" % mode[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
-		elif node.type == "line_art":
-			var over := int(EffectGraph.value_of(graph, id, "mode")) == 1
-			code = "float {t} = line_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}, {i.strength}); " + \
-				("{o.color} = mix(layer_rgb * layer_a, {i.line_color}, {t}); {o.alpha} = max(layer_a, {t}); {o.color} = {o.alpha} > 0.0001 ? {o.color} / {o.alpha} : vec3(0.0);" if over \
-				else "{o.color} = {i.line_color}; {o.alpha} = {t};")
-		elif node.type == "selection_mask":
-			var prefix := "u%d_mask" % id
-			declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
-			declarations.append("uniform bool %s_on = false;" % prefix)
-			for suffix in ["_x", "_y", "_o"]:
-				declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
-			code = "{o.mask} = selection_at(%s, %s_on, %s_x, %s_y, %s_o, canvas_pos);" % [prefix, prefix, prefix, prefix, prefix]
-			if int(EffectGraph.value_of(graph, id, "area")) == 1:
-				code += " {o.mask} = 1.0 - {o.mask};"
-			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
-			masks[id] = ["selection_mask", layer_name]
-			uniforms.merge(mask_uniforms(layer, id, layer_name), true)
-		elif node.type == "layer_picture":
-			var prefix := "u%d_pic" % id
-			declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
-			declarations.append("uniform bool %s_on = false;" % prefix)
-			declarations.append("uniform bool %s_premul = true;" % prefix)
-			for suffix in ["_x", "_y", "_o"]:
-				declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
-			code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); {o.alpha} = {t}.a; {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix]
-			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
-			masks[id] = ["layer_picture", layer_name]
-			uniforms.merge(picture_uniforms(layer, id, layer_name), true)
-		elif node.type == "math":
-			var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
-			code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
-		for input in type.inputs:
-			var key := "{i.%s}" % input.name
-			if code.contains(key):
-				code = code.replace(key, _input_expr(graph, id, input.name, input.type, uniforms, declarations))
-			var ukey := "{u.%s}" % input.name
-			if code.contains(ukey):
-				var uniform := "u%d_%s" % [id, input.name]
-				code = code.replace(ukey, uniform)
-				if input.type == EffectGraph.CURVES:
-					declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % uniform)
-					uniforms[uniform] = _lut(id, EffectGraph.value_of(graph, id, input.name))
-				elif input.type == EffectGraph.COLOR_SETTING:
-					declarations.append("uniform vec3 %s : source_color;" % uniform)
-					var color : Color = EffectGraph.value_of(graph, id, input.name)
-					uniforms[uniform] = Vector3(color.r, color.g, color.b)
-		for output in type.outputs:
-			code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
-		code = code.replace("{t}", "t%d" % id)
-		body.append("	" + code)
-		uses_blur = uses_blur or node.type == "blur"
-		uses_line_art = uses_line_art or node.type == "line_art"
-		var margin : String = type.get("margin", "")
-		if margin != "": # How far around it reads the picture (the group draws that much more)
-			var linked := !EffectGraph.link_into(graph, id, margin).is_empty() and EffectGraph.exposed_into(graph, id, margin).is_empty()
-			max_radius = maxf(max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, margin)))
+		body.append("	" + _node_code(graph, id, ctx, false))
+	var uniforms : Dictionary = ctx.uniforms
+	var declarations := PackedStringArray()
+	for declaration in ctx.declarations: # (Nodes also emitted in a blur's function declare twice)
+		if !declarations.has(declaration):
+			declarations.append(declaration)
+	var masks : Dictionary = ctx.masks
+	var max_radius : float = ctx.max_radius
+	var uses_blur : bool = ctx.uses_blur
+	var uses_line_art : bool = ctx.uses_line_art
 	var lines := PackedStringArray([
 		"shader_type canvas_item;",
 		"render_mode unshaded;",
@@ -320,7 +263,7 @@ func _build(graph : Dictionary) -> Dictionary:
 			"	return smoothstep(strength, strength * 1.25 + 0.02, d);",
 			"}",
 		])
-	if !masks.is_empty():
+	if ctx.canvas_pos or !masks.is_empty():
 		# (Selection Mask and Layer nodes)
 		# Where the pixel is on the canvas: the group's own space is the canvas's (it stands where
 		# the layer's node was, with no transform of its own)
@@ -343,6 +286,7 @@ func _build(graph : Dictionary) -> Dictionary:
 			"	return premul ? p : vec4(p.rgb * p.a, p.a);",
 			"}",
 		])
+	lines.append_array(ctx.functions)
 	lines.append("void fragment() {")
 	lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
 	lines.append("	vec3 layer_rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
@@ -357,6 +301,148 @@ func _build(graph : Dictionary) -> Dictionary:
 		lines.append("	COLOR = vec4(out_rgb, out_a);")
 	lines.append("}")
 	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0, masks = masks}
+
+## One node's code (its outputs n<id>_<port> are declared before). [param ctx]: what the shader
+## gathers ({uniforms, declarations, masks, max_radius, uses_blur, uses_line_art, functions,
+## canvas_pos}). [param in_function]: inside a blur's sampling function (no blur of blurs there:
+## those read the picture as it is).
+func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bool) -> String:
+	var node : Dictionary = EffectGraph.nodes(graph)[id]
+	var type : Dictionary = EffectGraph.TYPES[node.type]
+	var uniforms : Dictionary = ctx.uniforms
+	var declarations : PackedStringArray = ctx.declarations
+	var masks : Dictionary = ctx.masks
+	if node.get("muted", false):
+		return _muted_code(graph, id, uniforms, declarations)
+	var code : String = type.get("code", "")
+	if node.type == "blur" and !in_function and _blur_reads_nodes(graph, id):
+		code = "vec4 {t} = blurred_n%d(SCREEN_UV, SCREEN_PIXEL_SIZE, canvas_pos, {i.radius}); {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0); {o.alpha} = {t}.a;" % id
+		ctx.functions.append(_blur_function(graph, id, ctx))
+		ctx.canvas_pos = true
+	if node.type == "mix":
+		var mode : Array = EffectGraph.MIX_MODES[clampi(int(EffectGraph.value_of(graph, id, "mode")), 0, EffectGraph.MIX_MODES.size() - 1)]
+		code = "{o.color} = mix({i.a}, %s, clamp({i.factor}, 0.0, 1.0));" % mode[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
+	elif node.type == "line_art":
+		var over := int(EffectGraph.value_of(graph, id, "mode")) == 1
+		code = "float {t} = line_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}, {i.strength}); " + \
+			("{o.color} = mix(layer_rgb * layer_a, {i.line_color}, {t}); {o.alpha} = max(layer_a, {t}); {o.color} = {o.alpha} > 0.0001 ? {o.color} / {o.alpha} : vec3(0.0);" if over \
+			else "{o.color} = {i.line_color}; {o.alpha} = {t};")
+	elif node.type == "selection_mask":
+		var prefix := "u%d_mask" % id
+		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
+		declarations.append("uniform bool %s_on = false;" % prefix)
+		for suffix in ["_x", "_y", "_o"]:
+			declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
+		code = "{o.mask} = selection_at(%s, %s_on, %s_x, %s_y, %s_o, canvas_pos);" % [prefix, prefix, prefix, prefix, prefix]
+		if int(EffectGraph.value_of(graph, id, "area")) == 1:
+			code += " {o.mask} = 1.0 - {o.mask};"
+		var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
+		masks[id] = ["selection_mask", layer_name]
+		uniforms.merge(mask_uniforms(layer, id, layer_name), true)
+	elif node.type == "layer_picture":
+		var prefix := "u%d_pic" % id
+		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
+		declarations.append("uniform bool %s_on = false;" % prefix)
+		declarations.append("uniform bool %s_premul = true;" % prefix)
+		for suffix in ["_x", "_y", "_o"]:
+			declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
+		code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); {o.alpha} = {t}.a; {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix]
+		var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
+		masks[id] = ["layer_picture", layer_name]
+		uniforms.merge(picture_uniforms(layer, id, layer_name), true)
+	elif node.type == "math":
+		var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
+		code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
+	for input in type.inputs:
+		var key := "{i.%s}" % input.name
+		if code.contains(key):
+			code = code.replace(key, _input_expr(graph, id, input.name, input.type, uniforms, declarations))
+		var ukey := "{u.%s}" % input.name
+		if code.contains(ukey):
+			var uniform := "u%d_%s" % [id, input.name]
+			code = code.replace(ukey, uniform)
+			if input.type == EffectGraph.CURVES:
+				declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % uniform)
+				uniforms[uniform] = _lut(id, EffectGraph.value_of(graph, id, input.name))
+			elif input.type == EffectGraph.COLOR_SETTING:
+				declarations.append("uniform vec3 %s : source_color;" % uniform)
+				var color : Color = EffectGraph.value_of(graph, id, input.name)
+				uniforms[uniform] = Vector3(color.r, color.g, color.b)
+	for output in type.outputs:
+		code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
+	code = code.replace("{t}", "t%d" % id)
+	if node.type == "selection_mask" or node.type == "layer_picture":
+		ctx.canvas_pos = true
+	ctx.uses_blur = ctx.uses_blur or node.type == "blur"
+	ctx.uses_line_art = ctx.uses_line_art or node.type == "line_art"
+	var margin : String = type.get("margin", "")
+	if margin != "": # How far around it reads the picture (the group draws that much more)
+		var linked := !EffectGraph.link_into(graph, id, margin).is_empty() and EffectGraph.exposed_into(graph, id, margin).is_empty()
+		ctx.max_radius = maxf(ctx.max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, margin)))
+	return code
+
+## Whether a Blur node blurs other nodes' result (its color or alpha linked from a node other than
+## Layer Input), not only the layer's picture.
+static func _blur_reads_nodes(graph : Dictionary, id : int) -> bool:
+	for port in ["color", "alpha"]:
+		var link := EffectGraph.link_into(graph, id, port)
+		if !link.is_empty() and EffectGraph.exposed_into(graph, id, port).is_empty() \
+				and EffectGraph.nodes(graph).has(link[0]) and EffectGraph.nodes(graph)[link[0]].type != "input":
+			return true
+	return false
+
+## The nodes [param id]'s inputs depend on (not the Layer Input), in evaluation order.
+static func _upstream(graph : Dictionary, id : int) -> Array:
+	var nodes := EffectGraph.nodes(graph)
+	var found := {}
+	var todo : Array = [id]
+	while !todo.is_empty():
+		var at : int = todo.pop_back()
+		var type : Dictionary = EffectGraph.TYPES.get(nodes[at].type, {})
+		for input in type.get("inputs", []):
+			var link := EffectGraph.link_into(graph, at, input.name)
+			if !link.is_empty() and nodes.has(link[0]) and !found.has(link[0]) and nodes[link[0]].type != "input":
+				found[link[0]] = true
+				todo.append(link[0])
+	return EffectGraph.evaluation_order(graph).filter(func(n): return found.has(n))
+
+## A Blur node blurring other nodes' result: the nodes before it run again at each of its
+## samples (in a function taking where the sample is), then the samples average like the
+## layer's picture does (7 x 7, a third of the radius apart, from the matching mipmap).
+func _blur_function(graph : Dictionary, id : int, ctx : Dictionary) -> String:
+	var nodes := EffectGraph.nodes(graph)
+	var lines := PackedStringArray(["vec4 sample_n%d(vec2 suv, vec2 px, vec2 cpos, float lod) {" % id,
+		"	vec4 c = textureLod(screen_texture, suv, lod);",
+		"	vec3 layer_rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);",
+		"	float layer_a = c.a;"])
+	for at in _upstream(graph, id):
+		var type : Dictionary = EffectGraph.TYPES.get(nodes[at].type, {})
+		if type.is_empty():
+			continue
+		for output in type.outputs:
+			lines.append("	%s n%d_%s;" % ["vec3" if output[1] == COLOR_TYPE else "float", at, output[0]])
+		lines.append("	" + _node_code(graph, at, ctx, true).replace("SCREEN_UV", "suv").replace("SCREEN_PIXEL_SIZE", "px").replace("canvas_pos", "cpos"))
+	var color := _input_expr(graph, id, "color", COLOR_TYPE, ctx.uniforms, ctx.declarations)
+	var alpha := _input_expr(graph, id, "alpha", FLOAT_TYPE, ctx.uniforms, ctx.declarations)
+	lines.append("	float a = clamp(%s, 0.0, 1.0);" % alpha)
+	lines.append("	return vec4(clamp(%s, 0.0, 1.0) * a, a);" % color)
+	lines.append("}")
+	lines.append_array(["vec4 blurred_n%d(vec2 uv, vec2 pixel, vec2 cpos, float radius) {" % id,
+		"	float spacing = max(radius, 0.0) / 3.0;",
+		"	float lod = log2(max(spacing, 1.0));",
+		"	vec4 sum = vec4(0.0);",
+		"	float total = 0.0;",
+		"	for (int y = -3; y <= 3; y++) {",
+		"		for (int x = -3; x <= 3; x++) {",
+		"			vec2 o = vec2(float(x), float(y));",
+		"			float w = exp(-0.5 * dot(o, o));",
+		"			sum += sample_n%d(uv + o * spacing * pixel, pixel, cpos + o * spacing, lod) * w;" % id,
+		"			total += w;",
+		"		}",
+		"	}",
+		"	return sum / total;",
+		"}"])
+	return "\n".join(lines)
 
 ## What an input port reads: the linked output (converted between number and color), else its
 ## value as a uniform, or the layer's picture.

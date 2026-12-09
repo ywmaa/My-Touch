@@ -802,7 +802,11 @@ Canvas:
     and layers drawn by nodes (vector, text, gradient: through the same drawing their shadows use,
     kept while a node reads it, redrawn a few times a second when they change). `layer.graph_set
     ... setting=layer value=<name>`.
-  - ⬜ Blur anywhere in a chain (today it reads the layer's picture, so it only starts one).
+  - ✅ **Blur anywhere in a chain** (2026-12-09): Blur has color and alpha inputs. Unlinked it blurs
+    the layer's picture as before (fast, from mipmaps); linked, the nodes before it run again at
+    each of its 49 samples, so it blurs their result (e.g. a Layer node's picture, or colors already
+    corrected). Slower the more nodes come before it. A blur inside those nodes reads the picture
+    as it is (no blur of a blur). "Add Effect" still starts the chain with a blur.
   - ⬜ Layers inside a layer with effects keep their own effects.
   - ⬜ Post-process layers inside the layers tree (today only at the top level).
   - ⬜ A first layer kind (text) with a node behind it, as a trial before the others.

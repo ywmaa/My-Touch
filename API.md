@@ -83,7 +83,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `saturation` (Saturation): 0 gray, 1 unchanged, 2 twice as colorful. In: `color` (color), `saturation` (float). Out: `color` (color)
 - `gamma` (Gamma): above 1 brightens the midtones, below 1 darkens them; black and white stay. In: `color` (color), `gamma` (float). Out: `color` (color)
 - `curves` (Curves): a curve per channel mapping input brightness to output (rgb, then r, g, b). In: `color` (color), `curves` (curves, setting). Out: `color` (color)
-- `blur` (Blur): the layer's picture blurred (radius in canvas pixels): it reads the picture itself, so it starts a chain. In: `radius` (float). Out: `color` (color), `alpha` (float)
+- `blur` (Blur): blurs its color and alpha (radius in canvas pixels): the layer's picture, or the result of the nodes linked into it. In: `color` (color), `alpha` (float), `radius` (float). Out: `color` (color), `alpha` (float)
 - `line_art` (Line Art): line art: lines where neighboring colors differ (edges and outlines), like an ink drawing of the picture; it reads the picture itself, so it starts a chain. In: `strength` (float), `width` (float), `line_color` (color), `mode` (enum, setting). Out: `color` (color), `alpha` (float)
 - `mix` (Mix): blends color B onto color A (mix, multiply, screen, add, subtract, overlay, difference, darken, lighten). In: `factor` (float), `a` (color), `b` (color), `mode` (enum, setting). Out: `color` (color)
 - `math` (Math): a math operation on two numbers (add, subtract, multiply, divide, power, minimum, maximum, greater than, less than, absolute). In: `a` (float), `b` (float), `operation` (enum, setting). Out: `value` (float)
