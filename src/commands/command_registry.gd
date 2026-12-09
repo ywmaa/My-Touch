@@ -155,6 +155,10 @@ class UndoGroup extends RefCounted:
 		project.undo_redo = UndoRedo.new()
 		project.history.begin_group()
 
+	## The temporary history recording [param project]'s changes, null when it isn't watched.
+	func recording(project : Project) -> UndoRedo:
+		return project.undo_redo if project != null and _real.has(project) else null
+
 	## Puts the real histories back, each with the recorded changes as one action.
 	func finish(action_name : String):
 		for project in _real.keys():

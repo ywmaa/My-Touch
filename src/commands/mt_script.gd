@@ -29,6 +29,8 @@ const MAX_LOOP_ITERATIONS := 100000
 
 var _registry
 var _group # CommandRegistry.UndoGroup or null
+## Commands that undo or redo: they run outside the script's undo step (see _run_command).
+const HISTORY_COMMANDS := ["edit.undo", "edit.redo", "history.jump", "menu.edit_undo", "menu.edit_redo"]
 var _variables : Dictionary = {}
 var _results : Array = []
 var _error : String = ""
@@ -274,7 +276,11 @@ func _run_command(text : String, line : int):
 		args[key] = _interpolate(parsed.args[key], line)
 	if _error != "":
 		return null
-	if _group:
+	if _group and _leaves_group(command_name.replace(" ", ".")):
+		# Undoing past the script's own steps, or a history jump: the real history's turn. The steps
+		# so far become one first (the commands after start a new one)
+		_group.finish("Script")
+	elif _group:
 		_group.watch_current()
 	var result : Dictionary = await _registry.execute(command_name, args)
 	if _group:
@@ -284,6 +290,20 @@ func _run_command(text : String, line : int):
 		_fail(line, result.error)
 		return null
 	return result.get("result")
+
+## Whether [param command_name] moves through the real history: undo and redo act on the script's own
+## steps while it has some to undo / redo, then reach the real history; history jumps always do.
+func _leaves_group(command_name : String) -> bool:
+	if !(command_name in HISTORY_COMMANDS):
+		return false
+	var own : UndoRedo = _group.recording(ProjectsManager.current_project)
+	if own == null:
+		return true
+	if command_name in ["edit.undo", "menu.edit_undo"]:
+		return !own.has_undo()
+	if command_name in ["edit.redo", "menu.edit_redo"]:
+		return !own.has_redo()
+	return true
 
 # -----------------------------------------------------------------------
 #                               Expressions
