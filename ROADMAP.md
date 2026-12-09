@@ -827,24 +827,33 @@ Canvas:
     Those draw into a render of their own (as nested effects do), shown through its effects;
     several chain. Hide, opacity, moving the parent and moving it in or out all follow. Limit: 2D
     light layers don't light the layers it takes.
-  - ✅ **The text layer's node, and a Text node** (2026-12-09), the trial before the other kinds:
-    - A text layer's input node in the Node Editor is its **Text** node: the layer's own settings
-      (text, color, size, font, weight) edited on it, the same settings as in the Properties
-      panel (one undo step each, quick edits joined; changes from elsewhere show on it). Its color
-      and alpha are the layer's picture, as before. `layer.graph_get` gives it as "source".
-    - **Text node** (Node Editor > Input > Text, `text`) for any layer: text as a picture (color,
-      and alpha 1 on the letters), with text, color, size, font, weight and an offset from the
-      layer's origin; it follows the layer's moves. Mix it over a paint layer, or make its alpha
-      the layer's alpha (a stencil). Drawn into a viewport of its own sized to the text, redrawn
-      only when a setting changes. A new setting kind for nodes: text (`layer.graph_set ...
-      setting=text value="Hi"`). Example: "Text nodes: text as a stencil and a caption".
-    - Font settings (the text layer's, the node's) list the installed fonts beside the field
+  - ✅ **Text node; the text layer becomes a template** (2026-12-09), the trial before the other
+    kinds. Layers become templates: a graph set up by default, nothing of their own.
+    - **Text node** (Node Editor > Input > Text, `text`): text drawn over its color and alpha
+      (the layer's picture unless linked), or under them ("draw"). Outputs: color and alpha (the
+      result) and mask (the letters alone: into the output's alpha it's a stencil). Settings:
+      text (BBCode), text color, size, font, weight, an offset from the layer's origin; it follows
+      the layer's moves. Drawn into a viewport of its own sized to the text, redrawn only when a
+      setting changes. Also from Add Effect (`layer.effect_add type=text value="Hi"`). Nodes get
+      text settings (`layer.graph_set ... setting=text value="Hi"`).
+    - **A text layer is a template:** its graph starts as Layer Input -> Text -> Layer Output,
+      the Text node's settings exposed as the layer's settings, grouped under "Text Properties"
+      in the Properties panel (exposed inputs can have a group now). The layer only marks the
+      text's area (an invisible rectangle the graph draws over). Everything else is the graph's:
+      effects added after the text work on it (a Blur goes after the Text node), the text can be
+      unexposed, renamed, relinked or removed like on any layer. "Under the input": its children
+      and received shadows draw on the text, as before. Shadows come from the text's picture.
+      `color` is now `text_color` ("color" names the Layer Input's picture); `layer.set ...
+      color=` still works on text layers.
+    - Projects from before open with their text layers turned into the template, settings and
+      effects kept (effects that read the layer's picture now read the Text node's).
+    - Font settings (the Text node's, exposed or not) list the installed fonts beside the field
       (▾); the field still takes any name or a font file.
-    - Limits: the Text node shows only where the layer draws (on a text or vector layer, its own
-      area; a paint layer covers the canvas). The text layer's settings are still the layer's
-      properties, shown on the node: the other kinds get theirs the same way next (a gradient
-      layer's ramp, an image layer's file...).
-
+    - Example: "Text nodes: a text layer, a stencil and a caption".
+    - Limits: each text layer now draws through an effect group (a little more GPU than a plain
+      label). A Text node shows only where its layer draws (a paint layer covers the canvas; a
+      text layer, its text). Next kinds the same way: a gradient layer's ramp, an image layer's
+      file, a paint layer's pixels as nodes.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

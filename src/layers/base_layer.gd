@@ -764,7 +764,7 @@ signal effect_graph_changed
 @export var effect_graph : Dictionary = {}:
 	set(v):
 		var was_active := _effects != null and _effects.active()
-		effect_graph = EffectGraph.upgrade(v) # (Graphs saved before exposed inputs)
+		effect_graph = _template_graph(EffectGraph.upgrade(v)) # (Graphs saved before exposed inputs)
 		if _effects == null and !EffectGraph.is_empty(effect_graph):
 			_effects = LayerEffects.new(self)
 		if _effects:
@@ -775,11 +775,13 @@ signal effect_graph_changed
 		emit_changed()
 var _effects : LayerEffects
 
-## The node behind the layer ("nodes behind every layer"): the layer's own settings that make its
-## picture, shown on its input node in the Node Editor: {label, desc, settings: [EffectGraph input
-## definitions, named like the layer's properties]}. {} for kinds that don't have one yet.
-func get_source_node() -> Dictionary:
-	return {}
+## The setting a name means (a text layer's "color" is its text_color): commands accept old names.
+func setting_alias(property : String) -> String:
+	return property
+
+## Templates (a text layer) put their nodes in a graph that doesn't have them yet.
+func _template_graph(graph : Dictionary) -> Dictionary:
+	return graph
 
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:
@@ -890,16 +892,31 @@ func _open_add_effect_menu() -> void:
 func _effects_inspector_properties(view : Array) -> void:
 	if !supports_effects():
 		return
+	for input in EffectGraph.inputs(effect_graph): # Their groups (a template's), then "Effects"
+		var group : String = input.get("group", "Effects")
+		if group != "Effects" and !view[0].has(group):
+			view[0].append(group)
 	view[0].append("Effects")
 	for input in EffectGraph.inputs(effect_graph):
+		var group : String = input.get("group", "Effects")
 		match input.type:
 			EffectGraph.FLOAT:
-				view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [input.name, input.get("min", -100.0), input.get("max", 100.0), input.get("step", 0.01)]] = "Effects"
+				view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [input.name, input.get("min", -100.0), input.get("max", 100.0), input.get("step", 0.01)]] = group
 			EffectGraph.ENUM:
-				view[1][input.name + ":dropdown," + ",".join(input.get("options", []))] = "Effects" # (Blend modes: many options)
+				view[1][input.name + ":dropdown," + ",".join(input.get("options", []))] = group # (Blend modes: many options)
+			EffectGraph.STRING when input.get("choices", "") != "":
+				view[1][input.name + ":choices"] = group
 			_:
-				view[1][input.name] = "Effects"
+				view[1][input.name] = group
 	view[1]["add_effect_function"] = "Effects"
+
+## A text setting's list (an exposed input's "choices": "fonts", the installed fonts).
+func get_property_choices(property : String) -> Array:
+	return TextSource.system_fonts() if EffectGraph.exposed(effect_graph, property).get("choices", "") == "fonts" else []
+
+## The first entry of a font list, emptying the field.
+func get_empty_choice_label(_property : String) -> String:
+	return "(App font)"
 
 ## Descriptions of the exposed inputs, for get_property_descriptions().
 func _effect_descriptions() -> Dictionary:

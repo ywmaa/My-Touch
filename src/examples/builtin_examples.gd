@@ -260,41 +260,41 @@ layer.select layer=curves
 """
 
 const TEXT_NODES := """
-# title: Text nodes: text as a stencil and a caption
-# description: Text drawn by a Text node inside a layer's effect graph (Node Editor > Input > Text). On "stencil", the text's alpha becomes the layer's alpha: the colors show only inside the letters. On "card", a Mix node lays the text over the layer's own picture. Select a layer and open the Node Editor to change the text, its font (the ▾ button lists the installed fonts), size and offset. A text layer ("note") shows its own Text node in the Node Editor as well: its settings, as in the Properties panel.
+# title: Text nodes: a text layer, a stencil and a caption
+# description: Text comes from Text nodes (Node Editor > Input > Text). A text layer ("title") is a template: a Text node whose settings are exposed on the Layer Input node, so they show in the Properties panel under Text Properties; "glow" is one with a Blur after its Text node. On "stencil", the Text node's mask (the letters) is the layer's alpha: the gradient shows only inside them. On "card", a Text node draws a caption over the paint layer. Select a layer and open the Node Editor to see how; the font settings list the installed fonts (the ▾ button).
 project.new width=800 height=500 name="Example - Text nodes"
 
-# The stencil: a colorful gradient, kept only where the text is
+# The stencil: a colorful gradient, kept only where the letters are
 layer.add type=GRADIENT name=stencil
 layer.set layer=stencil color_ramp="0:#ff5f6d 0.5:#ffc371 1:#47cacc" start_point=0,0 end_point=800,250
 layer.graph_add_node layer=stencil type=text x=0 y=200
 layer.graph_set layer=stencil node=text setting=text value="[b]STENCIL[/b]"
 layer.graph_set layer=stencil node=text setting=font_size value=150
 layer.graph_set layer=stencil node=text setting=offset_x value=60
-layer.graph_set layer=stencil node=text setting=offset_y value=20
-layer.graph_connect layer=stencil from=text.alpha to=output.alpha
+layer.graph_set layer=stencil node=text setting=offset_y value=60
+layer.graph_connect layer=stencil from=text.mask to=output.alpha
 
-# The card: a paint layer, the text mixed over it (its alpha as the mix's factor)
+# The card: a paint layer, a caption drawn over it
 layer.add type=RASTER name=card
-selection.rect x=60 y=270 width=680 height=190
+selection.rect x=60 y=300 width=680 height=170
 selection.fill color=#24364f layer=card
 selection.none
-layer.graph_add_node layer=card type=text x=0 y=200
+layer.graph_add_node layer=card type=text x=200 y=0
 layer.graph_set layer=card node=text setting=text value="A caption drawn by a node"
 layer.graph_set layer=card node=text setting=font_size value=44
-layer.graph_set layer=card node=text setting=color value=#f2d16b
+layer.graph_set layer=card node=text setting=text_color value=#f2d16b
 layer.graph_set layer=card node=text setting=offset_x value=100
-layer.graph_set layer=card node=text setting=offset_y value=335
-layer.graph_add_node layer=card type=mix x=240 y=0
-layer.graph_connect layer=card from=input.color to=mix.a
-layer.graph_connect layer=card from=text.color to=mix.b
-layer.graph_connect layer=card from=text.alpha to=mix.factor
-layer.graph_connect layer=card from=mix.color to=output.color
+layer.graph_set layer=card node=text setting=offset_y value=355
+layer.graph_connect layer=card from=text.color to=output.color
+layer.graph_connect layer=card from=text.alpha to=output.alpha
 
-# A text layer: the Text node behind it is its input node
-layer.add type=TEXT name=note
-layer.set layer=note text="(a text layer)" position=600,465 font_size=18 color=#cccccc
-layer.select layer=card
+# Text layers: their settings are their Text node's, exposed. A blur after the text makes a glow
+layer.add type=TEXT name=glow
+layer.set layer=glow text="A text layer" position=270,10 font_size=40 color=#ffb347
+layer.effect_add layer=glow type=blur value=6
+layer.add type=TEXT name=title
+layer.set layer=title text="A text layer" position=270,10 font_size=40 color=#ffffff
+layer.select layer=title
 """
 
 const SELECTION_LAYERS := """

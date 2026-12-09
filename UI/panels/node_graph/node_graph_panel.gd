@@ -42,9 +42,6 @@ var _add_position = null
 var _grab_after_add := false
 var _last_edit := ""
 var _last_edit_time := 0
-## The layer's own settings shown on its input node (get_source_node), as shown: a change from
-## elsewhere (Properties panel, undo) shows them again.
-var _source_shown := {}
 
 ## The add menu: a search field (focused, so typing searches right away) over the node types.
 var _add_popup := PopupPanel.new()
@@ -213,8 +210,6 @@ func _drop_on_link(graph : Dictionary) -> Dictionary:
 func _show(layer : base_layer) -> void:
 	if _layer and _layer.effect_graph_changed.is_connected(_on_graph_changed):
 		_layer.effect_graph_changed.disconnect(_on_graph_changed)
-	if _layer and _layer.changed.is_connected(_on_layer_changed):
-		_layer.changed.disconnect(_on_layer_changed)
 	_layer = layer
 	var usable := layer != null and layer.supports_effects()
 	_graph_edit.visible = usable
@@ -232,7 +227,6 @@ func _show(layer : base_layer) -> void:
 		_clear()
 		return
 	layer.effect_graph_changed.connect(_on_graph_changed)
-	layer.changed.connect(_on_layer_changed)
 	_rebuild()
 	_frame_nodes()
 
@@ -240,15 +234,6 @@ func _on_graph_changed() -> void:
 	_schedule_timing() # (Also value edits, which don't rebuild)
 	if _layer and _layer.effect_graph != _built:
 		_rebuild()
-
-## The layer changed: its own settings on the input node follow (not while being edited there).
-func _on_layer_changed() -> void:
-	if _layer == null or _source_shown.is_empty():
-		return
-	for setting in _source_shown:
-		if _layer.get(setting) != _source_shown[setting]:
-			_rebuild()
-			return
 
 ## The graph shown: the layer's, or just the input and output when it has no effects yet.
 func _shown_graph() -> Dictionary:
@@ -319,8 +304,6 @@ func _make_node(graph : Dictionary, id : int, node_name : String) -> GraphNode:
 	if !(node.type in ["input", "output"]):
 		_add_title_buttons(graph_node, id, muted)
 	var row := 0
-	if node.type == "input":
-		row = _add_source_rows(graph_node)
 	var outputs : Array = []
 	for output in type.get("outputs", []):
 		var label := Label.new()
@@ -460,50 +443,6 @@ func _set_value(id : int, setting : String, value) -> void:
 	var graph := EffectGraph.set_value(_layer.effect_graph, id, setting, value)
 	_commit(graph, "Effect: " + setting.capitalize(), merge, false)
 
-## A layer's own settings (get_source_node: a text layer's text, font...) at the top of its input
-## node, titled like the node behind it ("Text"). Edits change the layer's settings, as the
-## Properties panel does. Returns the rows added.
-func _add_source_rows(graph_node : GraphNode) -> int:
-	_source_shown = {}
-	var source : Dictionary = _layer.get_source_node()
-	if source.is_empty():
-		return 0
-	graph_node.title = source.label
-	graph_node.tooltip_text = "%s (input): %s. Its color and alpha are the layer's picture." % [source.label, source.get("desc", "")]
-	for setting in source.settings:
-		var value = _layer.get(setting.name)
-		_source_shown[setting.name] = value
-		var label := Label.new()
-		label.text = setting.name.capitalize()
-		label.tooltip_text = setting.get("desc", "")
-		label.mouse_filter = MOUSE_FILTER_PASS
-		var set_it := func(v): _set_source_value(setting.name, v)
-		var editor : Control
-		if setting.type == EffectGraph.STRING:
-			editor = _string_editor(str(value), setting, set_it)
-		elif value is Color:
-			var picker : ColorPickerButton = ColorDragButton.new()
-			picker.color = value
-			picker.custom_minimum_size = Vector2(60, 24)
-			picker.color_changed.connect(set_it)
-			editor = picker
-		else:
-			var number : FloatEdit = preload("res://UI/widgets/float_edit/float_edit.tscn").instantiate()
-			number.min_value = setting.get("min", -100.0)
-			number.max_value = setting.get("max", 100.0)
-			number.step = setting.get("step", 0.01)
-			number.value = value
-			number.custom_minimum_size.x = 70
-			var whole : bool = value is int
-			number.value_changed.connect(func(v): set_it.call(int(v) if whole else v))
-			editor = number
-		var row := HBoxContainer.new()
-		label.size_flags_horizontal = SIZE_EXPAND_FILL
-		row.add_child(label)
-		row.add_child(editor)
-		graph_node.add_child(row)
-	return source.settings.size()
-
 ## A text setting's field ([param input]'s "choices": "fonts" adds a list of the installed fonts).
 func _string_editor(value : String, input : Dictionary, on_change : Callable) -> Control:
 	var field := LineEdit.new()
@@ -522,32 +461,13 @@ func _string_editor(value : String, input : Dictionary, on_change : Callable) ->
 	var popup := button.get_popup()
 	popup.max_size = Vector2i(0, 480)
 	popup.add_item("(App font)")
-	for font_name in text_layer.system_fonts():
+	for font_name in TextSource.system_fonts():
 		popup.add_item(font_name)
 	popup.index_pressed.connect(func(index):
 		field.text = "" if index == 0 else popup.get_item_text(index)
 		on_change.call(field.text))
 	box.add_child(button)
 	return box
-
-## Changes one of the layer's own settings (one undo step; quick edits of the same one join).
-func _set_source_value(setting : String, value) -> void:
-	if _layer == null or _layer.get(setting) == value:
-		return
-	var key := "source.%s" % setting
-	var now := Time.get_ticks_msec()
-	var merge := key == _last_edit and now - _last_edit_time < MERGE_TIME
-	_last_edit = key
-	_last_edit_time = now
-	_source_shown[setting] = value # (Already shown: no rebuild for it)
-	if !_layer.parent_project:
-		_layer.set(setting, value)
-		return
-	var history : ProjectHistory = _layer.parent_project.history
-	history.create_action("Change " + setting.capitalize(), UndoRedo.MERGE_ENDS if merge else UndoRedo.MERGE_DISABLE)
-	history.add_do_property(_layer, setting, value)
-	history.add_undo_property(_layer, setting, _layer.get(setting))
-	history.commit_action()
 
 # -----------------------------------------------------------------------
 #                         Linking, adding, removing

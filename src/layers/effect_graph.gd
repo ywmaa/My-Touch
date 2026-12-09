@@ -126,16 +126,19 @@ const TYPES := {
 		inputs = [{name = "layer", type = LAYER_REF, value = "", desc = "the layer whose picture to read (where it is now: it follows the layer when moved; its own effects aren't applied; it can be hidden)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Made from the layer (see LayerEffects)
 		desc = "another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here"},
-	"text": {label = "Text", category = "Input",
-		inputs = [{name = "text", type = STRING, value = "Text", desc = "the text, with BBCode for parts of it: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]"},
-			{name = "color", type = COLOR_SETTING, value = Color(1, 1, 1), desc = "the text's color ([color=...] in the text still wins)"},
+	"text": {label = "Text", category = "Input", chain = "color", main = "text",
+		inputs = [{name = "color", type = COLOR, value = "layer", desc = "what the text is drawn over: the layer's picture unless linked"},
+			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what it's drawn over: the layer's unless linked"},
+			{name = "text", type = STRING, value = "Text", desc = "the text, with BBCode for parts of it: [font_size=64], [color=#ffcc00], [b]bold[/b], [i]italic[/i]"},
+			{name = "text_color", type = COLOR_SETTING, value = Color(1, 1, 1), desc = "the text's color ([color=...] in the text still wins)"},
 			{name = "font_size", type = FLOAT, value = 48.0, min = 1.0, max = 1000.0, step = 1.0, setting = true, desc = "the text's size in canvas pixels"},
 			{name = "font", type = STRING, value = "", choices = "fonts", desc = "an installed font's name (see font.list) or a font file path; empty: the app's font"},
 			{name = "font_weight", type = FLOAT, value = 400.0, min = 100.0, max = 900.0, step = 100.0, setting = true, desc = "100 thin, 400 regular, 700 bold, 900 black"},
 			{name = "offset_x", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the text's top left is, from the layer's origin (canvas pixels, the layer's own axes)"},
-			{name = "offset_y", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the text's top left is, from the layer's origin (canvas pixels, the layer's own axes)"}],
-		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Drawn into a texture of its own (see LayerEffects)
-		desc = "text as a picture: its color, and its alpha (1 on the letters, 0 elsewhere). Mix it over the layer, or use its alpha as a mask. Shows only where the layer draws (its effect group's area): on a paint layer, anywhere on the canvas"},
+			{name = "offset_y", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the text's top left is, from the layer's origin (canvas pixels, the layer's own axes)"},
+			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the text over its color input (a caption on a picture), or under it (what comes in covers the text: a text layer's children and the shadows it receives)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # Drawn into a texture of its own (see LayerEffects)
+		desc = "text drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the letters alone (1 on them, 0 elsewhere; a stencil into the output's alpha). A text layer is this node with its settings exposed. Shows only where the layer draws: a paint layer covers the canvas, a text layer the text"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
@@ -543,11 +546,11 @@ static func expose(graph : Dictionary, id : int, port : String, input_name := ""
 	if source < 0:
 		return [graph, ""]
 	var value = value_of(result, id, port)
-	if value is String: # A picture input: exposed as a color to pick
+	if value is String and is_port(input): # A picture input: exposed as a color to pick
 		value = Color(0.5, 0.5, 0.5)
 	var entry := {name = unique_input_name(result, input_name if input_name != "" else port, taken),
 		type = input.type, value = value, desc = input.get("desc", port.capitalize())}
-	for key in ["min", "max", "step", "options"]:
+	for key in ["min", "max", "step", "options", "choices"]:
 		if input.has(key):
 			entry[key] = input[key]
 	result.inputs.append(entry)
@@ -601,6 +604,15 @@ static func rename_input(graph : Dictionary, old_name : String, new_name : Strin
 			link[1] = final_name
 	return [result, final_name]
 
+## Puts an exposed input in a group of the Properties panel (a template's: "Text Properties"; else
+## "Effects").
+static func set_input_group(graph : Dictionary, input_name : String, group : String) -> Dictionary:
+	var result := graph.duplicate(true)
+	for input in result.get("inputs", []):
+		if input.name == input_name:
+			input.group = group
+	return result
+
 static func set_input_value(graph : Dictionary, input_name : String, value) -> Dictionary:
 	var result := graph.duplicate(true)
 	for input in result.get("inputs", []):
@@ -632,7 +644,7 @@ static func expose_settings(graph : Dictionary, id : int, taken : Array = []) ->
 	var node_name : String = names(graph).get(id, "")
 	var result := graph
 	for input in type.get("inputs", []):
-		if input.name == type.get("chain", "") or input.get("value") is String or !link_into(result, id, input.name).is_empty():
+		if input.name == type.get("chain", "") or (input.get("value") is String and is_port(input)) or !link_into(result, id, input.name).is_empty():
 			continue
 		var wanted : String = node_name if type.get("main", "") == input.name else "%s_%s" % [node_name, input.name]
 		result = expose(result, id, input.name, wanted, taken)[0]
@@ -670,12 +682,18 @@ static func add_to_chain(graph : Dictionary, type : String) -> Array:
 		result.nodes[id].pos = (result.nodes[input].pos if input >= 0 else Vector2.ZERO) + Vector2(0, 200)
 		# What the chain starts from: the node reading the input's color nearest the output's color
 		var start := _chain_start(result, output)
+		# After a Text node (a text layer's picture): it reads the text, not the layer's own drawing
+		var after_text : bool = !start.is_empty() and nodes(result).get(start[0], {}).get("type", "") == "text" and !input_def(type, "color").is_empty()
 		if start.is_empty():
 			result = connect_ports(result, id, "color", output, "color")
 		else:
 			result = connect_ports(result, id, "color", start[2], start[3])
+		if after_text:
+			result.nodes[id].pos = result.nodes[start[0]].pos + Vector2(260, 0) # Between the text and what follows
+			result = connect_ports(result, start[0], "color", id, "color")
+			result = connect_ports(result, start[0], "alpha", id, "alpha")
 		var alpha := link_into(result, output, "alpha")
-		if alpha.is_empty() or (input >= 0 and alpha[0] == input):
+		if alpha.is_empty() or (input >= 0 and alpha[0] == input) or (after_text and alpha[0] == start[0]):
 			result = connect_ports(result, id, "alpha", output, "alpha")
 		return [result, id]
 	var chain : String = TYPES[type].chain
@@ -697,6 +715,8 @@ static func _chain_start(graph : Dictionary, output : int) -> Array:
 		var from : Dictionary = nodes(graph).get(link[0], {})
 		if from.get("type", "") == "input":
 			return [] if link[2] == output else link
+		if from.get("type", "") == "text": # A text layer's picture: the chain starts after it
+			return link
 		var chain : String = TYPES.get(from.get("type", ""), {}).get("chain", "")
 		if chain == "":
 			return []
@@ -704,6 +724,8 @@ static func _chain_start(graph : Dictionary, output : int) -> Array:
 		if next.is_empty():
 			return []
 		if nodes(graph).get(next[0], {}).get("type", "") == "input":
+			return next
+		if nodes(graph).get(next[0], {}).get("type", "") == "text":
 			return next
 		link = next
 	return []

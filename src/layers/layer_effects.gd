@@ -130,6 +130,7 @@ func _follow_masks() -> void:
 func _sync_masks() -> void:
 	if group == null:
 		return
+	_report_text_bounds()
 	var material := group.material as ShaderMaterial
 	for id in _masks:
 		var values : Dictionary
@@ -180,10 +181,38 @@ func _text_source(graph : Dictionary, id : int) -> TextSource:
 		source = TextSource.new()
 		_texts[id] = source
 	var settings := {}
-	for setting in ["text", "color", "font_size", "font", "font_weight"]:
+	for setting in ["text", "text_color", "font_size", "font", "font_weight"]:
 		settings[setting] = EffectGraph.value_of(graph, id, setting)
 	source.set_settings(settings)
 	return source
+
+## The first Text node drawing: [TextSource, its offset (layer pixels)], or [] (a text layer's
+## shadows and Layer nodes reading it use its picture).
+func first_text() -> Array:
+	var ids := _texts.keys()
+	ids.sort()
+	for id in ids:
+		return [_texts[id], _text_offset(id)]
+	return []
+
+func _text_offset(id : int) -> Vector2:
+	return Vector2(float(EffectGraph.value_of(layer.effect_graph, id, "offset_x")), float(EffectGraph.value_of(layer.effect_graph, id, "offset_y")))
+
+## Tells the layer where its Text nodes draw (layer pixels), when it wants to know (a text layer's
+## node marks that area, see text_layer).
+func _report_text_bounds() -> void:
+	if !layer.has_method("_set_source_bounds"):
+		return
+	var bounds := Rect2()
+	var first := true
+	var versions := 0
+	for id in _texts:
+		_texts[id].check_size()
+		versions += _texts[id].version
+		var rect := Rect2(_text_offset(id), _texts[id].size())
+		bounds = rect if first else bounds.merge(rect)
+		first = false
+	layer._set_source_bounds(bounds, versions)
 
 ## Drops the pictures of Text nodes no longer drawn ([param used]: the ids still drawn).
 func _drop_texts(used : Dictionary) -> void:
@@ -191,6 +220,7 @@ func _drop_texts(used : Dictionary) -> void:
 		if !used.has(id):
 			_texts[id].free_viewport()
 			_texts.erase(id)
+	_report_text_bounds()
 
 ## A Text node's uniforms (the same as a Layer node's): its picture, and from canvas pixels to its
 ## UV: the text's top left at the node's offset from the layer's origin, along the layer's axes.
@@ -201,7 +231,7 @@ func _text_uniforms(id : int) -> Dictionary:
 	if source == null or node == null or !node.is_inside_tree():
 		return {prefix + "_on": false}
 	source.check_size()
-	var offset := Vector2(float(EffectGraph.value_of(layer.effect_graph, id, "offset_x")), float(EffectGraph.value_of(layer.effect_graph, id, "offset_y")))
+	var offset := _text_offset(id)
 	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, source.size(), 0.0, offset)
 	var to_uv := placed.affine_inverse()
 	return {prefix: source.texture(), prefix + "_on": true, prefix + "_premul": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
@@ -390,6 +420,8 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 			declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
 		code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); {o.alpha} = {t}.a; {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix]
 		if node.type == "text":
+			# The letters over what comes in, or under it (premultiplied: a over b is a + b * (1 - a.a))
+			code = "vec4 {t} = picture_at(%s, %s_on, true, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"]
 			_text_source(graph, id)
 			ctx.texts[id] = true
 			masks[id] = ["text", ""]
