@@ -41,8 +41,8 @@ func free_viewport() -> void:
 	viewport = null
 
 func _notification(what : int) -> void:
-	if what == NOTIFICATION_PREDELETE:
-		free_viewport()
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(viewport): # (No method calls while being deleted)
+		viewport.queue_free()
 
 func texture() -> Texture2D:
 	return viewport.get_texture()
@@ -72,12 +72,19 @@ func _fit() -> void:
 	viewport.size = _size
 	label.size = Vector2(_size)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	version += 1
+	_counted = false
+
+## Whether the latest drawing is counted in version (once the viewport can draw it: in the tree).
+var _counted := true
 
 ## Called every frame while used: the layout may settle a frame late (fonts loading).
 func check_size() -> void:
 	if !is_instance_valid(label) or !label.is_inside_tree():
 		return
+	if !_counted: # Drawn this frame: what reads the picture after it (a shadow) waits for this
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		version += 1
+		_counted = true
 	var content := Vector2i(ceili(label.get_content_width()), ceili(label.get_content_height())).max(Vector2i.ONE)
 	if content != _size:
 		_fit()

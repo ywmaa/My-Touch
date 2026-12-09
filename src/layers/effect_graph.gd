@@ -431,7 +431,10 @@ static func remove_node(graph : Dictionary, id : int) -> Dictionary:
 		if link[2] == id:
 			continue
 		if link[0] == id:
-			if output_type(node.type, link[1]) == COLOR:
+			var through := link_into(graph, id, link[1]) # An output named like a linked input (a blur's alpha): what fed it
+			if !through.is_empty() and link[1] != chain:
+				kept.append([through[0], through[1], link[2], link[3]])
+			elif output_type(node.type, link[1]) == COLOR:
 				if !feed.is_empty():
 					kept.append([feed[0], feed[1], link[2], link[3]])
 				elif input >= 0:

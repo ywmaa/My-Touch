@@ -850,8 +850,14 @@ Canvas:
     - Font settings (the Text node's, exposed or not) list the installed fonts beside the field
       (▾); the field still takes any name or a font file.
     - Example: "Text nodes: a text layer, a stencil and a caption".
-    - Limits: each text layer now draws through an effect group (a little more GPU than a plain
-      label). A Text node shows only where its layer draws (a paint layer covers the canvas; a
+    - **Drawn directly while it's only the template** (no other nodes, no children, no received
+      shadows): a sprite of the text, no effect group. Measured on the canvas render with 60
+      text layers (RTX 3070): 0.06 ms a frame directly, 0.04 ms with the old labels, 2.5 ms
+      through effect groups (a buffer and a copy per layer every frame). Adding an effect, a child
+      or received shadows switches to the group, removing them back.
+    - Also fixed: removing a node reconnected its color but not its alpha (removing a Blur from a
+      text layer hid the text).
+    - Limits: a Text node shows only where its layer draws (a paint layer covers the canvas; a
       text layer, its text). Next kinds the same way: a gradient layer's ramp, an image layer's
       file, a paint layer's pixels as nodes.
 

@@ -25,7 +25,7 @@ func _init(owner_layer : base_layer) -> void:
 
 ## Whether the layer draws through the effect group (the graph changes its picture).
 func active() -> bool:
-	return EffectGraph.changes_picture(layer.effect_graph)
+	return EffectGraph.changes_picture(layer.effect_graph) and !layer.draws_graph_itself()
 
 ## The group is the layer's own node: a CanvasGroup without a material of its own (a Vector Brush
 ## layer's strokes). Nested in a group of ours it drew as a white box: the effects go on it instead.

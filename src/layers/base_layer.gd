@@ -779,6 +779,11 @@ var _effects : LayerEffects
 func setting_alias(property : String) -> String:
 	return property
 
+## Whether the layer shows its graph without an effect group (a text layer that's only its
+## template: a sprite of the text is enough).
+func draws_graph_itself() -> bool:
+	return false
+
 ## Templates (a text layer) put their nodes in a graph that doesn't have them yet.
 func _template_graph(graph : Dictionary) -> Dictionary:
 	return graph
