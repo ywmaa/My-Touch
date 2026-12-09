@@ -15,8 +15,8 @@ class_name NodeGraphPanel
 const PORT_COLORS := {EffectGraph.COLOR: Color(0.78, 0.78, 0.16), EffectGraph.FLOAT: Color(0.63, 0.63, 0.63),
 	EffectGraph.CURVES: Color(0.65, 0.45, 0.9), EffectGraph.ENUM: Color(0.25, 0.65, 0.55),
 	EffectGraph.COLOR_SETTING: Color(0.9, 0.6, 0.2), EffectGraph.LAYER_REF: Color(0.55, 0.75, 0.95),
-	EffectGraph.STRING: Color(0.85, 0.5, 0.65)}
-const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1, EffectGraph.CURVES: 2, EffectGraph.ENUM: 3, EffectGraph.COLOR_SETTING: 4, EffectGraph.LAYER_REF: 5, EffectGraph.STRING: 6}
+	EffectGraph.STRING: Color(0.85, 0.5, 0.65), EffectGraph.GRADIENT: Color(0.95, 0.75, 0.85), EffectGraph.VEC2: Color(0.4, 0.5, 0.95)}
+const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1, EffectGraph.CURVES: 2, EffectGraph.ENUM: 3, EffectGraph.COLOR_SETTING: 4, EffectGraph.LAYER_REF: 5, EffectGraph.STRING: 6, EffectGraph.GRADIENT: 7, EffectGraph.VEC2: 8}
 const EMPTY_PORT := 9
 ## The empty socket's port name (EffectGraph.RESERVED_NAMES has it).
 const EMPTY_NAME := "+"
@@ -390,6 +390,22 @@ func _make_input_row(graph : Dictionary, id : int, input : Dictionary, linked : 
 		options.focus_mode = FOCUS_NONE
 		options.item_selected.connect(func(i): _set_value(id, input.name, i))
 		editor = options
+	elif input.type == EffectGraph.GRADIENT:
+		var ramp := ColorRampEdit.new()
+		ramp.custom_minimum_size.x = 220
+		var gradient = GradientText.from_text(str(value))[0]
+		ramp.gradient = gradient if gradient is Gradient else GradientText.two_colors(Color.BLACK, Color.WHITE)
+		ramp.gradient_changed.connect(func(g): _set_value(id, input.name, GradientText.to_text(g)))
+		var box := VBoxContainer.new()
+		box.add_child(label)
+		box.add_child(ramp)
+		return box
+	elif input.type == EffectGraph.VEC2:
+		var point : Vector2Edit = preload("res://UI/widgets/vector2_edit/vector2_edit.tscn").instantiate()
+		point.value = Vector2(value) if (value is Vector2 or value is Vector2i) else Vector2.ZERO
+		point.custom_minimum_size.x = 140
+		point.value_changed.connect(func(v): _set_value(id, input.name, v))
+		editor = point
 	elif input.type == EffectGraph.STRING:
 		editor = _string_editor(str(value), input, func(text): _set_value(id, input.name, text))
 	elif input.type == EffectGraph.LAYER_REF: # The project's layers (only selection layers, or those with a picture)

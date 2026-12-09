@@ -137,6 +137,7 @@ func _sync_masks() -> void:
 		match _masks[id][0]:
 			"layer_picture": values = picture_uniforms(layer, id, _masks[id][1])
 			"text": values = _text_uniforms(id)
+			"gradient": values = _gradient_uniforms(id)
 			_: values = mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
 			material.set_shader_parameter(uniform, values[uniform])
@@ -235,6 +236,30 @@ func _text_uniforms(id : int) -> Dictionary:
 	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, source.size(), 0.0, offset)
 	var to_uv := placed.affine_inverse()
 	return {prefix: source.texture(), prefix + "_on": true, prefix + "_premul": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
+## Gradient nodes' color ramps baked into textures: {node id: [ramp text, texture]}.
+var _ramps := {}
+
+func _ramp_texture(id : int, ramp : String) -> GradientTexture1D:
+	var cached : Array = _ramps.get(id, [])
+	if !cached.is_empty() and cached[0] == ramp:
+		return cached[1]
+	var texture : GradientTexture1D = cached[1] if !cached.is_empty() else GradientTexture1D.new()
+	texture.width = 1024 # Sharp enough for Constant steps
+	var gradient = GradientText.from_text(ramp)[0]
+	texture.gradient = gradient if gradient is Gradient else GradientText.two_colors(Color.BLACK, Color.WHITE)
+	_ramps[id] = [ramp, texture]
+	return texture
+
+## A Gradient node's uniforms: from canvas pixels to the layer's own (its start and end points are
+## there), followed every frame (the layer moves).
+func _gradient_uniforms(id : int) -> Dictionary:
+	var prefix := "u%d_grad" % id
+	var node := layer.main_object as CanvasItem
+	var to_local := Transform2D.IDENTITY
+	if node != null and node.is_inside_tree():
+		to_local = (_canvas_inverse(node) * node.get_global_transform()).affine_inverse()
+	return {prefix + "_x": to_local.x, prefix + "_y": to_local.y, prefix + "_o": to_local.origin}
 
 ## The canvas node's global transform above [param node], inverted (canvas space: the effect groups').
 static func _canvas_inverse(node : Node) -> Transform2D:
@@ -430,6 +455,25 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 			masks[id] = ["layer_picture", layer_name]
 			uniforms.merge(picture_uniforms(layer, id, layer_name), true)
+	elif node.type == "gradient":
+		# Where the pixel is in the layer's own space (the points are there), then along the ramp
+		var prefix := "u%d_grad" % id
+		for suffix in ["_x", "_y", "_o"]:
+			declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
+		if !"\n".join(ctx.functions).contains("float gradient_factor("):
+			ctx.functions.append("\n".join([
+				"float gradient_factor(vec2 p, vec2 start, vec2 end, int shape) {",
+				"	vec2 dir = end - start;",
+				"	float len_sq = max(dot(dir, dir), 0.000001);",
+				"	float t = shape == 1 ? length(p - start) / sqrt(len_sq) : dot(p - start, dir) / len_sq;",
+				"	return clamp(shape == 2 ? abs(t) : t, 0.0, 1.0);",
+				"}"]))
+		var shape := clampi(int(EffectGraph.value_of(graph, id, "shape")), 0, 2)
+		code = ("vec2 {t}p = %s_x * canvas_pos.x + %s_y * canvas_pos.y + %s_o; {o.factor} = gradient_factor({t}p, {u.start_point}, {u.end_point}, %d); " % [prefix, prefix, prefix, shape]) + \
+			"vec4 {t} = texture({u.ramp}, vec2({o.factor}, 0.5)); {t}.rgb *= {t}.a; vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" \
+			% ("{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)")
+		masks[id] = ["gradient", ""]
+		uniforms.merge(_gradient_uniforms(id), true)
 	elif node.type == "math":
 		var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
 		code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
@@ -448,10 +492,16 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 				declarations.append("uniform vec3 %s : source_color;" % uniform)
 				var color : Color = EffectGraph.value_of(graph, id, input.name)
 				uniforms[uniform] = Vector3(color.r, color.g, color.b)
+			elif input.type == EffectGraph.VEC2:
+				declarations.append("uniform vec2 %s;" % uniform)
+				uniforms[uniform] = Vector2(EffectGraph.value_of(graph, id, input.name))
+			elif input.type == EffectGraph.GRADIENT:
+				declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % uniform)
+				uniforms[uniform] = _ramp_texture(id, str(EffectGraph.value_of(graph, id, input.name)))
 	for output in type.outputs:
 		code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
 	code = code.replace("{t}", "t%d" % id)
-	if node.type in ["selection_mask", "layer_picture", "text"]:
+	if node.type in ["selection_mask", "layer_picture", "text", "gradient"]:
 		ctx.canvas_pos = true
 	ctx.uses_blur = ctx.uses_blur or node.type == "blur"
 	ctx.uses_line_art = ctx.uses_line_art or node.type == "line_art"
@@ -562,7 +612,7 @@ func _input_expr(graph : Dictionary, id : int, port : String, type : String, uni
 	return uniform
 
 ## A muted node passes on what comes in: color outputs get its chain input (the layer's picture if
-## it has none), alpha the layer's alpha, other numbers its first number input (else 0).
+## it has none), alpha its alpha input (else the layer's alpha), other numbers its first number input (else 0).
 func _muted_code(graph : Dictionary, id : int, uniforms : Dictionary, declarations : PackedStringArray) -> String:
 	var node : Dictionary = EffectGraph.nodes(graph)[id]
 	var type : Dictionary = EffectGraph.TYPES[node.type]
@@ -577,8 +627,8 @@ func _muted_code(graph : Dictionary, id : int, uniforms : Dictionary, declaratio
 		var target := "n%d_%s" % [id, output[0]]
 		if output[1] == COLOR_TYPE:
 			lines.append("%s = %s;" % [target, _input_expr(graph, id, chain, COLOR_TYPE, uniforms, declarations) if chain != "" else "layer_rgb"])
-		elif output[0] == "alpha":
-			lines.append("%s = layer_a;" % target)
+		elif output[0] == "alpha": # Its alpha input when it has one (after a template's node: that picture's), else the layer's
+			lines.append("%s = %s;" % [target, _input_expr(graph, id, "alpha", FLOAT_TYPE, uniforms, declarations) if !EffectGraph.input_def(node.type, "alpha").is_empty() else "layer_a"])
 		else:
 			lines.append("%s = %s;" % [target, _input_expr(graph, id, first_float, FLOAT_TYPE, uniforms, declarations) if first_float != "" else "0.0"])
 	return " ".join(lines)

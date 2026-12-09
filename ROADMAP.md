@@ -745,8 +745,8 @@ Canvas:
     - "Add Effect" in the Properties panel still puts a node at the end of the chain.
       Commands: `layer.graph_get`, `layer.graph_add_node`, `layer.graph_connect`,
       `layer.graph_disconnect`; `api.describe` lists the node types.
-    - The whole graph becomes one canvas shader. Limits: Blur reads the layer's picture itself,
-      so it only starts a chain (it can't blur another node's result); no node groups yet.
+    - The whole graph becomes one canvas shader. Limit: no node groups yet. (Blur first read only
+      the layer's picture; it blurs other nodes' results too since, by running them at each sample.)
   - ✅ **Exposed inputs, like a Blender node group's** (2026-12-06): the Properties panel shows
     only the graph's exposed inputs, not the nodes' own values. Drag a node's input onto the Layer
     Input node's empty socket to expose it (settings too: a curve, a blend mode); it becomes a
@@ -858,8 +858,27 @@ Canvas:
     - Also fixed: removing a node reconnected its color but not its alpha (removing a Blur from a
       text layer hid the text).
     - Limits: a Text node shows only where its layer draws (a paint layer covers the canvas; a
-      text layer, its text). Next kinds the same way: a gradient layer's ramp, an image layer's
+      text layer, its text). Next kinds the same way: gradient (done, below), an image layer's
       file, a paint layer's pixels as nodes.
+  - ✅ **Gradient node; the gradient layer becomes a template** (2026-12-09), the same way.
+    - **Gradient node** (Node Editor > Input > Gradient, `gradient`): a gradient drawn over its
+      color and alpha, or under them ("draw"). Settings: the color ramp (any stops, Linear,
+      Constant or Smooth; edited with the ramp editor on the node), start and end points in the
+      layer's own pixels (they follow its moves), shape (Linear, Radial, Reflected). Outputs:
+      color and alpha (the result), mask (the gradient's own alpha) and factor (where each pixel
+      is along it, 0 to 1: into a Mix node's factor). Nodes got two setting types for it: color
+      ramps (kept as their text) and points (x, y editors).
+    - **A gradient layer is a template:** Layer Input -> Gradient -> Layer Output, the ramp
+      (`color_ramp`), points and shape exposed under "Gradient" in the Properties panel. The
+      Gradient tool and `layer.set` work as before; Mode (Draw / Erase) stays the layer's own.
+      Drawn directly while it's only the template (as before, no effect group), else the graph
+      draws it (computed in the group's shader).
+    - Projects from before open converted, settings and effects kept (checked pixel for pixel,
+      and all built-in examples render the same).
+    - Also fixed: a switched-off node passed on the layer's alpha instead of its own alpha input
+      (switching off a Blur after a template's node hid the picture).
+    - Limits: Erase works only while drawn directly (through effects the gradient is drawn); a
+      gradient layer with effects casts no shadow (its node only marks the area then).
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

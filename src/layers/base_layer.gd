@@ -779,14 +779,128 @@ var _effects : LayerEffects
 func setting_alias(property : String) -> String:
 	return property
 
-## Whether the layer shows its graph without an effect group (a text layer that's only its
-## template: a sprite of the text is enough).
-func draws_graph_itself() -> bool:
-	return false
+# -----------------------------------------------------------------------
+#   Templates ("nodes behind every layer"): a layer kind is a node set up in its graph
+# -----------------------------------------------------------------------
+# A template layer (text, gradient) holds little of its own: its graph starts as Layer Input ->
+# its node -> Layer Output, the node's settings exposed as the layer's settings (the Properties
+# panel groups them under template_group()). While the graph is only that and nothing comes in
+# (no children, no received shadows), the layer draws the node itself, without an effect group
+# (a group costs a buffer and a copy every frame).
 
-## Templates (a text layer) put their nodes in a graph that doesn't have them yet.
+## The node type behind the layer ("" for kinds that aren't templates yet).
+func template_type() -> String:
+	return ""
+
+## Its settings exposed as the layer's: [[node setting, layer setting name]].
+func template_settings() -> Array:
+	return []
+
+## The Properties panel group they show in (where the layer had them).
+func template_group() -> String:
+	return ""
+
+## Values the layer had by default before it was a template (projects saved then leave them out).
+func template_old_defaults() -> Dictionary:
+	return {}
+
+## The node's own settings in the template (e.g. drawn under the layer's children).
+func template_node_values() -> Dictionary:
+	return {}
+
+## Template settings that came before the graph (loading a project from before): {name: value}.
+var _old_template_values := {}
+
+func _template_setting(layer_setting : String) -> String:
+	for pair in template_settings():
+		if pair[1] == layer_setting:
+			return pair[0]
+	return ""
+
+## [param graph] with the template put in, once (marked "template"). Values: the ones that came
+## before it, else the current ones (an old project's undo steps set its old graphs again), else
+## the old defaults.
 func _template_graph(graph : Dictionary) -> Dictionary:
-	return graph
+	if template_type() == "" or graph.has("template"):
+		return graph
+	var values := template_old_defaults()
+	for pair in template_settings():
+		var current := EffectGraph.exposed(effect_graph, pair[1])
+		if !current.is_empty():
+			values[pair[1]] = current.value
+	values.merge(_old_template_values, true)
+	_old_template_values = {}
+	for name_set in values.keys(): # Made valid for their kind
+		values[name_set] = _effect_value(EffectGraph.input_def(template_type(), _template_setting(name_set)), values[name_set])
+	return EffectGraph.apply_template(graph, template_type(), template_settings(), template_group(), values, template_node_values())
+
+## Puts the template in when the graph hasn't got it (a new layer, or a project from before that
+## saved no graph).
+func ensure_template() -> void:
+	if template_type() != "" and !effect_graph.has("template"):
+		effect_graph = _template_graph(effect_graph)
+
+## A template setting's value: the exposed input's (as _get gives it), else what came before the
+## graph, else the old default.
+func template_value(layer_setting : String):
+	var input := EffectGraph.exposed(effect_graph, layer_setting)
+	if !input.is_empty():
+		return _get(StringName(layer_setting))
+	var def := EffectGraph.input_def(template_type(), _template_setting(layer_setting))
+	var value = _old_template_values.get(layer_setting, template_old_defaults().get(layer_setting, EffectGraph.default_value(def) if !def.is_empty() else null))
+	return _effect_output(def, _effect_value(def, value)) if !def.is_empty() else value
+
+## Sets a template setting (kept for later while the graph hasn't come yet).
+func set_template_value(layer_setting : String, value) -> void:
+	_set(StringName(layer_setting), value)
+
+## The template node, when the graph is only Layer Input -> it -> Layer Output and nothing comes
+## into it (no children, no received shadows): the layer can draw it itself. Else -1.
+func simple_template_node() -> int:
+	if template_type() == "" or !children.is_empty() or receive_shadows:
+		return -1
+	var order := EffectGraph.evaluation_order(effect_graph).filter(func(id): return EffectGraph.nodes(effect_graph)[id].type != "input")
+	if order.size() != 2:
+		return -1
+	var id : int = order[0]
+	var output : int = order[1]
+	if EffectGraph.nodes(effect_graph)[id].type != template_type() or EffectGraph.nodes(effect_graph)[id].get("muted", false):
+		return -1
+	var color := EffectGraph.link_into(effect_graph, output, "color")
+	var alpha := EffectGraph.link_into(effect_graph, output, "alpha")
+	if color.size() != 4 or alpha.size() != 4 or color[0] != id or color[1] != "color" or alpha[0] != id or alpha[1] != "alpha":
+		return -1
+	return id
+
+## Whether the layer shows its graph without an effect group (see simple_template_node).
+func draws_graph_itself() -> bool:
+	return simple_template_node() >= 0
+
+var _was_direct := false
+var _direct_known := false # (The first frame: placed as it should be already)
+
+## Every frame, from the layer's node (template layers): switches between drawing the node itself
+## and the effect group when children or received shadows come or go (graph changes place the
+## layer themselves), and keeps the direct drawing up to date.
+func _follow_template() -> void:
+	var id := simple_template_node()
+	var direct := id >= 0
+	if direct != _was_direct or !_direct_known:
+		_template_mode_changed(direct)
+	if direct != _was_direct and _direct_known:
+		_effects_placement_changed() # The canvas places the layer again: with or without the group
+	_was_direct = direct
+	_direct_known = true
+	if direct:
+		_draw_template_directly(id)
+
+## The layer starts or stops drawing its node itself.
+func _template_mode_changed(_direct : bool) -> void:
+	pass
+
+## Draws the template node (id) itself, every frame while it can.
+func _draw_template_directly(_id : int) -> void:
+	pass
 
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:
@@ -824,7 +938,7 @@ func add_effect(type : String, value = null) -> String:
 	var added := EffectGraph.add_to_chain(effect_graph, type)
 	var graph : Dictionary = added[0]
 	if value != null:
-		graph = EffectGraph.set_value(graph, added[1], EffectGraph.TYPES[type].main, value)
+		graph = EffectGraph.set_value(graph, added[1], EffectGraph.TYPES[type].main, _effect_value(EffectGraph.input_def(type, EffectGraph.TYPES[type].main), value))
 	graph = EffectGraph.expose_settings(graph, added[1], effect_names_taken())
 	set_effect_graph_with_undo(graph, "Add " + EffectGraph.TYPES[type].label)
 	return EffectGraph.names(graph)[added[1]]
@@ -855,14 +969,19 @@ func effect_names_taken() -> Array:
 func _get(property : StringName):
 	if property == &"add_effect_function":
 		return _open_add_effect_menu if supports_effects() else null
+	property = StringName(setting_alias(property))
 	var input := EffectGraph.exposed(effect_graph, property)
 	if input.is_empty():
 		return null
-	return _effect_value(input, input.value)
+	return _effect_output(input, _effect_value(input, input.value))
 
 func _set(property : StringName, value) -> bool:
 	if property == &"effects": # Projects from before the graph: an effect list
 		effect_graph = EffectGraph.from_list(value if value is Array else [])
+		return true
+	property = StringName(setting_alias(property))
+	if template_type() != "" and !effect_graph.has("template") and _template_setting(property) != "":
+		_old_template_values[String(property)] = value # (Loading a project from before: the graph comes later)
 		return true
 	var input := EffectGraph.exposed(effect_graph, property)
 	if input.is_empty():
@@ -873,12 +992,29 @@ func _set(property : StringName, value) -> bool:
 ## A value for an exposed input (or a node setting) of this kind, made valid.
 static func _effect_value(input : Dictionary, value):
 	match input.type:
+		EffectGraph.GRADIENT:
+			if value is Gradient:
+				return GradientText.to_text(value)
+			return str(value) if GradientText.from_text(str(value))[0] != null else str(input.get("value", "0:#000000 1:#ffffff"))
+		EffectGraph.VEC2: return Vector2(value) if (value is Vector2 or value is Vector2i) else input.get("value", Vector2.ZERO)
 		EffectGraph.CURVES: return LayerCurves.normalize(value)
 		EffectGraph.ENUM: return clampi(int(value), 0, input.get("options", [""]).size() - 1)
 		EffectGraph.FLOAT: return clampf(float(value), input.get("min", -INF), input.get("max", INF))
 		EffectGraph.LAYER_REF: return str(value)
 		EffectGraph.STRING: return str(value)
 	return value if value is Color else Color(0.5, 0.5, 0.5)
+
+static var _ramps := {} # Ramp text -> Gradient (settings are read often: one object per ramp)
+
+## A setting as the layer shows it: color ramps as Gradient objects (they're text in the graph).
+static func _effect_output(input : Dictionary, value):
+	if input.get("type", "") == EffectGraph.GRADIENT:
+		if !_ramps.has(value):
+			if _ramps.size() > 256:
+				_ramps.clear()
+			_ramps[value] = GradientText.from_text(str(value))[0]
+		return _ramps[value]
+	return value
 
 ## The "Add effect" button: a menu of the effects at the pointer.
 func _open_add_effect_menu() -> void:
@@ -907,8 +1043,8 @@ func _effects_inspector_properties(view : Array) -> void:
 		match input.type:
 			EffectGraph.FLOAT:
 				view[1]["%s:minvalue:%s:maxvalue:%s:step:%s" % [input.name, input.get("min", -100.0), input.get("max", 100.0), input.get("step", 0.01)]] = group
-			EffectGraph.ENUM:
-				view[1][input.name + ":dropdown," + ",".join(input.get("options", []))] = group # (Blend modes: many options)
+			EffectGraph.ENUM: # A row of buttons for a few options, a list for many (blend modes)
+				view[1][input.name + (":dropdown," if input.get("options", []).size() > 3 else ",") + ",".join(input.get("options", []))] = group
 			EffectGraph.STRING when input.get("choices", "") != "":
 				view[1][input.name + ":choices"] = group
 			_:

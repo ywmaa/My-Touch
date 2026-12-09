@@ -186,9 +186,9 @@ static func register_all(r):
 	layer_set.with_examples(["layer.set layer=sky opacity=0.5", "layer.set layer=sky hidden=true", "layer.set layer=sky name=clouds"])
 
 	# --- layer effects: a node graph per layer (drawn live: the pixels don't change)
-	r.register("layer.effect_add", "Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node (\"saturation\", or \"saturation_2\" for a second one), the others <name>_<setting> (\"mix_b\"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.",
+	r.register("layer.effect_add", "Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), gradient (drawn over the picture: value is its color ramp), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node (\"saturation\", or \"saturation_2\" for a second one), the others <name>_<setting> (\"mix_b\"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.",
 		[MTCommand.param("layer", "layer", "the layer's name"), MTCommand.param("type", "enum", "the effect", "saturation", {"options": EffectGraph.chain_types()}),
-		MTCommand.param("value", "string", "its main setting: a number, the text for text, or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the default)", "")],
+		MTCommand.param("value", "string", "its main setting: a number, the text for text, the color ramp for gradient (\"0:#000000 1:#ffffff\"), or for curves their text like \"rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95\" (empty: the default)", "")],
 		func(a): return layer_effect_add(a)).with_result("the node's name") \
 		.with_examples(["layer.effect_add layer=sky type=saturation value=1.5", "layer.effect_add layer=sky type=blur; layer.set layer=sky blur=12", "layer.effect_add layer=sky type=line_art value=0.1", "layer.effect_add layer=sky type=curves value=\"rgb 0,0 0.25,0.18 0.75,0.85 1,1\""])
 	r.register("layer.effect_remove", "Removes a node from a layer's effect graph (undoable); what went through it carries on.",
@@ -688,10 +688,8 @@ static func layer_effect_add(a : Dictionary):
 	var value = null # The default
 	if str(a.value) != "":
 		var input := EffectGraph.input_def(type, EffectGraph.TYPES[type].main)
-		var spec := {"name": "value", "type": "curves" if input.type == EffectGraph.CURVES else ("string" if input.type == EffectGraph.STRING else "float")}
-		if spec.type == "float":
-			spec.min = input.min
-			spec.max = input.max
+		var spec := _effect_input_spec(input)
+		spec.name = "value"
 		var converted := MTCommand.coerce(a.value, spec)
 		if converted[1] != "":
 			return MTCommand.fail(converted[1])
@@ -808,6 +806,8 @@ static func _effect_input_spec(input : Dictionary) -> Dictionary:
 		EffectGraph.CURVES: return {"name": input.name, "type": "curves"}
 		EffectGraph.LAYER_REF: return {"name": input.name, "type": "string"}
 		EffectGraph.STRING: return {"name": input.name, "type": "string"}
+		EffectGraph.GRADIENT: return {"name": input.name, "type": "gradient"}
+		EffectGraph.VEC2: return {"name": input.name, "type": "vector2"}
 	return {"name": input.name, "type": "color"}
 
 static func layer_graph_set(a : Dictionary):

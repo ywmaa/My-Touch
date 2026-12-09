@@ -24,6 +24,11 @@ const COLOR_SETTING := "color_setting" # A Color (a setting)
 const LAYER_REF := "layer_ref" # Another layer's name (a setting, e.g. a selection layer). Its input's "layers":
 ## "selection" lists only selection layers in the Node Editor, else every layer with a picture.
 const STRING := "string" # Text (a setting). Its input's "choices": "fonts" offers the installed fonts.
+const GRADIENT := "gradient" # A color ramp (a setting), kept as text (GradientText: "0:#000000 1:#ffffff")
+const VEC2 := "vec2" # A point (a setting), in the layer's own pixels
+## Nodes drawing a picture of their own over what comes in (a template layer's picture: effects
+## added to the layer go after them).
+const DRAWING_NODES := ["text", "gradient"]
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -139,6 +144,16 @@ const TYPES := {
 			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the text over its color input (a caption on a picture), or under it (what comes in covers the text: a text layer's children and the shadows it receives)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # Drawn into a texture of its own (see LayerEffects)
 		desc = "text drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the letters alone (1 on them, 0 elsewhere; a stencil into the output's alpha). A text layer is this node with its settings exposed. Shows only where the layer draws: a paint layer covers the canvas, a text layer the text"},
+	"gradient": {label = "Gradient", category = "Input", chain = "color", main = "ramp",
+		inputs = [{name = "color", type = COLOR, value = "layer", desc = "what the gradient is drawn over: the layer's picture unless linked"},
+			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what it's drawn over: the layer's unless linked"},
+			{name = "ramp", type = GRADIENT, value = "0:#000000 1:#ffffff", desc = "the colors along the gradient, as text: \"0:#000000 0.5:#ff0000 1:#ffffff\" (offset:color stops; first word linear, constant or smooth)"},
+			{name = "start_point", type = VEC2, value = Vector2(0, 0), desc = "where the gradient starts (its first color), in the layer's own pixels"},
+			{name = "end_point", type = VEC2, value = Vector2(100, 0), desc = "where it ends (its last color), in the layer's own pixels"},
+			{name = "shape", type = ENUM, value = 0, options = ["Linear", "Radial", "Reflected"], desc = "linear: along the line; radial: circles around the start; reflected: both ways from the start"},
+			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the gradient over its color input, or under it (what comes in covers it: a gradient layer's children)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT], ["factor", FLOAT]], code = "", # Made from the shape (see LayerEffects)
+		desc = "a gradient drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the gradient's own alpha, factor where each pixel is along it (0 at the start, 1 at the end; e.g. into a Mix node's factor). A gradient layer is this node with its settings exposed"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
@@ -607,6 +622,41 @@ static func rename_input(graph : Dictionary, old_name : String, new_name : Strin
 			link[1] = final_name
 	return [result, final_name]
 
+## A template layer's graph (base_layer: text, gradient...): [param graph] with a [param type] node
+## starting the chain. What read the Layer Input's picture reads that node's now (projects with
+## effects on such a layer keep them), and so do inputs reading the picture unlinked (a Blur, the
+## output). [param settings]: [[node setting, layer setting name]] exposed under [param group],
+## set from [param values] (layer setting name -> value). [param node_values]: the node's own.
+## Marked "template" so it's done once: a node removed later stays removed.
+static func apply_template(graph : Dictionary, type : String, settings : Array, group : String, values : Dictionary, node_values : Dictionary) -> Dictionary:
+	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
+	var input := find_type(result, "input")
+	var output := find_type(result, "output")
+	var added := add_node(result, type, result.nodes[input].pos + Vector2(220, 0))
+	result = added[0]
+	var id : int = added[1]
+	for setting in node_values:
+		result = set_value(result, id, setting, node_values[setting])
+	for link in result.links:
+		if link[0] == input and link[1] in ["color", "alpha"]:
+			link[0] = id
+	for other in nodes(result):
+		if other == id:
+			continue
+		for port in TYPES.get(result.nodes[other].type, {}).get("inputs", []):
+			if is_port(port) and port.get("value") is String and link_into(result, other, port.name).is_empty():
+				result = connect_ports(result, id, "color" if port.value == "layer" else "alpha", other, port.name)
+	result = connect_ports(result, input, "color", id, "color")
+	result = connect_ports(result, input, "alpha", id, "alpha")
+	result.nodes[output].pos = result.nodes[output].pos.max(result.nodes[id].pos + Vector2(260, 0))
+	for pair in settings:
+		var exposed := expose(result, id, pair[0], pair[1])
+		result = set_input_group(exposed[0], exposed[1], group)
+		if values.has(pair[1]):
+			result = set_input_value(result, exposed[1], values[pair[1]])
+	result.template = type
+	return result
+
 ## Puts an exposed input in a group of the Properties panel (a template's: "Text Properties"; else
 ## "Effects").
 static func set_input_group(graph : Dictionary, input_name : String, group : String) -> Dictionary:
@@ -685,8 +735,8 @@ static func add_to_chain(graph : Dictionary, type : String) -> Array:
 		result.nodes[id].pos = (result.nodes[input].pos if input >= 0 else Vector2.ZERO) + Vector2(0, 200)
 		# What the chain starts from: the node reading the input's color nearest the output's color
 		var start := _chain_start(result, output)
-		# After a Text node (a text layer's picture): it reads the text, not the layer's own drawing
-		var after_text : bool = !start.is_empty() and nodes(result).get(start[0], {}).get("type", "") == "text" and !input_def(type, "color").is_empty()
+		# After a Text or Gradient node (a template layer's picture): it reads that, not the layer's own drawing
+		var after_text : bool = !start.is_empty() and nodes(result).get(start[0], {}).get("type", "") in DRAWING_NODES and !input_def(type, "color").is_empty()
 		if start.is_empty():
 			result = connect_ports(result, id, "color", output, "color")
 		else:
@@ -718,7 +768,7 @@ static func _chain_start(graph : Dictionary, output : int) -> Array:
 		var from : Dictionary = nodes(graph).get(link[0], {})
 		if from.get("type", "") == "input":
 			return [] if link[2] == output else link
-		if from.get("type", "") == "text": # A text layer's picture: the chain starts after it
+		if from.get("type", "") in DRAWING_NODES: # A text or gradient layer's picture: the chain starts after it
 			return link
 		var chain : String = TYPES.get(from.get("type", ""), {}).get("chain", "")
 		if chain == "":
@@ -728,7 +778,7 @@ static func _chain_start(graph : Dictionary, output : int) -> Array:
 			return []
 		if nodes(graph).get(next[0], {}).get("type", "") == "input":
 			return next
-		if nodes(graph).get(next[0], {}).get("type", "") == "text":
+		if nodes(graph).get(next[0], {}).get("type", "") in DRAWING_NODES:
 			return next
 		link = next
 	return []
@@ -766,12 +816,12 @@ static func describe_types() -> Array:
 	for type in TYPES:
 		var inputs := []
 		for input in TYPES[type].inputs:
-			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else ("layer name" if input.type == LAYER_REF else ("text" if input.type == STRING else input.type)))),
-				"setting": !is_port(input)}
+			var type_names := {CURVES: "curves", ENUM: "enum", COLOR_SETTING: "color", LAYER_REF: "layer name", STRING: "text", GRADIENT: "color ramp", VEC2: "vector2"}
+			var entry := {"name": input.name, "type": type_names.get(input.type, input.type), "setting": !is_port(input)}
 			var value = input.get("value")
 			if input.type == LAYER_REF:
 				entry.default = "" # (None picked)
-			elif value is String and input.type == STRING:
+			elif value is String and input.type in [STRING, GRADIENT]:
 				entry.default = value
 			elif value is String:
 				entry.default = "the layer's picture" if value == "layer" else "the layer's alpha"
