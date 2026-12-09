@@ -730,8 +730,7 @@ Canvas:
     and those keep their own effects; several post-process layers chain. How: the layers below draw
     into its own viewport (the canvas's World2D shared, chosen by visibility bits), shown through
     its effect group. Back buffer copies were simpler but lose the alpha on the Mobile renderer
-    (transparent canvas turned black). Limits: at the top of the layers tree only (inside another
-    layer it does nothing yet), 17 at most; a new one shows the layers unprocessed for its first
+    (transparent canvas turned black). Limits: 17 at most; a new one shows the layers unprocessed for its first
     frame. In the "Layer effects" example.
   - ✅ **The node graph** (2026-12-06): every layer's effects are a node graph, like Blender's
     shader nodes (`effect_graph`, saved with the project; projects with the old effect lists
@@ -823,7 +822,11 @@ Canvas:
     leaves, is deleted or the parent drops its effects. Limits: 2D light layers don't light it
     (its own World2D), and each such layer costs a canvas-sized render every frame.
     New command `layer.move layer=... into=... index=...` (into another layer or back to the top).
-  - ⬜ Post-process layers inside the layers tree (today only at the top level).
+  - ✅ **Post-process layers inside other layers** (2026-12-09): inside a layer, a post-process layer
+    changes the layers below it in that layer (not the ones outside, nor the parent's own pixels).
+    Those draw into a render of their own (as nested effects do), shown through its effects;
+    several chain. Hide, opacity, moving the parent and moving it in or out all follow. Limit: 2D
+    light layers don't light the layers it takes.
   - ⬜ A first layer kind (text) with a node behind it, as a trial before the others.
 
 

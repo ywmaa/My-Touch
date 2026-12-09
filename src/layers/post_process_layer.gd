@@ -3,8 +3,8 @@ class_name post_process_layer
 
 ## A layer with no picture of its own: its effects (Add Effect in the Properties panel, or
 ## layer.effect_add) change everything drawn below it. Layers above it aren't changed. Opacity is
-## how strongly the effects apply. Works at the top of the layers tree (inside another layer it
-## does nothing yet).
+## how strongly the effects apply. At the top of the layers tree it changes the layers below it; inside
+## another layer, the layers below it in that layer (see use_nested).
 ##
 ## How: the layers below it draw into its own viewport instead of the canvas (the same scene,
 ## World2D shared, but only the layers whose canvas node is on its visibility bit, see
@@ -59,9 +59,36 @@ func get_canvas_node() -> Node:
 func can_work() -> bool:
 	return !hidden and parent == null and _effects.active()
 
+## Inside another layer (Canvas.render): the layers below it there draw in a render of their own
+## (IsolatedEffects, own World2D: 2D lights don't reach them), shown here through its effects.
+var nested_render : IsolatedEffects
+var nested := false
+
+## Whether it works inside another layer now: shown, an effect on.
+func can_work_nested() -> bool:
+	return !hidden and parent != null and _effects.active()
+
+## Shows [param below] (the nested render's sprite) through its effects, instead of its own viewport.
+func use_nested(below : Sprite2D) -> void:
+	nested = true
+	sprite.visible = false
+	holder.transform = Transform2D.IDENTITY # (The top-level way follows the canvas instead)
+	if below.get_parent() != holder:
+		if below.get_parent():
+			below.get_parent().remove_child(below)
+		holder.add_child(below)
+	_effects.set_amount(opacity)
+
+## Not nested and working anymore: its render goes.
+func stop_nested() -> void:
+	nested = false
+	if nested_render:
+		nested_render.release()
+		nested_render = null
+
 ## Its effect group while it works, else its empty node.
 func get_render_node() -> Node:
-	if bit != 0:
+	if bit != 0 or nested:
 		return _effects.wrap(holder)
 	_effects.unwrap(holder)
 	return holder
