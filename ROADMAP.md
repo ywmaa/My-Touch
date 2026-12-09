@@ -175,8 +175,8 @@ Design:
   the buttons of its settings by default (Select All / None / Invert / Erase...); the Selection
   tool lists Convert to Selection Layer and Convert to Paint Layer with each kind in a submenu.
   Tools add their own with `get_quick_actions()`. Long presses on the canvas still pick colors.
-- ✅ **Built-in brush preset "Wet Paint"** (requested 2026-12-09): pigment mixing on, wetness 0.8 (only
-  those settings change). Listed first in the brush tools' presets (not in the eraser's), can't
+- ✅ **Built-in brush presets** (requested 2026-12-09): **Default** (every preset setting back to how a
+  new brush starts) and **Wet Paint** (pigment mixing on, wetness 0.8; only those change). Listed first in the brush tools' presets (not in the eraser's), can't
   be deleted; a saved preset with the same name replaces it.
 
 ## Phase 5: shadows and lighting

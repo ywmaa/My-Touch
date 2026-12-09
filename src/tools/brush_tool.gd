@@ -730,8 +730,23 @@ const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness"
 ## Presets that come with the app: only the settings they name change (the rest stay as they are).
 ## They can't be deleted; a saved preset with the same name takes their place.
 const BUILTIN_PRESETS := {
+	"Default": {}, # Every preset setting as a new brush tool has it (see _builtin_preset)
 	"Wet Paint": {brush_type = E_BRUSH_TYPE.BRUSH_DRAW, pigment_mixing = true, wetness = 0.8},
 }
+
+## A built-in preset's settings. "Default": all of them, as a new tool of this kind starts.
+func _builtin_preset(preset_name : String) -> Dictionary:
+	if preset_name != "Default":
+		return BUILTIN_PRESETS[preset_name]
+	var fresh = get_script().new()
+	var values := {}
+	for property in PRESET_PROPERTIES:
+		values[property] = fresh.get(property)
+	if fresh is RefCounted:
+		fresh = null
+	elif fresh is Object:
+		fresh.free()
+	return values
 
 ## The built-in presets this tool can use (drawing ones aren't for a tool that only erases).
 func get_builtin_preset_names() -> PackedStringArray:
@@ -765,7 +780,9 @@ static func _load_presets() -> ConfigFile:
 func get_preset_names() -> PackedStringArray:
 	var names := _load_presets().get_sections()
 	names.sort()
-	for builtin in get_builtin_preset_names(): # The built-in ones first
+	var builtins := get_builtin_preset_names()
+	builtins.reverse()
+	for builtin in builtins: # The built-in ones first, in their order
 		if !names.has(builtin):
 			names.insert(0, builtin)
 	return names
@@ -790,7 +807,7 @@ func load_preset(preset_name : String) -> bool:
 	if !config.has_section(preset_name):
 		if !get_builtin_preset_names().has(preset_name):
 			return false
-		var builtin : Dictionary = BUILTIN_PRESETS[preset_name]
+		var builtin := _builtin_preset(preset_name)
 		for property in builtin:
 			set(property, builtin[property])
 		_current_preset = preset_name
