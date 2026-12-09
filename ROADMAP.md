@@ -72,7 +72,7 @@ Design:
   flow, opacity per stroke through the shared stroke buffer, pressure to size, flow or tint,
   eraser, live preview while painting
 - ✅ 2.3 Undo with changed-rect snapshots (one GPU read before and after each stroke)
-- 🚧 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge); color
+- ✅ 2.4 Bucket fill on raster layers ✅ (drawn into the pixels, animation then merge); color
   picking ✅ (Color Picker tool, I key, Alt+click while painting, `color.pick`); selection masks ✅
 - ✅ 2.5 Brush presets: save/load/delete in the brush settings and `brush.preset_*` commands,
   kept for the user (`user://brush_presets.cfg`), not per project
@@ -172,7 +172,7 @@ Design:
 ## Phase 5: shadows and lighting
 
 Every layer gets an **Effect type**: 2D or 3D.
-- 🚧 **Cast shadows** (per layer)
+- ✅ **Cast shadows** (per layer)
   - *Real:* lit by light layers (below), the layer's alpha as the occluder. ✅ Done for paint
     and image layers: shadow mode "From lights" builds light occluders from the opaque pixels
     (one-sided, so the shape itself stays lit), rebuilt when the pixels change.
@@ -234,7 +234,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   Note: `ProjectsManager.auto_save()` exists (the `AutoSaveTimer` in `editor.tscn` calls it),
   build on it.
 
-- 🚧 **Pick colors from the desktop:** the color picker can take a color from anywhere on the
+- ✅ **Pick colors from the desktop:** the color picker can take a color from anywhere on the
   screen, not only the canvas. Design: a "Pick from screen" button (and Shift+I) captures the
   screen (`DisplayServer.screen_get_image`), shows it in a full-screen overlay with a loupe, and
   a click picks the pixel there. Works where the system allows screen capture (Windows, macOS
@@ -242,7 +242,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   read the screen, so the button says so there.
   Done: "Pick from screen" button in the Color Picker tool, Shift+I, the full-screen capture with
   a loupe (`UI/windows/screen_color_picker/`), `color.pick_screen x= y=`, and the message where
-  it's not allowed. Not tried on a system that allows it yet (this machine is Wayland).
+  it's not allowed. Tried by the user on Linux (2026-12-09): it works.
   Wayland: the compositor's own picker runs instead, when installed: `niri msg --json
   pick-color`, `hyprpicker`, or `slurp` + `grim` (wlroots), in a background thread. The desktop
   portal's PickColor answers on the caller's own D-Bus connection, which a shell command can't
@@ -310,10 +310,10 @@ Foundation:
     in a row merge, and undo puts back the paint pixels a smaller canvas cut off. Guides already
     had undo. Not undone on purpose: anti-aliasing (a view setting, not saved), brush texture
     resources (assets, not picture content), tool settings.
-- ⬜ Front ends:
+- ✅ Front ends:
   - ✅ **CLI:** `my-touch -- --run "<command>; <command>"` and `--run-file script.txt` (run, then
     quit unless `--keep-open`; exit code 1 on errors). Simple lines and the full script form (variables, loops) both work ✅
-  - **Script files:** a readable text format, run step by step (stops at the first error, with
+  - ✅ **Script files:** a readable text format, run step by step (stops at the first error, with
     the line number)
   - ✅ **Live server** (`src/commands/mcp_server.gd`): MCP over stdio (`--no-header -- --mcp`, the
     app's own prints silenced so stdout stays clean) and MCP HTTP on 127.0.0.1 (Preferences >
@@ -325,7 +325,7 @@ Foundation:
     (Was: MCP over stdio and a local port.) The app stays open (with or without a
     window), the agent lists the commands from the registry and calls them, and the user can
     watch the canvas change.
-  - **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
+  - ✅ **Canvas output:** a `canvas.snapshot` command returning a PNG (whole canvas, a region or
     a layer), for agents to see what they did.
   - ✅ **Live server status:** a light in the top bar (off / online / in use / working / can't
     start; click for details) and a "Live Server" panel: address, copy the MCP client config,
@@ -355,8 +355,7 @@ Decisions:
   page hosting the app). The registry and scripts are the same everywhere, only the transport
   changes.
 
-- ✅ **Self-describing API for AI models** (`api.describe`, `--describe`, `API.md`; the live
-  server and full scripting form are still ⬜). The app can describe itself in one read: every
+- ✅ **Self-describing API for AI models** (`api.describe`, `--describe`, `API.md`). The app can describe itself in one read: every
   command with its description, parameters (types, ranges, defaults, enum values), result,
   and examples, plus the layer types and their properties, the tools and the current project
   state (layers tree, canvas size, selection).
@@ -558,7 +557,7 @@ Painting mode (View menu):
   color follows it live, the tool settings refresh when it closes).
 
 Touch:
-- ✅ **Gestures** (on the canvas view; tested with simulated touches, not yet on a device): two-finger tap = undo, three-finger tap = redo; holding one finger still picks
+- ✅ **Gestures** (on the canvas view; used on a device by the user 2026-12-09: they work): two-finger tap = undo, three-finger tap = redo; holding one finger still picks
   the color under it (shown while picking, and it becomes the current color; drag to pick
   elsewhere); one finger that starts moving before the hold paints as usual; a quick pinch
   outwards fits the whole canvas in view and resets the rotation, while normal pinching zooms
@@ -754,9 +753,8 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
 - ⬜ **Line tool:** a straight line with width and anti-aliasing, Shift snaps to 45° steps
   (`shaders/line.tres`, icon `linetool.png`). The brush's correct geometry covers freehand lines,
   this is for exact ones.
-- ⬜ **Shading brush:** paints only inside the color area where the stroke started (connected or
+- ✅ **Shading brush** (done 2026-12-08, see Phase 8 / brushes): paints only inside the color area where the stroke started (connected or
   every matching pixel, with a tolerance): shade inside a flat color without a selection.
-  `BRUSH_SHADING` is already in the brush types, unused.
 - ⬜ **More gradient types:** conic (around the start point) and bounding box (fits the area);
   and a gradient limited to a color area, like the bucket (connected or global, tolerance).
 - ⬜ **Move selected pixels:** drag inside a pixel selection to move what's in it (leave
@@ -796,7 +794,7 @@ per-pixel drawing (our brushes run on the GPU).
 8. Phase 9 (requested 2026-12-05): the post-processing nodes first (the six effects, the
    input node and the inspector), nodes behind every layer later. The text layer settings
    and the pack command are small: they can come before it
-9. Phase 10 (noted 2026-12-05): ideas, no order yet. The shading brush, the image transforms and the
+9. Phase 10 (noted 2026-12-05): ideas, no order yet. The image transforms and the
    adjustments are small; the shape and line tools next
 
 ## Questions for when you're back
