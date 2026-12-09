@@ -1,7 +1,7 @@
 extends Resource
 class_name base_layer
 
-enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE, LIGHT_3D} # Only append, saved projects store the index
+enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE, LIGHT_3D, OBJECT} # Only append, saved projects store the index
 
 var parent_project : Project:
 	set(v):
@@ -1195,6 +1195,43 @@ func restore_all_pixels_later(image : Image):
 	var found := get_layer_pixels()
 	if found:
 		found.restore_all_pixels_later(image)
+
+# -----------------------------------------------------------------------
+#   Node settings by type: what tools edit (the Gradient tool: any layer with a Gradient node)
+# -----------------------------------------------------------------------
+
+## A setting of the layer's first node of [param node_type] (its exposed input's value when one
+## feeds it, as on a gradient layer), as the layer shows it (color ramps as Gradient). null without
+## such a node.
+func node_setting(node_type : String, setting : String):
+	var id := EffectGraph.find_type(effect_graph, node_type)
+	if id < 0:
+		return null
+	var spec := EffectGraph.input_def(node_type, setting)
+	return _effect_output(spec, _effect_value(spec, EffectGraph.value_of(effect_graph, id, setting)))
+
+## Sets that setting (on the exposed input feeding it, if one does). Undo steps call this: plain
+## values, so they're saved with the project.
+func set_node_setting(node_type : String, setting : String, value) -> void:
+	var id := EffectGraph.find_type(effect_graph, node_type)
+	if id < 0:
+		return
+	var valid = _effect_value(EffectGraph.input_def(node_type, setting), value)
+	var exposed_input := EffectGraph.exposed_into(effect_graph, id, setting)
+	if !exposed_input.is_empty():
+		effect_graph = EffectGraph.set_input_value(effect_graph, exposed_input.name, valid)
+	else:
+		effect_graph = EffectGraph.set_value(effect_graph, id, setting, valid)
+
+## A point in the layer's own space on the canvas (canvas pixels), following its position,
+## rotation and scale.
+func point_to_canvas(point : Vector2) -> Vector2:
+	var node := get_canvas_node() as CanvasItem
+	return node.get_global_transform_with_canvas() * point if node and node.is_inside_tree() else point
+
+func point_from_canvas(canvas_point : Vector2) -> Vector2:
+	var node := get_canvas_node() as CanvasItem
+	return node.get_global_transform_with_canvas().affine_inverse() * canvas_point if node and node.is_inside_tree() else canvas_point
 
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:

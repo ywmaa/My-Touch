@@ -935,7 +935,11 @@ Canvas:
       removing the node and undoing finds them). Tools and commands ask `has_pixels()` instead of
       the class; the layer saves `pixels_file` and `pixel_rect` (paint layers' old `image_path` still
       loads). Paint a text, gradient or image layer by adding a Paint node.
-    - ⬜ Step 3: Add Layer kinds as ready-made graphs; vector brush and selection templates.
+    - ✅ Step 3a: the Layer Object kind (Add Layer > Layer Object, `layer.add type=OBJECT`): Layer
+      Input -> Layer Output, its nodes make it what it is. The Gradient tool edits any layer with a
+      Gradient node (`node_setting` / `set_node_setting`). Example: "Layer Objects".
+    - ⬜ Step 3b: vector brush and selection layers as templates (their strokes and boundary as
+      nodes), then the other kinds' classes reduced to their ready-made graphs.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

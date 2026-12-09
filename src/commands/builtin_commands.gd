@@ -24,6 +24,7 @@ const NEW_LAYER_TYPES := {
 	"POST_PROCESS": "res://src/layers/post_process_layer.gd",
 	"SELECTION": "res://src/layers/selection_layer.gd",
 	"LIGHT_3D": "res://src/layers/light_3d_layer.gd",
+	"OBJECT": "res://src/layers/object_layer.gd",
 }
 
 static func register_all(r):
@@ -154,10 +155,10 @@ static func register_all(r):
 		func(_a): return Array(OS.get_system_fonts())).with_result("list of font names") \
 		.with_examples(["font.list; layer.set layer=title font=\"Noto Kufi Arabic\" font_weight=700"])
 	r.register("layer.add", "Adds a layer on top and makes it the active one.",
-		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
+		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows; OBJECT: a Layer Object, no kind of its own: add nodes (layer.graph_add_node) to make it paint (a paint node), text, a gradient or an image", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
 		MTCommand.param("name", "string", "layer name (empty: a free one)", "")],
 		func(a): return layer_add(a)).with_result("the new layer's name") \
-		.with_examples(["layer.add type=RASTER name=sky", "layer add type=GRADIENT"])
+		.with_examples(["layer.add type=RASTER name=sky", "layer add type=GRADIENT", "layer.add type=OBJECT name=thing; layer.graph_add_node layer=thing type=paint"])
 	r.register("layer.import_image", "Adds an image file as a new image layer.",
 		[MTCommand.param("path", "path", "the image file (png, jpg, webp, svg...)")],
 		func(a): return layer_import_image(a))

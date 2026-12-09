@@ -339,7 +339,48 @@ layer.graph_connect layer="gray inside the area" from=selection_mask.mask to=mix
 layer.graph_connect layer="gray inside the area" from=mix.color to=output.color
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SELECTION_LAYERS, LIGHT_3D_SHADOWS, TEXT_NODES, SCRIPT_SPIRAL]
+const LAYER_OBJECTS := """
+# title: Layer Objects: a layer is what its nodes make it
+# description: "badge" and "beam" are Layer Objects (Add Layer > Layer Object): layers with no kind of their own, made into what they are by the nodes in their graph. "badge" has a Paint node, so brushes, fills and the eraser work on it, and a Text node drawn over its paint. "beam" has only a Gradient node: select it and the Gradient tool drags its ends. Select one and open the Node Editor: remove the Paint node and "badge" can't be painted any more (undo brings its paint back); add a Paint node to any layer to paint on it.
+project.new width=800 height=500 name="Example - Layer Objects"
+layer.add type=GRADIENT name=sky
+layer.set layer=sky color_ramp="0:#1d2b53 1:#7e5a9b" start_point=400,0 end_point=400,500
+
+# A Layer Object with a Gradient node: input -> gradient -> output
+layer.add type=OBJECT name=beam
+layer.graph_add_node layer=beam type=gradient x=200 y=0
+layer.graph_set layer=beam node=gradient setting=ramp value="0:#ffffff00 0.5:#ffe9a855 1:#ffffff00"
+layer.graph_set layer=beam node=gradient setting=start_point value=0,0
+layer.graph_set layer=beam node=gradient setting=end_point value=800,500
+layer.graph_set layer=beam node=gradient setting=shape value=Reflected
+layer.graph_connect layer=beam from=input.color to=gradient.color
+layer.graph_connect layer=beam from=input.alpha to=gradient.alpha
+layer.graph_connect layer=beam from=gradient.color to=output.color
+layer.graph_connect layer=beam from=gradient.alpha to=output.alpha
+
+# A Layer Object with a Paint node (its pixels, under what comes in) and a Text node over them
+layer.add type=OBJECT name=badge
+layer.graph_add_node layer=badge type=paint x=160 y=0
+layer.graph_set layer=badge node=paint setting=draw value="Under the input"
+layer.graph_connect layer=badge from=input.color to=paint.color
+layer.graph_connect layer=badge from=input.alpha to=paint.alpha
+layer.graph_add_node layer=badge type=text x=320 y=0
+layer.graph_set layer=badge node=text setting=text value="[b]PAINT + TEXT[/b]"
+layer.graph_set layer=badge node=text setting=font_size value=48
+layer.graph_set layer=badge node=text setting=text_color value=#264653
+layer.graph_set layer=badge node=text setting=offset_x value=245
+layer.graph_set layer=badge node=text setting=offset_y value=220
+layer.graph_connect layer=badge from=paint.color to=text.color
+layer.graph_connect layer=badge from=paint.alpha to=text.alpha
+layer.graph_connect layer=badge from=text.color to=output.color
+layer.graph_connect layer=badge from=text.alpha to=output.alpha
+selection.ellipse x=200 y=120 width=400 height=260
+selection.fill color=#e9c46a layer=badge
+selection.none
+layer.select layer=badge
+"""
+
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SELECTION_LAYERS, LIGHT_3D_SHADOWS, TEXT_NODES, LAYER_OBJECTS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")

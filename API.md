@@ -70,7 +70,7 @@ echo info.canvas_size
 
 ## Layer types
 
-BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE, LIGHT_3D
+BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE, LIGHT_3D, OBJECT
 
 ## Effect graph node types
 
@@ -597,7 +597,7 @@ Adds a layer on top and makes it the active one.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS / SELECTION / LIGHT_3D | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows |
+| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS / SELECTION / LIGHT_3D / OBJECT | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer); LIGHT_3D: a 3D light, real shadows from the layers below whose shadow mode is 3D light onto a backdrop and onto layers that receive shadows; OBJECT: a Layer Object, no kind of its own: add nodes (layer.graph_add_node) to make it paint (a paint node), text, a gradient or an image |
 | `name` | string |  | layer name (empty: a free one) |
 
 Returns: the new layer's name
@@ -605,6 +605,7 @@ Returns: the new layer's name
 ```
 layer.add type=RASTER name=sky
 layer add type=GRADIENT
+layer.add type=OBJECT name=thing; layer.graph_add_node layer=thing type=paint
 ```
 
 #### `layer.convert_to_raster`

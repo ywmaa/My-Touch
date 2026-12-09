@@ -127,13 +127,3 @@ func get_copy(_name: String = "copy"):
 	_copy_pixels_to(layer)
 	return layer
 
-## The gradient's start/end in canvas pixels, following the layer's position/rotation/scale.
-func point_to_canvas(point: Vector2) -> Vector2:
-	if node.is_inside_tree():
-		return node.get_global_transform_with_canvas() * point
-	return point
-
-func point_from_canvas(canvas_point: Vector2) -> Vector2:
-	if node.is_inside_tree():
-		return node.get_global_transform_with_canvas().affine_inverse() * canvas_point
-	return canvas_point

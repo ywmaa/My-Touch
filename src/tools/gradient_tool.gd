@@ -46,8 +46,8 @@ const HANDLE_RADIUS_TOUCH := 22.0
 ## Drags shorter than this (screen pixels) are treated as a tap and ignored.
 const MIN_DRAG_DISTANCE := 4.0
 
-## The gradient layer being created or edited.
-var edited_layer : gradient_layer
+## The layer whose gradient is being created or edited (any layer with a Gradient node).
+var edited_layer : base_layer
 ## Which point is being dragged: -1 none, 0 start, 1 end (a new gradient drags its end).
 var dragged_point : int = -1
 var is_new_gradient : bool = false
@@ -57,7 +57,7 @@ var points_before_edit : PackedVector2Array
 var view_scale : float = 1.0
 # Set while copying a layer's gradient into the settings, so it isn't written back.
 var _syncing : bool = false
-var _synced_layer : gradient_layer
+var _synced_layer : base_layer
 
 func _init():
 	tool_name = "Gradient Tool"
@@ -113,40 +113,55 @@ func get_layer_ramp() -> Gradient:
 		return GradientText.two_colors(Color(0, 0, 0, opacity), Color(0, 0, 0, 0))
 	return GradientText.with_alpha_scaled(color_ramp, opacity)
 
-func _apply_settings_to(layer: gradient_layer):
-	layer.mode = gradient_layer.MODE.ERASE if mode == E_MODE.ERASE else gradient_layer.MODE.DRAW
-	layer.shape = shape as gradient_layer.SHAPE
-	layer.color_ramp = get_layer_ramp()
+func _apply_settings_to(layer: base_layer):
+	if layer is gradient_layer: # (Erasing is a gradient layer's)
+		(layer as gradient_layer).mode = gradient_layer.MODE.ERASE if mode == E_MODE.ERASE else gradient_layer.MODE.DRAW
+	_put(layer, "shape", shape)
+	_put(layer, "ramp", get_layer_ramp())
 
 ## Show the layer's gradient in the tool settings (e.g. after it was edited in the inspector).
-func _sync_settings_from(layer: gradient_layer):
+func _sync_settings_from(layer: base_layer):
 	_syncing = true
-	mode = E_MODE.ERASE if layer.mode == gradient_layer.MODE.ERASE else E_MODE.DRAW
-	shape = layer.shape as E_SHAPE
+	mode = E_MODE.ERASE if _erases(layer) else E_MODE.DRAW
+	shape = int(_value(layer, "shape")) as E_SHAPE
+	var layer_ramp : Gradient = _value(layer, "ramp")
 	# Opacity is the most opaque stop's alpha; the ramp keeps the stops' alpha relative to it
 	var most_opaque := 0.0
-	for color in layer.color_ramp.colors:
+	for color in layer_ramp.colors:
 		most_opaque = maxf(most_opaque, color.a)
 	opacity = most_opaque if most_opaque > 0.0 else 1.0
 	if mode == E_MODE.DRAW:
-		color_ramp = GradientText.with_alpha_scaled(layer.color_ramp, 1.0 / opacity)
+		color_ramp = GradientText.with_alpha_scaled(layer_ramp, 1.0 / opacity)
 	_syncing = false
 	changed.emit()
 
 # Last known gradient of the synced layer, to notice edits made elsewhere (e.g. the inspector)
 var _synced_state : Array = []
 
-func _layer_state(layer: gradient_layer) -> Array:
-	return [GradientText.to_text(layer.color_ramp), layer.shape, layer.mode]
+func _layer_state(layer: base_layer) -> Array:
+	return [GradientText.to_text(_value(layer, "ramp")), _value(layer, "shape"), _erases(layer)]
 
-## The active layer when it's a visible gradient layer: the one handles and settings edit.
-func get_editable_layer() -> gradient_layer:
+## The active layer when it's visible and has a Gradient node (a gradient layer, or any layer one
+## was added to): the one handles and settings edit.
+func get_editable_layer() -> base_layer:
 	if !ToolsManager.current_project:
 		return null
-	var layer := ToolsManager.current_project.layers_container.get_active_layer() as gradient_layer
-	if layer == null or layer.hidden or !ToolsManager.current_project.layers_container.find_parent_array(layer) or !layer.has_template_node():
+	var layer := ToolsManager.current_project.layers_container.get_active_layer()
+	if layer == null or layer.hidden or !ToolsManager.current_project.layers_container.find_parent_array(layer) \
+			or EffectGraph.find_type(layer.effect_graph, "gradient") < 0 or !layer.can_draw("gradient"):
 		return null
 	return layer
+
+## A setting of the layer's (first) Gradient node.
+static func _value(layer : base_layer, setting : String):
+	return layer.node_setting("gradient", setting)
+
+static func _put(layer : base_layer, setting : String, value) -> void:
+	layer.set_node_setting("gradient", setting, value)
+
+## Whether the layer's gradient erases (gradient layers can).
+static func _erases(layer : base_layer) -> bool:
+	return layer is gradient_layer and (layer as gradient_layer).mode == gradient_layer.MODE.ERASE
 
 
 # Polled every frame, like the brush, so it works even when no layer is selected yet.
@@ -200,13 +215,13 @@ func _begin_drag(pos: Vector2):
 	var layer := get_editable_layer()
 	if layer:
 		var grab_distance := _handle_radius() * 1.5
-		var to_start := pos.distance_to(layer.point_to_canvas(layer.start_point))
-		var to_end := pos.distance_to(layer.point_to_canvas(layer.end_point))
+		var to_start := pos.distance_to(layer.point_to_canvas(_value(layer, "start_point")))
+		var to_end := pos.distance_to(layer.point_to_canvas(_value(layer, "end_point")))
 		if min(to_start, to_end) <= grab_distance:
 			edited_layer = layer
 			dragged_point = 0 if to_start < to_end else 1
 			is_new_gradient = false
-			points_before_edit = PackedVector2Array([layer.start_point, layer.end_point])
+			points_before_edit = PackedVector2Array([_value(layer, "start_point"), _value(layer, "end_point")])
 			super.enable_tool()
 			return
 	# Otherwise create a new gradient layer, on top
@@ -214,12 +229,13 @@ func _begin_drag(pos: Vector2):
 	edited_layer = gradient_layer.new()
 	edited_layer.name = _unused_gradient_name()
 	edited_layer.parent_project = project
+	edited_layer.ensure_template()
 	_apply_settings_to(edited_layer)
-	edited_layer.node.visible = false # Until it is dragged
+	edited_layer.get_canvas_node().visible = false # Until it is dragged
 	project.layers_container.add_layer(edited_layer)
 	var point := edited_layer.point_from_canvas(pos)
-	edited_layer.start_point = point
-	edited_layer.end_point = point
+	_put(edited_layer, "start_point", point)
+	_put(edited_layer, "end_point", point)
 	dragged_point = 1
 	is_new_gradient = true
 	super.enable_tool()
@@ -238,13 +254,13 @@ func _drag_to(pos: Vector2):
 		return
 	var point := edited_layer.point_from_canvas(pos)
 	if dragged_point == 0:
-		edited_layer.start_point = point
+		_put(edited_layer, "start_point", point)
 	else:
-		edited_layer.end_point = point
-	edited_layer.node.visible = !is_new_gradient or _dragged_far_enough()
+		_put(edited_layer, "end_point", point)
+	edited_layer.get_canvas_node().visible = !is_new_gradient or _dragged_far_enough()
 
 func _dragged_far_enough() -> bool:
-	return edited_layer.point_to_canvas(edited_layer.start_point).distance_to(edited_layer.point_to_canvas(edited_layer.end_point)) >= MIN_DRAG_DISTANCE * view_scale
+	return edited_layer.point_to_canvas(_value(edited_layer, "start_point")).distance_to(edited_layer.point_to_canvas(_value(edited_layer, "end_point"))) >= MIN_DRAG_DISTANCE * view_scale
 
 func cancel_tool():
 	if edited_layer:
@@ -267,17 +283,17 @@ func confirm_tool():
 			return
 		_commit_new_layer()
 	else:
-		var points_after := PackedVector2Array([edited_layer.start_point, edited_layer.end_point])
+		var points_after := PackedVector2Array([_value(edited_layer, "start_point"), _value(edited_layer, "end_point")])
 		if points_after == points_before_edit:
 			tool_active = false
 			_end_drag()
 			return
 		var history : ProjectHistory = ToolsManager.current_project.history
 		history.create_action("Edit Gradient")
-		history.add_do_property(edited_layer, "start_point", points_after[0])
-		history.add_do_property(edited_layer, "end_point", points_after[1])
-		history.add_undo_property(edited_layer, "start_point", points_before_edit[0])
-		history.add_undo_property(edited_layer, "end_point", points_before_edit[1])
+		history.add_do_method(edited_layer.set_node_setting.bind("gradient", "start_point", points_after[0]))
+		history.add_do_method(edited_layer.set_node_setting.bind("gradient", "end_point", points_after[1]))
+		history.add_undo_method(edited_layer.set_node_setting.bind("gradient", "start_point", points_before_edit[0]))
+		history.add_undo_method(edited_layer.set_node_setting.bind("gradient", "end_point", points_before_edit[1]))
 		history.commit_action(false)
 	_end_drag()
 	super.confirm_tool()
@@ -287,9 +303,9 @@ func _end_drag():
 	is_new_gradient = false
 	edited_layer = null
 
-func _set_layer_points(layer: gradient_layer, new_points: PackedVector2Array):
-	layer.start_point = new_points[0]
-	layer.end_point = new_points[1]
+func _set_layer_points(layer: base_layer, new_points: PackedVector2Array):
+	_put(layer, "start_point", new_points[0])
+	_put(layer, "end_point", new_points[1])
 
 func _remove_new_layer():
 	ToolsManager.current_project.layers_container.remove_layer(edited_layer)
@@ -309,7 +325,7 @@ func _commit_new_layer():
 	history.add_undo_method(layers.remove_layer.bind(edited_layer))
 	history.add_undo_property(layers, "selected_layers", previous_selection)
 	history.commit_action(false)
-	edited_layer.node.visible = true
+	edited_layer.get_canvas_node().visible = true
 	# The new gradient becomes the active layer, so it can be edited right away
 	layers.selected_layers = new_selection
 	_synced_layer = edited_layer
@@ -319,24 +335,25 @@ func _commit_new_layer():
 func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	var screen_scale := image_view.get_global_transform_with_canvas().get_scale().x
 	view_scale = 1.0 / screen_scale if screen_scale > 0.0 else 1.0
-	var layer : gradient_layer = edited_layer if edited_layer else get_editable_layer()
+	var layer : base_layer = edited_layer if edited_layer else get_editable_layer()
 	if layer == null or (is_new_gradient and !_dragged_far_enough()):
 		if !DisplayServer.is_touchscreen_available():
 			draw_crosshair(image_view, mouse_position, 3, Color.WHITE)
 		return
 	var line_width := 1.5 * view_scale
 	var radius := _handle_radius()
-	var start := layer.point_to_canvas(layer.start_point)
-	var end := layer.point_to_canvas(layer.end_point)
+	var start := layer.point_to_canvas(_value(layer, "start_point"))
+	var end := layer.point_to_canvas(_value(layer, "end_point"))
 	# Dark outline under a light line so it's visible on any image
 	image_view.draw_line(start, end, Color(0, 0, 0, 0.6), line_width * 3.0)
 	image_view.draw_line(start, end, Color.WHITE, line_width)
-	if layer.shape == gradient_layer.SHAPE.RADIAL:
+	if int(_value(layer, "shape")) == E_SHAPE.RADIAL:
 		image_view.draw_arc(start, start.distance_to(end), 0.0, TAU, 64, Color(1, 1, 1, 0.5), line_width)
 	for i in 2:
 		var point := start if i == 0 else end
-		var handle_color : Color = layer.start_color if i == 0 else layer.end_color
-		if layer.mode == gradient_layer.MODE.ERASE:
+		var ramp : Gradient = _value(layer, "ramp")
+		var handle_color : Color = ramp.get_color(0) if i == 0 else ramp.get_color(ramp.get_point_count() - 1)
+		if _erases(layer):
 			handle_color = Color.WHITE if i == 0 else Color.GRAY
 		handle_color.a = 1.0
 		image_view.draw_circle(point, radius, Color(0, 0, 0, 0.6))

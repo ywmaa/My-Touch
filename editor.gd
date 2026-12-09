@@ -310,6 +310,7 @@ func create_add_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.add_separator()
 	context_menu.add_item("Text Layer", 5)
 	context_menu.add_item("Selection Layer", 6)
+	context_menu.add_item("Layer Object (no kind: add nodes in the Node Editor)", 12)
 
 	_use_context_menu_handler(add_context_menu_item_pressed)
 	context_menu.position = pos
@@ -329,7 +330,7 @@ func add_context_menu_item_pressed(id: int):
 	_add_layer_from_menu(id)
 	# New layers made right here are one undo step each (imports finish later, on their own), and
 	# the new one is selected, as the Layers panel's + button does
-	if container and id in [3, 5, 6, 7, 8, 9, 10, 11]:
+	if container and id in [3, 5, 6, 7, 8, 9, 10, 11, 12]:
 		for layer in container.layers:
 			if !before.has(layer):
 				container.record_added_layer(layer)
@@ -369,6 +370,10 @@ func _add_layer_from_menu(id: int):
 			if !ProjectsManager.current_project:
 				return
 			gradient_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+		12: # Layer Object: no kind, its nodes make it
+			if !ProjectsManager.current_project:
+				return
+			object_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		11: # 3D light layer
 			if !ProjectsManager.current_project:
 				return
