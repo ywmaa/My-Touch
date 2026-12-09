@@ -218,6 +218,7 @@ static func load_project(path:String) -> Project:
 		project.move_data_on_path_change = false
 		project.save_path = path
 		project.move_data_on_path_change = true
+		project.layers_container.relink_parents() # (Files don't keep the parent links)
 		for layer in project.layers_container.layers:
 			layer.parent_project = project
 		if project.resources_container: # check for compatibilty

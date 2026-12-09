@@ -138,6 +138,11 @@ func move_layer_into(layer : base_layer, target_parent : base_layer, index : int
 
 ## Puts [param layer] at exactly [param index] of [param parent]'s children (or the top level).
 func _place_layer(layer : base_layer, parent : base_layer, index : int) -> void:
+	if parent and is_ancestor_of(layer, parent):
+		# Into itself or its own child: a loop (the layer would contain itself). Undo steps saved
+		# by projects before relink_parents may ask for it: the layer stays where it is
+		push_warning("Not moving layer \"%s\" into \"%s\": it would be inside itself" % [layer.name, parent.name])
+		return
 	var from_array = find_parent_array(layer) # null for a layer not placed yet (new, or deleted)
 	if from_array != null:
 		from_array.erase(layer)
@@ -150,13 +155,35 @@ func _place_layer(layer : base_layer, parent : base_layer, index : int) -> void:
 		ProjectsManager.current_project.need_save = true
 	_on_layers_changed()
 
-## True if [param layer] is [param other] or one of its parents.
+## True if [param layer] is [param other] or one of its parents. Looks through the children
+## lists, not the parent links (which a project file doesn't keep, see relink_parents).
 func is_ancestor_of(layer : base_layer, other : base_layer) -> bool:
-	while other != null:
-		if other == layer:
+	if other == null or layer == null:
+		return false
+	if other == layer:
+		return true
+	for child in layer.children:
+		if is_ancestor_of(child, other):
 			return true
-		other = other.parent
 	return false
+
+## Sets every layer's parent from the children lists. A project file can't keep the parent links
+## (a parent and its children pointing at each other is a loop Godot doesn't save): without this,
+## a reopened project's nested layers had none, so moving one failed, and the check against moving
+## a layer into its own child let it through (the layer then contained itself). A layer listed
+## twice stays only at its first place.
+func relink_parents() -> void:
+	var seen := {}
+	_relink(layers, null, seen)
+
+func _relink(array : Array, parent_layer : base_layer, seen : Dictionary) -> void:
+	for layer in array.duplicate():
+		if layer == null or seen.has(layer):
+			array.erase(layer)
+			continue
+		seen[layer] = true
+		layer.parent = parent_layer
+		_relink(layer.children, layer, seen)
 
 func move_layer_up(layer : base_layer) -> void:
 	var array : Array = find_parent_array(layer)
@@ -176,11 +203,25 @@ func move_layer_down(layer : base_layer) -> void:
 
 
 
+## The list [param layer] is in (its parent's children, or the top level), or null if it isn't in
+## the project. Searches the tree when the parent link is missing or wrong (and fixes it).
 func find_parent_array(layer : base_layer, layer_array : Array = layers):
-	if layer.parent:
+	if layer.parent and layer.parent.children.has(layer):
 		return layer.parent.children
-	if layer_array.has(layer):
-		return layer_array
+	var found = _find_array(layer, layer_array, null)
+	if found != null:
+		layer.parent = found[1]
+		return found[0]
+	return null
+
+## [the list holding layer, its parent layer (null at the top)], or null.
+func _find_array(layer : base_layer, array : Array, parent_layer : base_layer):
+	if array.has(layer):
+		return [array, parent_layer]
+	for other in array:
+		var found = _find_array(layer, other.children, other)
+		if found != null:
+			return found
 	return null
 
 
