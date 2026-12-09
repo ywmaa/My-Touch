@@ -890,8 +890,11 @@ class LayerNode extends Node2D:
 var drawings := {}
 
 ## Whether a drawing node of [param node_type] can draw on this layer (layers with a picture; Paint
-## and Brush Strokes on layers whose node is a LayerNode, which runs their frame).
+## and Brush Strokes on layers whose node is a LayerNode, which runs their frame; Saved Selection only
+## on selection layers, which keep its boundary and picture).
 func can_draw(node_type : String) -> bool:
+	if node_type == "selection":
+		return type == LAYER_TYPE.MASK
 	return has_picture() and (!(node_type in ["paint", "strokes"]) or get_canvas_node() is LayerNode)
 
 ## The part of drawing node [param id] (made as needed), or null.
@@ -1025,6 +1028,7 @@ static func _drawing_type(part : LayerDrawing) -> String:
 	if part is ImageDrawing: return "image"
 	if part is PaintDrawing: return "paint"
 	if part is StrokesDrawing: return "strokes"
+	if part is SelectionDrawing: return "selection"
 	return ""
 
 ## Puts the drawings' items first in the layer's node, in [param order] (under the children).

@@ -54,6 +54,7 @@ static func make(type : String, owner_layer : base_layer, node_id : int) -> Laye
 		"image": return ImageDrawing.new(owner_layer, node_id)
 		"paint": return PaintDrawing.new(owner_layer, node_id)
 		"strokes": return StrokesDrawing.new(owner_layer, node_id)
+		"selection": return SelectionDrawing.new(owner_layer, node_id)
 	return null
 
 ## Marking an area: draws nothing, yet an effect group counts it as drawn.

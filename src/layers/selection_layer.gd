@@ -12,6 +12,9 @@ class_name selection_layer
 ## makes the boundary the canvas's pixel selection again.
 ## Made from the pixel selection (Selection tool: Convert to Selection Layer, selection.to_layer),
 ## or from Add Layer (the current selection, else the whole canvas).
+## A template (see base_layer's Templates): Layer Input -> Saved Selection -> Layer Output, the
+## Saved Selection node showing the picture (and cutting the hole). Without that node the layer is
+## plain: it shows nothing, its boundary still works.
 
 ## Only append: saved projects store the index.
 enum E_MODE { COPY, BOUNDARY, HOLE }
@@ -47,7 +50,9 @@ var content_image : Image:
 		_update_textures()
 		emit_changed()
 
-var holder := Node2D.new()
+var holder := base_layer.LayerNode.new()
+## Holds the picture's sprites (placed in the layer's node by its Saved Selection node).
+var picture := Node2D.new()
 var content_sprite := Sprite2D.new()
 var hole_sprite := Sprite2D.new()
 var mask_texture : ImageTexture
@@ -65,13 +70,13 @@ var convert_to_paint_function : Callable = func(): await convert_to_paint_layer(
 func _init():
 	type = LAYER_TYPE.MASK
 	affect_children_opacity = true # The opacity reaches the picture and the hole
-	holder.name = "Selection"
+	holder.layer_ref = weakref(self)
+	picture.name = "Selection"
 	for sprite in [content_sprite, hole_sprite]:
 		sprite.centered = false
-		holder.add_child(sprite)
-	var premultiplied := CanvasItemMaterial.new() # The picture is premultiplied, as the canvas is
-	premultiplied.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-	content_sprite.material = premultiplied
+		picture.add_child(sprite)
+	_premultiplied.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	content_sprite.material = _premultiplied
 	var hole := ShaderMaterial.new()
 	hole.shader = HOLE_SHADER
 	hole_sprite.material = hole
@@ -107,14 +112,37 @@ static func mask_from_selection(selection : PixelSelection) -> Array:
 	return [mask, bounds]
 
 func get_canvas_node() -> Node:
+	ensure_template() # (A project from before)
 	return holder
 
+func template_type() -> String:
+	return "selection"
+
+## Under: shadows it receives land on the picture.
+func template_node_values() -> Dictionary:
+	return {draw = 1}
+
+## The picture is premultiplied, as the canvas is.
+var _premultiplied := CanvasItemMaterial.new()
+## Whether the layer draws its Saved Selection node itself (see SelectionDrawing).
+var _picture_own := true
+
+## Called by the Saved Selection node's part every frame: drawn by the layer ([param own]), or only
+## marking its area (and no hole).
+func show_picture(own : bool) -> void:
+	if own != _picture_own:
+		_picture_own = own
+		_update_nodes()
+
+## Nodes aren't freed with the resource: free the layer's nodes when it goes away.
+func _notification(what):
+	if what == NOTIFICATION_PREDELETE:
+		for node in [holder, picture]:
+			if is_instance_valid(node):
+				node.queue_free()
+
 func refresh():
-	for sprite in [content_sprite, hole_sprite]:
-		if sprite.get_parent() != holder: # The canvas strips layer nodes' children when it places them
-			if sprite.get_parent():
-				sprite.get_parent().remove_child(sprite)
-			holder.add_child(sprite)
+	ensure_template()
 	if !_loaded and parent_project:
 		_loaded = true
 		var folder := parent_project.project_folder_abs_path
@@ -127,6 +155,7 @@ func refresh():
 			content_image = Image.load_from_file(folder + "/" + content_path)
 		_content_dirty = false
 	_update_nodes()
+	_follow_template()
 
 func _full_mask() -> Image:
 	var size := Vector2i(maxi(mask_rect.size.x, 1), maxi(mask_rect.size.y, 1))
@@ -156,9 +185,10 @@ func _update_nodes() -> void:
 	content_sprite.texture = content_texture
 	content_sprite.position = Vector2(mask_rect.position)
 	content_sprite.visible = mode == E_MODE.COPY and content_texture != null
+	content_sprite.material = _premultiplied if _picture_own else LayerDrawing.area_material()
 	hole_sprite.texture = mask_texture
 	hole_sprite.position = Vector2(mask_rect.position)
-	hole_sprite.visible = mode == E_MODE.HOLE and mask_texture != null
+	hole_sprite.visible = mode == E_MODE.HOLE and mask_texture != null and _picture_own
 
 func get_local_bounds() -> Rect2:
 	return Rect2(mask_rect)
@@ -177,9 +207,9 @@ func get_thumbnail() -> Texture2D:
 		return content_texture
 	return mask_texture
 
-## Its picture casts the fake shadow, in Copy mode.
+## Its picture casts the fake shadow, in Copy mode (while it has its Saved Selection node).
 func get_shadow_source() -> Array:
-	return [content_texture, content_sprite, holder] if mode == E_MODE.COPY and content_texture else []
+	return drawings_picture()
 
 ## From canvas pixels to the mask's UV (0 to 1): for shaders sampling the boundary (Selection Mask node).
 func canvas_to_mask_uv() -> Transform2D:

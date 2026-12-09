@@ -28,7 +28,7 @@ const GRADIENT := "gradient" # A color ramp (a setting), kept as text (GradientT
 const VEC2 := "vec2" # A point (a setting), in the layer's own pixels
 ## Nodes drawing a picture of their own over what comes in (a template layer's picture: effects
 ## added to the layer go after them).
-const DRAWING_NODES := ["text", "gradient", "image", "paint", "strokes"]
+const DRAWING_NODES := ["text", "gradient", "image", "paint", "strokes", "selection"]
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -175,6 +175,12 @@ const TYPES := {
 			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the strokes over the color input, or under it (what comes in covers them: a vector brush layer's children)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # The layer's strokes (see LayerEffects)
 		desc = "the layer's vector brush strokes (lines, fills and gradients kept as editable strokes, see the Stroke Edit tool) drawn over its color and alpha. A vector brush layer is this node; on any layer it makes the Brush paint strokes there. Shows only while the layer draws it itself (wired from the Layer Input, drawn under it)"},
+	"selection": {label = "Saved Selection", category = "Input",
+		inputs = [{name = "color", type = COLOR, value = "layer", desc = "what the picture is drawn over: the layer's picture unless linked"},
+			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what it's drawn over: the layer's unless linked"},
+			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the picture over the color input, or under it"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # The selection layer's picture (see LayerEffects)
+		desc = "a selection layer's own picture (Copy mode: what was copied inside its boundary; Cut a hole: the hole) drawn over its color and alpha: color and alpha are the result, mask the picture's alpha. A selection layer is this node (only selection layers have one's boundary and picture): without it the layer shows nothing, its boundary still works (Load as selection, the Selection Mask node)"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
