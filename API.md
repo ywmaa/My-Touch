@@ -96,6 +96,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 - `color_ramp` (Color Ramp): a color for a number, from a color ramp, like Blender's: 0 gives the first stop's color, 1 the last. Added as an effect it's a gradient map: the picture's brightness picks the colors (its alpha output is the ramp's alpha; the layer's alpha stays). In: `fac` (float), `ramp` (color ramp, setting). Out: `color` (color), `alpha` (float)
+- `invert` (Invert): inverts the colors, like a photo negative (alpha stays): 0 unchanged, 1 fully inverted. In: `color` (color), `invert` (float). Out: `color` (color)
 
 ## Tools
 
@@ -626,12 +627,12 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), gradient (drawn over the picture: value is its color ramp), color_ramp (a gradient map: the brightness picks colors from the ramp given as value), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
+Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), gradient (drawn over the picture: value is its color ramp), color_ramp (a gradient map: the brightness picks colors from the ramp given as value), invert (a negative), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / text / gradient / separate_rgb / color_ramp | saturation | the effect |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / text / gradient / separate_rgb / color_ramp / invert | saturation | the effect |
 | `value` | string |  | its main setting: a number, the text for text, the color ramp for gradient and color_ramp ("0:#000000 1:#ffffff"), or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the default) |
 
 Returns: the node's name
@@ -683,7 +684,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / separate_rgb / combine_rgb / color_ramp | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / separate_rgb / combine_rgb / color_ramp / invert | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 

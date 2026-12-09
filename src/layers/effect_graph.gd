@@ -171,6 +171,11 @@ const TYPES := {
 		outputs = [["color", COLOR], ["alpha", FLOAT]],
 		code = "vec4 {t} = texture({u.ramp}, vec2(clamp({i.fac}, 0.0, 1.0), 0.5)); {o.color} = {t}.rgb; {o.alpha} = {t}.a;",
 		desc = "a color for a number, from a color ramp, like Blender's: 0 gives the first stop's color, 1 the last. Added as an effect it's a gradient map: the picture's brightness picks the colors (its alpha output is the ramp's alpha; the layer's alpha stays)"},
+	"invert": {label = "Invert", category = "Color", chain = "color", main = "invert",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "invert", type = FLOAT, value = 1.0, min = 0.0, max = 1.0, step = 0.01, desc = "how much: 0 unchanged, 1 fully inverted (a negative)"}],
+		outputs = [["color", COLOR]], code = "{o.color} = mix({i.color}, vec3(1.0) - {i.color}, clamp({i.invert}, 0.0, 1.0));",
+		desc = "inverts the colors, like a photo negative (alpha stays): 0 unchanged, 1 fully inverted"},
 }
 
 ## The types "Add effect" (Properties panel, layer.effect_add) can put in the chain.

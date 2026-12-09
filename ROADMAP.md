@@ -880,6 +880,8 @@ Canvas:
     - **Color Ramp node** (Convert > Color Ramp, `color_ramp`), like Blender's: a number (fac) to a
       color and alpha from a ramp. Added as an effect it's a gradient map (the picture's brightness
       picks the colors): `layer.effect_add type=color_ramp value="0:#1d3557 1:#f1faee"`.
+    - **Invert node** (Color > Invert, `invert`): a negative of the colors, alpha kept; its amount
+      0 to 1 (`layer.effect_add type=invert`).
     - Limits: Erase works only while drawn directly (through effects the gradient is drawn); a
       gradient layer with effects casts no shadow (its node only marks the area then).
 
