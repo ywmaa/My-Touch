@@ -931,8 +931,10 @@ Canvas:
     - ✅ Step 1: the drawing nodes' pictures are parts the layer owns (`src/layers/drawings/`:
       GradientDrawing, TextDrawing, ImageDrawing, PaintDrawing), made per node on any layer
       that can draw them; the kind classes only expose settings.
-    - ⬜ Step 2: raster_layer's pixels, strokes, fills and undo move into PaintDrawing; tools ask
-      the layer for pixels instead of its class.
+    - ✅ Step 2: pixels on any layer with a Paint node (`LayerPixels`, kept with the layer so
+      removing the node and undoing finds them). Tools and commands ask `has_pixels()` instead of
+      the class; the layer saves `pixels_file` and `pixel_rect` (paint layers' old `image_path` still
+      loads). Paint a text, gradient or image layer by adding a Paint node.
     - ⬜ Step 3: Add Layer kinds as ready-made graphs; vector brush and selection templates.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)

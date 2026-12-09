@@ -44,7 +44,7 @@ func set_canvas_size_with_undo(new_size : Vector2) -> void:
 		return
 	var saved := {}
 	for layer in _all_layers(layers_container.layers):
-		if layer is raster_layer:
+		if layer.layer_pixels: # (Made: they hold something)
 			saved[layer] = layer.get_image()
 	history.create_action("Canvas Size", UndoRedo.MERGE_ENDS)
 	history.add_do_property(self, "canvas_size", new_size)
@@ -155,6 +155,8 @@ func get_data_files() -> PackedStringArray:
 				var file := str(EffectGraph.value_of(item.effect_graph, id, "image")) if item.effect_graph.nodes[id].type == "image" else ""
 				if file != "" and !file.is_absolute_path() and !files.has(file):
 					files.append(file)
+		if "pixels_file" in item and item.pixels_file != "" and !files.has(item.pixels_file): # Layers' pixels
+			files.append(item.pixels_file)
 		if "image_path" in item and item.image_path != "":
 			var file : String = String(item.image_path).get_file()
 			if String(item.image_path).contains("://"):
@@ -176,6 +178,7 @@ func save_project(background := false) -> bool:
 		BackgroundSaver.flush() # Earlier automatic saves finish first
 	# Layers keeping data in files (raster pixels) write them first
 	for layer in _all_layers(layers_container.layers if layers_container else []):
+		layer.save_pixels(background)
 		if layer.has_method("save_data"):
 			layer.save_data(background)
 	if !_history_to_restore: # Not shown since it was loaded: the loaded history is still the one

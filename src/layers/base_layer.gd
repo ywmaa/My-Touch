@@ -883,14 +883,16 @@ class LayerNode extends Node2D:
 		var owner_layer = layer_ref.get_ref() if layer_ref else null
 		if owner_layer:
 			owner_layer._follow_template()
+			if owner_layer.layer_pixels:
+				owner_layer.layer_pixels.process()
 
 ## The drawing nodes' parts: {node id: LayerDrawing}.
 var drawings := {}
 
 ## Whether a drawing node of [param node_type] can draw on this layer (layers with a picture; Paint
-## only where there are pixels, paint layers, for now).
+## on layers whose node is a LayerNode, which runs the pixels' frame).
 func can_draw(node_type : String) -> bool:
-	return has_picture() and (node_type != "paint" or self is raster_layer)
+	return has_picture() and (node_type != "paint" or get_canvas_node() is LayerNode)
 
 ## The part of drawing node [param id] (made as needed), or null.
 func drawing(id : int) -> LayerDrawing:
@@ -1056,6 +1058,143 @@ func drawings_picture() -> Array:
 				return [] # Several: a drawing of them all (see uses_shape_snapshot)
 			found = source
 	return found
+
+# -----------------------------------------------------------------------
+#   Pixels: what a Paint node brings (LayerPixels), on any layer
+# -----------------------------------------------------------------------
+# A layer with a Paint node in its graph has pixels: tools paint, fill and erase them, whatever kind
+# the layer started as. They're made when first needed and kept with the layer, also while the node
+# is removed (undo brings it back with them). Undo steps call the layer (write_region), which the
+# project's history can save.
+
+## The pixels' file (premultiplied PNG) in the project's folder, written when the project is saved.
+@export var pixels_file : String
+## Where the pixels are in the layer's own space. Empty: the canvas (0, 0, canvas size), following
+## its size. Painting past the edge (e.g. of a moved or rotated layer) grows it, and from then on
+## it only grows (with the canvas too).
+@export var pixel_rect : Rect2i
+
+## Emitted when a finished stroke has been merged into the pixels (and its undo step added).
+signal stroke_merged
+## Emitted when the pixels changed (painting, fills, undo, loading, growing), once drawn.
+signal pixels_changed
+
+## The pixels, once made (see get_layer_pixels), else null.
+var layer_pixels : LayerPixels
+
+## Whether tools can paint this layer's pixels: it has a Paint node.
+func has_pixels() -> bool:
+	return EffectGraph.find_type(effect_graph, "paint") >= 0 and can_draw("paint")
+
+## The layer's pixels (made, and loaded from pixels_file, the first time), or null where a Paint node
+## can't draw.
+func get_layer_pixels() -> LayerPixels:
+	if layer_pixels == null and can_draw("paint"):
+		layer_pixels = LayerPixels.new(self, get_canvas_node())
+		layer_pixels.attach()
+	return layer_pixels
+
+## The pixels' area in the layer's own space.
+func get_pixel_area() -> Rect2i:
+	if pixel_rect.has_area():
+		return pixel_rect
+	return Rect2i(Vector2i.ZERO, Vector2i(parent_project.canvas_size)) if parent_project else Rect2i()
+
+## From canvas pixels to the layer's own pixels.
+func canvas_to_local(canvas_position : Vector2) -> Vector2:
+	var found := get_layer_pixels()
+	return found.canvas_to_local(canvas_position) if found else canvas_position
+
+## The current pixels (premultiplied), read back from the GPU (not every frame), or null.
+func get_image() -> Image:
+	var found := get_layer_pixels()
+	return found.get_image() if found else null
+
+## Writes the pixels next to the project file when they changed (the project calls it when saving).
+func save_pixels(background := false) -> void:
+	if layer_pixels:
+		layer_pixels.save(background)
+
+## The pixels and their place, for a copy of this layer.
+func _copy_pixels_to(copy : base_layer) -> void:
+	if layer_pixels == null:
+		return
+	copy.pixel_rect = pixel_rect
+	var into := copy.get_layer_pixels()
+	if into:
+		into.start_with(get_image())
+
+# Painting (see LayerPixels for what each does). Nothing happens without pixels.
+
+func begin_stroke(erase : bool, stroke_opacity : float, hardness : float, tip : Texture2D = null, pixel_hard : bool = false,
+		clone_source : Texture2D = null, clone_offset := Vector2.ZERO, options := {}):
+	var found := get_layer_pixels()
+	if found:
+		found.begin_stroke(erase, stroke_opacity, hardness, tip, pixel_hard, clone_source, clone_offset, options)
+
+func add_dab(at : Vector2, dab_size : float, color : Color, angle := 0.0):
+	if layer_pixels:
+		layer_pixels.add_dab(at, dab_size, color, angle)
+
+func end_stroke():
+	if layer_pixels:
+		await layer_pixels.end_stroke()
+
+func restart_stroke():
+	if layer_pixels:
+		layer_pixels.restart_stroke()
+
+func cancel_stroke():
+	if layer_pixels:
+		layer_pixels.cancel_stroke()
+
+func set_stroke_mask(mask : Image, at : Vector2i, token : int) -> void:
+	if layer_pixels:
+		layer_pixels.set_stroke_mask(mask, at, token)
+
+func stroke_token() -> int:
+	return layer_pixels.stroke_token() if layer_pixels else 0
+
+func set_stroke_pigment(on : bool) -> void:
+	if layer_pixels:
+		layer_pixels.set_stroke_pigment(on)
+
+func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
+	var found := get_layer_pixels()
+	if found:
+		await found.apply_fill(mask, at, color, grow, animation_center)
+
+## Reads only rect of the pixels (premultiplied), with the next frame.
+func read_region(rect : Rect2i) -> Image:
+	var found := get_layer_pixels()
+	return await found.read_region(rect) if found else null
+
+## Puts back pixels saved by undo/redo (at: in the layer's own space).
+func write_region(image : Image, at : Vector2i):
+	var found := get_layer_pixels()
+	if found:
+		await found.write_region(image, at)
+
+## Erases the selected pixels (undoable). False without a selection or pixels.
+func clear_selected() -> bool:
+	var found := get_layer_pixels()
+	return await found.clear_selected() if found else false
+
+## Fills the selection with a color (undoable). False without a selection or pixels.
+func fill_selected(color : Color) -> bool:
+	var found := get_layer_pixels()
+	return await found.fill_selected(color) if found else false
+
+## Shrinks the pixels to what's painted (never smaller than the canvas). The new area.
+func trim_to_content() -> Rect2i:
+	var found := get_layer_pixels()
+	return await found.trim_to_content() if found else get_pixel_area()
+
+## Puts back every pixel saved before a canvas size change, once the frame's other changes are done.
+func restore_all_pixels_later(image : Image):
+	var found := get_layer_pixels()
+	if found:
+		found.restore_all_pixels_later(image)
 
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:

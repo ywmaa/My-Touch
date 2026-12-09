@@ -929,8 +929,8 @@ static func canvas_snapshot(a : Dictionary):
 	var image : Image
 	if a.layer != "":
 		var layer := find_layer(a.layer)
-		if !(layer is raster_layer):
-			return MTCommand.fail("\"%s\" isn't a paint (RASTER) layer, snapshot the whole canvas instead" % a.layer)
+		if layer == null or !layer.has_pixels():
+			return MTCommand.fail("\"%s\" has no pixels (no Paint node), snapshot the whole canvas instead" % a.layer)
 		image = layer.get_image()
 	else:
 		image = await mt_globals.main_window.get_canvas_image() # Straight colors, as PNGs store them
@@ -1401,7 +1401,7 @@ static func app_performance(a : Dictionary) -> Dictionary:
 static func layer_trim(a : Dictionary):
 	var layer : base_layer = find_layer(a.layer) if a.layer != "" else (ToolsManager.current_project.layers_container.get_active_layer() if ToolsManager.current_project else null)
 	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer if a.layer != "" else "No active layer")
-	if !(layer is raster_layer): return MTCommand.fail("\"%s\" isn't a paint (RASTER) layer" % layer.name)
+	if !layer.has_pixels(): return MTCommand.fail("\"%s\" has no pixels (no Paint node)" % layer.name)
 	var area : Rect2i = await layer.trim_to_content()
 	return [area.position.x, area.position.y, area.size.x, area.size.y]
 
@@ -1438,8 +1438,8 @@ static func selection_wand(a : Dictionary):
 static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	if _needs_project(): return _needs_project()
 	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
-	if !(layer is raster_layer and layer.has_template_node()):
-		return MTCommand.fail("Needs a paint (RASTER) layer (layer.add type=RASTER, or layer.select)")
+	if layer == null or !layer.has_pixels():
+		return MTCommand.fail("Needs a layer with pixels: a paint (RASTER) layer or one with a Paint node (layer.add type=RASTER, or layer.select)")
 	var done : bool
 	if fill:
 		done = await layer.fill_selected(color)
@@ -1463,8 +1463,8 @@ static func selection_to_paint_layer(a : Dictionary):
 	if !project.selection.has_selection():
 		return MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
 	var active := project.layers_container.get_active_layer()
-	if a.source == 2 and !(active is raster_layer):
-		return MTCommand.fail("cut needs the active layer to be a paint (RASTER) layer")
+	if a.source == 2 and (active == null or !active.has_pixels()):
+		return MTCommand.fail("cut needs the active layer to have pixels (a paint layer, or a Paint node)")
 	if a.source == 1 and active == null:
 		return MTCommand.fail("No active layer to copy from (layer.select)")
 	var color : Color = a.color if a.color is Color else ToolsManager.current_color1

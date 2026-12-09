@@ -124,6 +124,7 @@ func get_copy(_name: String = "copy"):
 		if !(value is Callable):
 			layer.set(property, value.duplicate() if value is Gradient else value)
 	layer.effect_graph = effect_graph.duplicate(true)
+	_copy_pixels_to(layer)
 	return layer
 
 ## The gradient's start/end in canvas pixels, following the layer's position/rotation/scale.

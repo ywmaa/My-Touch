@@ -71,7 +71,7 @@ var _stroke_direction : float = 0.0
 var pigment_mixing := false:
 	set(v):
 		pigment_mixing = v
-		if edited_object is raster_layer and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE]:
+		if _has_pixels(edited_object) and brush_type in [E_BRUSH_TYPE.BRUSH_DRAW, E_BRUSH_TYPE.BRUSH_SHADING, E_BRUSH_TYPE.BRUSH_SMUDGE]:
 			edited_object.set_stroke_pigment(v)
 ## Smudge: how much of the paint it carries each dab lays down (1: drags the paint all the way,
 ## low: a light blend). Pen pressure on opacity changes it too.
@@ -108,6 +108,11 @@ var ruler_mode := false
 var jaggies_removal := true
 
 var edited_object
+
+## Whether [param layer] is a layer whose pixels the brush paints (it has a Paint node), not a
+## vector brush layer.
+static func _has_pixels(layer) -> bool:
+	return layer is base_layer and layer.has_pixels()
 
 ## Blender-like radial adjust: F changes the size, Shift+F the strength (opacity).
 ## Moving the mouse sets the value, click or the key again confirms, right click or Esc cancels.
@@ -306,19 +311,19 @@ func get_strength_range() -> float:
 
 func enable_tool(): # Save History and Enable Tool
 	edited_object = ToolsManager.get_paint_layer()
-	if brush_type in [E_BRUSH_TYPE.BRUSH_CLONE, E_BRUSH_TYPE.BRUSH_SMUDGE] and !(edited_object is raster_layer):
+	if brush_type in [E_BRUSH_TYPE.BRUSH_CLONE, E_BRUSH_TYPE.BRUSH_SMUDGE] and !_has_pixels(edited_object):
 		return # Cloning and smudging move pixels: paint layers only
 	# Strokes start on a guide near the pen, and where a finger landed (its press counts a moment later)
 	start_drawing(MTGraph.snap_to_guides(ToolsManager.press_position()))
 	super.enable_tool()
 func cancel_tool(): # Redo Actions
-	if tool_active and edited_object is raster_layer:
+	if tool_active and _has_pixels(edited_object):
 		edited_object.cancel_stroke()
 	super.cancel_tool()
 func confirm_tool(): # Confirm Actions
 	if tool_active and !_snapped: # (A shape snapped by holding still is already corrected)
 		_correct_geometry()
-	if tool_active and edited_object is raster_layer:
+	if tool_active and _has_pixels(edited_object):
 		if _needs_first_dab: # A click without moving: one dot
 			_needs_first_dab = false
 			_dab(last_stroke_pos, 1.0)
@@ -430,7 +435,7 @@ func start_drawing(_start_pos):
 	_snapped = false
 	_hold_anchor = _start_pos
 	_hold_since = Time.get_ticks_msec()
-	if edited_object is raster_layer:
+	if _has_pixels(edited_object):
 		_start_raster_stroke(_start_pos)
 		if brush_type == E_BRUSH_TYPE.BRUSH_SHADING:
 			_start_shading_area(_start_pos, edited_object, edited_object.stroke_token(), null)
@@ -495,7 +500,7 @@ func mouse_moved(event : InputEventMouseMotion):
 		_record_path(ToolsManager.current_mouse_position, event.pressure if event.pressure > 0.0 else 1.0)
 	if !edited_object:
 		return
-	if edited_object is raster_layer:
+	if _has_pixels(edited_object):
 		var target : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position) # Along a guide: a straight line
 		if ToolsManager.effect_scaling_factor == 0.25: # Shift: smoothed, trailing behind the pen
 			target = last_stroke_pos.lerp(target, 0.05)
@@ -627,7 +632,7 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 	enable_tool()
 	# Vector layers add a point only after the pen moved a bit (they expect many small mouse
 	# moves), so long segments are walked in small steps. Raster layers space their dabs themselves.
-	var step : float = INF if edited_object is raster_layer else maxf(brushsize * 0.25, 1.0)
+	var step : float = INF if _has_pixels(edited_object) else maxf(brushsize * 0.25, 1.0)
 	var lengths := PackedFloat32Array([0.0]) # Along the path to each point
 	for i in range(1, points.size()):
 		lengths.append(lengths[i - 1] + points[i - 1].distance_to(points[i]))
@@ -655,7 +660,7 @@ func paint_stroke(points : PackedVector2Array, pressures : PackedFloat32Array = 
 			last_stroke_frame_ms = {"average": total / times.size(), "worst": Array(times).max(), "frames": times.size()}
 	var layer = edited_object
 	confirm_tool()
-	if layer is raster_layer:
+	if _has_pixels(layer):
 		await layer.stroke_merged
 
 ## Frame times while the last stroke of paint_stroke with seconds was painted: {average, worst, frames}.
@@ -864,7 +869,7 @@ func _clone_stroke_offset(stroke_start : Vector2) -> Vector2:
 func _clone_snapshot() -> Texture2D:
 	var image : Image
 	var layer := ToolsManager.current_project.layers_container.get_active_layer()
-	if clone_from == E_CLONE_FROM.ACTIVE_LAYER and layer is raster_layer:
+	if clone_from == E_CLONE_FROM.ACTIVE_LAYER and _has_pixels(layer):
 		image = layer.get_image() # Layer pixels: same as canvas pixels when the layer isn't moved
 		var canvas_area := Rect2i(-layer.get_pixel_area().position, ToolsManager.current_project.canvas_size)
 		if canvas_area != Rect2i(Vector2i.ZERO, image.get_size()): # Grown pixels: the canvas part
@@ -952,7 +957,7 @@ func _reshape_snapped(at : Vector2):
 
 ## Repaints the stroke so far along other points (raster: its dabs again; vector: its line).
 func _replace_stroke(points : PackedVector2Array, pressures : PackedFloat32Array):
-	if edited_object is raster_layer:
+	if _has_pixels(edited_object):
 		edited_object.restart_stroke()
 		last_stroke_pos = points[0]
 		_needs_first_dab = true
@@ -1037,7 +1042,7 @@ func _shading_area_ready(result : Dictionary, layer, token : int, stroke : Strok
 	WorkerThreadPool.wait_for_task_completion(task[0])
 	var mask : Image = result.mask
 	var at : Vector2i = result.rect.position
-	if layer is raster_layer:
+	if _has_pixels(layer):
 		layer.set_stroke_mask(mask, at, token)
 	elif stroke:
 		if mask.is_empty(): # Started outside the canvas or the selection: nothing shows

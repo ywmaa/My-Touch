@@ -364,10 +364,10 @@ func update_tool_cursors() -> void:
 
 
 
-## Layers brushes and fills paint on: paint layers with their Paint node (pixels; see
-## base_layer.has_template_node) and vector brush layers.
+## Layers brushes and fills paint on: layers with a Paint node (pixels, see base_layer.has_pixels)
+## and vector brush layers.
 func is_paintable(layer : base_layer) -> bool:
-	return layer != null and ((layer.type == base_layer.LAYER_TYPE.RASTER and layer.has_template_node()) or layer.type == base_layer.LAYER_TYPE.BRUSH)
+	return layer != null and (layer.has_pixels() or layer.type == base_layer.LAYER_TYPE.BRUSH)
 
 ## The layer to paint on: the active one if it can be painted, else the first paintable layer,
 ## else a new raster layer. Switching to another layer selects only it, so the layers that were
@@ -407,11 +407,11 @@ func get_tool(p_tool_name : String) -> ToolBase:
 func sample_color(canvas_position : Vector2, from_active_layer : bool = false, canvas_image : Image = null) -> Color:
 	var image : Image = canvas_image
 	var layer := current_project.layers_container.get_active_layer() if current_project else null
-	if from_active_layer and layer is raster_layer:
+	if from_active_layer and layer and layer.has_pixels():
 		image = layer.get_image()
 	elif image == null:
 		image = mt_globals.main_window.app_render.get_texture().get_image()
-	if from_active_layer and layer is raster_layer:
+	if from_active_layer and layer and layer.has_pixels():
 		canvas_position = layer.canvas_to_local(canvas_position) # The layer may be moved or rotated
 	var pixel := Vector2i(canvas_position.floor())
 	if pixel.x < 0 or pixel.y < 0 or pixel.x >= image.get_width() or pixel.y >= image.get_height():

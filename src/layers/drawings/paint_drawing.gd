@@ -1,23 +1,36 @@
 extends LayerDrawing
 class_name PaintDrawing
 
-## A Paint node's picture: the layer's own pixels. For now only paint layers have pixels (their
-## display shows them, with the stroke being painted): this tells the display whether it draws them
-## or only marks their area.
+## A Paint node's picture: the layer's pixels (base_layer.get_layer_pixels, kept with the layer, so
+## removing the node and undoing finds them). Its display shows them with the stroke being painted,
+## or only marks their area while the graph's shader draws them.
 
-## The paint layer's display (placed in order among the drawings: it stays the layer's).
-func canvas_item() -> CanvasItem:
+func _pixels() -> LayerPixels:
 	var layer := get_layer()
-	return layer.display if layer is raster_layer and is_instance_valid(layer.display) else null
+	return layer.get_layer_pixels() if layer else null
+
+func canvas_item() -> CanvasItem:
+	var found := _pixels()
+	return found.display if found and is_instance_valid(found.display) else null
 
 func update(_graph : Dictionary, own : bool) -> void:
-	var layer := get_layer()
-	if layer is raster_layer and is_instance_valid(layer.display):
-		(layer.display.material as ShaderMaterial).set_shader_parameter("area_only", !own)
+	var found := _pixels()
+	if found and is_instance_valid(found.display):
+		(found.display.material as ShaderMaterial).set_shader_parameter("area_only", !own)
 
 func local_bounds() -> Rect2:
 	var layer := get_layer()
-	return layer.get_local_bounds() if layer is raster_layer else Rect2()
+	return Rect2(layer.get_pixel_area()) if layer else Rect2()
 
+func picture_source() -> Array:
+	var found := _pixels()
+	if found == null or !is_instance_valid(found.display) or found.display.get_parent() == null:
+		return []
+	return [found.pixels.get_texture(), found.display, found.display.get_parent()]
+
+## The node went: its pixels stay with the layer (undo may bring the node back), out of sight.
 func release() -> void:
-	update({}, false) # (The display stays: the layer's)
+	var layer := get_layer()
+	var found := layer.layer_pixels if layer else null
+	if found and is_instance_valid(found.display) and found.display.get_parent():
+		found.display.get_parent().remove_child(found.display)

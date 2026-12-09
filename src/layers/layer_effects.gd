@@ -188,9 +188,6 @@ func _drawing_uniforms(id : int) -> Dictionary:
 	var part := layer.drawing(id)
 	var source : Array = part.picture_source() if part else []
 	var premultiplied : bool = part.premultiplied() if part else true
-	if source.is_empty() and part is PaintDrawing:
-		source = layer.get_shadow_source()
-		premultiplied = layer.picture_is_premultiplied()
 	if source.is_empty() or source[0] == null or !(source[1] as Node).is_inside_tree():
 		return {prefix + "_on": false}
 	var to_uv := base_layer.shape_uv_to_canvas(source, _canvas_inverse(source[1])).affine_inverse()

@@ -252,12 +252,13 @@ func convert_to_paint_layer() -> raster_layer:
 	converted.parent_project = parent_project
 	converted.opacity = opacity
 	converted.hidden = hidden
-	converted._loaded = true
+	converted.ensure_template()
 	converted.refresh()
 	converted.position = position
 	converted.rotation = rotation
 	converted.scale = scale
-	await converted._draw_once([converted._copy_node(picture, mask_rect.position - converted._origin())])
+	var converted_pixels := converted.get_layer_pixels()
+	await converted_pixels.start_with(picture, mask_rect.position - converted_pixels._origin())
 	var parent_layer := parent
 	var index : int = container.find_parent_array(self).find(self)
 	var history : ProjectHistory = parent_project.history
@@ -316,7 +317,7 @@ func _masked_picture(canvas : Image) -> Image:
 	material.set_shader_parameter("mask", mask_texture)
 	sprite.material = material
 	viewport.add_child(sprite)
-	raster_layer._viewports_parent().add_child(viewport)
+	LayerPixels._viewports_parent().add_child(viewport)
 	await RenderingServer.frame_post_draw
 	var picture := viewport.get_texture().get_image()
 	viewport.queue_free()
@@ -433,18 +434,20 @@ static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURC
 	var active : base_layer = project.layers_container.get_active_layer()
 	if source in [E_PAINT_SOURCE.ACTIVE_COPY, E_PAINT_SOURCE.ACTIVE_CUT] and active == null:
 		return null
-	if source == E_PAINT_SOURCE.ACTIVE_CUT and !(active is raster_layer):
+	if source == E_PAINT_SOURCE.ACTIVE_CUT and !active.has_pixels():
 		return null
 	var painted := raster_layer.new()
 	painted.name = layer_name if layer_name != "" else project.layers_container.get_unused_layer_name()
 	painted.parent_project = project
-	painted._loaded = true
+	painted.ensure_template()
 	painted.refresh()
+	var pixels := painted.get_layer_pixels()
+	pixels._loaded = true
 	var nodes : Array = []
 	if source == E_PAINT_SOURCE.FILL:
-		var fill := painted._sprite_node(selection.texture, Vector2.ZERO, raster_layer._FILL_SELECTED_SHADER)
+		var fill := pixels._sprite_node(selection.texture, Vector2.ZERO, LayerPixels._FILL_SELECTED_SHADER)
 		fill.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		fill.transform = painted._canvas_to_local()
+		fill.transform = pixels._canvas_to_local()
 		(fill.material as ShaderMaterial).set_shader_parameter("fill_color", color)
 		nodes.append(fill)
 	else:
@@ -459,8 +462,8 @@ static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURC
 		cut.holder.free()
 		if picture == null:
 			return null
-		nodes.append(painted._copy_node(picture, cropped[1].position - painted._origin()))
-	await painted._draw_once(nodes)
+		nodes.append(pixels._copy_node(picture, cropped[1].position - pixels._origin()))
+	await pixels._draw_once(nodes)
 	if source != E_PAINT_SOURCE.ACTIVE_CUT:
 		_add_above_active(project, painted, "Convert to Paint Layer")
 		return painted

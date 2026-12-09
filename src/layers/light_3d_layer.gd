@@ -289,13 +289,13 @@ func _place_cards(canvas : Node2D) -> Array:
 			card.material_override = _card_material(source[0])
 			viewport.add_child(card)
 			_cards[layer] = card
-			if layer is raster_layer and !layer.pixels_changed.is_connected(_on_repainted):
+			if !layer.pixels_changed.is_connected(_on_repainted):
 				layer.pixels_changed.connect(_on_repainted)
 		var material := card.material_override as ShaderMaterial
 		material.set_shader_parameter("picture", source[0])
 		material.set_shader_parameter("receives", layer.receive_shadows)
 		layer._set_normal_uniforms(material, normals) # Shaded by its normal or height map, as 2D lights do
-		if normals is raster_layer and !normals.pixels_changed.is_connected(_on_repainted):
+		if normals is base_layer and !normals.pixels_changed.is_connected(_on_repainted):
 			normals.pixels_changed.connect(_on_repainted)
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card.transform = _card_transform(base_layer.shape_uv_to_canvas(source, canvas_inverse), z)
@@ -305,7 +305,7 @@ func _place_cards(canvas : Node2D) -> Array:
 		if !wanted.has(layer):
 			if is_instance_valid(_cards[layer]):
 				_cards[layer].queue_free()
-			if is_instance_valid(layer) and layer is raster_layer and layer.pixels_changed.is_connected(_on_repainted):
+			if is_instance_valid(layer) and layer.pixels_changed.is_connected(_on_repainted):
 				layer.pixels_changed.disconnect(_on_repainted)
 			_cards.erase(layer)
 	return cards

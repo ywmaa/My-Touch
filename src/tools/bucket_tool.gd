@@ -139,7 +139,7 @@ func _finish_fill(result : Dictionary, project : Project, start : Vector2i, colo
 		rect = rect.grow(p_grow)
 
 	var layer := ToolsManager.get_paint_layer()
-	if layer is raster_layer: # Pixels: the fill is drawn into the layer (it adds the undo step)
+	if layer.has_pixels(): # Pixels: the fill is drawn into the layer (it adds the undo step)
 		var center := Vector2(start - rect.position) if p_animate else Vector2.INF
 		await layer.apply_fill(mask, rect.position, color, p_grow, center)
 		BusyIndicator.end(self)

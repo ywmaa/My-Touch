@@ -74,4 +74,5 @@ func get_copy(_name: String = "copy"):
 		if !(get(property) is Callable):
 			layer.set(property, get(property))
 	layer.effect_graph = effect_graph.duplicate(true)
+	_copy_pixels_to(layer)
 	return layer

@@ -157,8 +157,8 @@ func _rebuild_light():
 	holder.add_child(light)
 	_apply()
 
-func _cookie_from_pixels(source : raster_layer) -> Texture2D:
-	var current : raster_layer = _cookie_source.get_ref() if _cookie_source else null
+func _cookie_from_pixels(source : base_layer) -> Texture2D:
+	var current : base_layer = _cookie_source.get_ref() if _cookie_source else null
 	if current != source:
 		if current and current.pixels_changed.is_connected(_queue_cookie_refresh):
 			current.pixels_changed.disconnect(_queue_cookie_refresh)
@@ -180,7 +180,7 @@ func _queue_cookie_refresh() -> void:
 ## Once per frame at most, however many changes landed.
 func _refresh_cookie() -> void:
 	_cookie_refresh_queued = false
-	var source : raster_layer = _cookie_source.get_ref() if _cookie_source else null
+	var source : base_layer = _cookie_source.get_ref() if _cookie_source else null
 	if source == null or _cookie_texture == null:
 		return
 	var image := source.get_image()
@@ -240,7 +240,7 @@ func _layer_renamed(old_name : String, new_name : String) -> void:
 func _point_texture() -> Texture2D:
 	if light_shape == E_SHAPE.LAYER:
 		var source := _pixel_layer_named(light_texture_layer)
-		if source is raster_layer:
+		if source and source.has_pixels():
 			return _cookie_from_pixels(source)
 		if source:
 			return source.get_normal_source_texture()
