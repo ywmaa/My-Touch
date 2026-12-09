@@ -562,6 +562,64 @@ func _shadow_ground_transform() -> Transform2D:
 	# Picture y grows downward: height above the base is -y
 	return Transform2D(Vector2(1, 0), Vector2(across, away), Vector2(-across * lift, lift - away * lift))
 
+
+# -----------------------------------------------------------------------
+#    Canvas gizmo: a symbol and handles over the canvas (lights), drawn and
+#    dragged by LightGizmos (UI/panels/graph/light_gizmos.gd)
+# -----------------------------------------------------------------------
+
+## The layer's gizmo over the canvas, in canvas pixels ({}: none). {symbol: "bulb", "sun", "spot" or
+## "light3d"; at: where the symbol is; color; handles: [{id, at, label}]; rings: [[center, radius]];
+## lines: [[from, to]]}. Handles show (and drag) only while the layer is selected; the symbol
+## always shows and drags the layer ("move"). [param per_pixel]: canvas pixels per screen pixel,
+## for parts sized on screen.
+func get_gizmo(_per_pixel : float) -> Dictionary:
+	return {}
+
+## A gizmo handle ([param id], "move" for the symbol) dragged to [param at] (canvas pixels).
+func drag_gizmo(id : String, at : Vector2, _per_pixel : float) -> void:
+	if id == "move":
+		position = parent_to_canvas().affine_inverse() * at
+
+## The properties gizmo drags change: one undo step puts them back.
+func get_gizmo_properties() -> Array:
+	return ["position"]
+
+## From the layer's parent space (where its position is) to the canvas.
+func parent_to_canvas() -> Transform2D:
+	var node := main_object as CanvasItem
+	if node == null or !node.is_inside_tree() or !(node.get_parent() is CanvasItem):
+		return Transform2D.IDENTITY
+	var canvas : Node = node.get_parent()
+	while canvas != null and !(canvas is Canvas):
+		canvas = canvas.get_parent()
+	if canvas == null:
+		return Transform2D.IDENTITY
+	return (canvas as Node2D).get_global_transform().affine_inverse() * (node.get_parent() as CanvasItem).get_global_transform()
+
+## The gimbal of a directional light: a circle (the horizon, [constant GIMBAL_RADIUS] screen pixels)
+## around [param center] with a handle where the light comes from: its angle across the canvas
+## ([param from_angle], radians, canvas y down), nearer the middle the higher it stands
+## ([param elevation], degrees: 90 in the middle).
+static func gimbal_gizmo(gizmo : Dictionary, center : Vector2, from_angle : float, elevation : float, per_pixel : float) -> void:
+	var radius := GIMBAL_RADIUS * per_pixel
+	var handle := center + Vector2.from_angle(from_angle) * cos(deg_to_rad(elevation)) * radius
+	gizmo.rings.append([center, radius])
+	gizmo.lines.append([handle, center])
+	gizmo.handles.append({id = "direction", at = handle, label = "from %d°, %d° high" % [roundi(fposmod(rad_to_deg(from_angle), 360.0)), roundi(elevation)]})
+
+## A gimbal handle dragged to [param at]: [from angle (radians), elevation (degrees)], or [] when
+## it's on the middle (no direction).
+static func gimbal_drag(center : Vector2, at : Vector2, per_pixel : float) -> Array:
+	var offset := at - center
+	var radius := GIMBAL_RADIUS * per_pixel
+	var elevation := rad_to_deg(acos(clampf(offset.length() / radius, 0.0, 1.0)))
+	if offset.length() < 0.001:
+		return []
+	return [offset.angle(), elevation]
+
+const GIMBAL_RADIUS := 60.0
+
 # -----------------------------------------------------------------------
 #    Normal map: another layer's pixels shade this one under lights
 #    (paint and image layers: see supports_normal_map)

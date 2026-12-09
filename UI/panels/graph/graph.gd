@@ -155,6 +155,7 @@ func _process(_delta):
 	_layout_rulers()
 	_place_show_toolbar_button()
 	_update_guides_view()
+	_update_light_gizmos()
 	if !ProjectsManager.current_project:
 		visible = false
 		return
@@ -489,6 +490,28 @@ func _draw_guides():
 			_guides_view.draw_line(Vector2(on_screen.x, 0), Vector2(on_screen.x, size.y), color, width)
 		else:
 			_guides_view.draw_line(Vector2(0, on_screen.y), Vector2(size.x, on_screen.y), color, width)
+
+## The lights' symbols and handles over this view (above the guides, under the rulers).
+var _light_gizmos : LightGizmos
+
+func _update_light_gizmos():
+	if _light_gizmos == null:
+		if _rulers.is_empty():
+			return
+		_light_gizmos = LightGizmos.new()
+		_light_gizmos.graph = self
+		var overlay : Control = _rulers[0].get_parent()
+		overlay.add_child(_light_gizmos)
+		overlay.move_child(_light_gizmos, 1 if _guides_view and _guides_view.get_parent() == overlay else 0)
+		mouse_exited.connect(_light_gizmos.clear_hover)
+	_light_gizmos.size = size
+	_light_gizmos.queue_redraw() # Lights move (commands, undo, the move tool) and the view pans
+
+## Takes presses on the lights' gizmos and their drags before the tools. True when it used the event.
+func handle_gizmo_input(event : InputEvent) -> bool:
+	if !visible or _light_gizmos == null or !(event is InputEventMouse) or _over_rulers(_view_position(event.position)):
+		return false
+	return _light_gizmos.handle_input(event, _view_position(event.position))
 
 func _update_guides_view():
 	if _guides_view == null:

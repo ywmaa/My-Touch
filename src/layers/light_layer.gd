@@ -278,6 +278,67 @@ func _apply():
 		point.texture_scale = light_range * 2.0 / maxf(longest, 1.0)
 	emit_changed()
 
+# -----------------------------------------------------------------------
+#    Gizmo: the light's symbol, range, height, direction and cone on the canvas
+# -----------------------------------------------------------------------
+
+## How long the height pole is per canvas pixel of height.
+const HEIGHT_POLE_SCALE := 1.0
+
+func get_gizmo(per_pixel : float) -> Dictionary:
+	var to_canvas := parent_to_canvas()
+	var center := to_canvas * position
+	var turn := to_canvas.get_rotation() + deg_to_rad(rotation)
+	var gizmo := {symbol = "bulb", at = center, color = light_color, handles = [], rings = [], lines = []}
+	if light_type == E_TYPE.DIRECTIONAL:
+		gizmo.symbol = "sun"
+		# It travels toward its rotation's +y: it comes from the other way
+		gimbal_gizmo(gizmo, center, Vector2(0, -1).rotated(turn).angle(), light_elevation, per_pixel)
+		return gizmo
+	if light_shape == E_SHAPE.SPOT:
+		gizmo.symbol = "spot"
+		var tip := center + Vector2.from_angle(turn) * light_range
+		var half := deg_to_rad(spot_angle) * 0.5
+		var edge := center + Vector2.from_angle(turn + half) * light_range
+		gizmo.lines.append_array([[center, tip], [center, edge], [center, center + Vector2.from_angle(turn - half) * light_range]])
+		gizmo.handles.append({id = "spot", at = tip, label = "range %d" % roundi(light_range)})
+		gizmo.handles.append({id = "spot_angle", at = edge, label = "cone %d°" % roundi(spot_angle)})
+	else:
+		gizmo.rings.append([center, light_range])
+		gizmo.handles.append({id = "range", at = center + Vector2.from_angle(turn - PI * 0.25) * light_range, label = "range %d" % roundi(light_range)})
+	var top := center + Vector2(0, -light_height * HEIGHT_POLE_SCALE)
+	gizmo.lines.append([center, top])
+	gizmo.handles.append({id = "height", at = top, label = "height %d" % roundi(light_height)})
+	return gizmo
+
+func drag_gizmo(id : String, at : Vector2, per_pixel : float) -> void:
+	var to_canvas := parent_to_canvas()
+	var center := to_canvas * position
+	var offset := at - center
+	match id:
+		"range":
+			light_range = maxf(roundf(offset.length()), 1.0)
+		"height":
+			light_height = maxf(roundf(-offset.y / HEIGHT_POLE_SCALE), 0.0)
+		"spot":
+			light_range = maxf(roundf(offset.length()), 1.0)
+			if offset.length() > 0.001:
+				rotation = rad_to_deg(offset.angle() - to_canvas.get_rotation())
+		"spot_angle":
+			var turn := to_canvas.get_rotation() + deg_to_rad(rotation)
+			spot_angle = roundf(rad_to_deg(absf(angle_difference(turn, offset.angle()))) * 2.0)
+		"direction":
+			var picked := gimbal_drag(center, at, per_pixel)
+			if !picked.is_empty():
+				light_elevation = roundf(clampf(picked[1], 0.0, 89.9))
+				# From picked[0]: it travels the other way, its rotation's +y
+				rotation = rad_to_deg(Vector2.from_angle(picked[0] + PI).angle() - PI * 0.5 - to_canvas.get_rotation())
+		_:
+			super.drag_gizmo(id, at, per_pixel)
+
+func get_gizmo_properties() -> Array:
+	return ["position", "rotation", "light_range", "light_height", "light_elevation", "spot_angle"]
+
 func get_copy(_name: String = "copy"):
 	var layer := light_layer.new()
 	layer.init(_name, parent_project, parent)

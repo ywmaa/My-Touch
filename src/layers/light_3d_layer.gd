@@ -9,6 +9,8 @@ class_name light_3d_layer
 ## receive). Everything that isn't a card is the backdrop (the background shows the shadows).
 ## The light is a point (where the layer is moved, at a height over the canvas) or a directional
 ## light (an angle across the canvas and an elevation). Layers above this one aren't affected.
+## Cards with a normal or height map (Lighting: Normal map) are shaded by it too: slopes turned
+## away from the light darken, those facing it brighten (Highlight); flat parts stay as they are.
 ##
 ## How: a small 3D scene of its own (one quad per card, textured with the layer's picture, alpha
 ## cut at half), rendered from straight in front with an orthographic camera into a viewport,
@@ -57,6 +59,12 @@ const CARD_SPACING := 4.0
 @export var shadow_tint : Color = Color(0.05, 0.05, 0.12, 0.6):
 	set(v):
 		shadow_tint = v
+		emit_changed()
+## The color slopes facing the light (with a normal or height map) brighten to; its alpha is how
+## much.
+@export var highlight : Color = Color(1.0, 0.95, 0.85, 0.5):
+	set(v):
+		highlight = v
 		emit_changed()
 ## How soft the shadows' edges are (the light's size): 0 sharp.
 @export var softness : float = 0.3:
@@ -148,7 +156,7 @@ func accepts_children() -> bool:
 func get_copy(_name : String = "copy"):
 	var layer := light_3d_layer.new()
 	layer.init(_name, parent_project, parent)
-	for k in ["light_kind", "light_position", "light_height", "light_angle", "light_elevation", "shadow_tint", "softness", "backdrop_distance", "backdrop", "opacity"]:
+	for k in ["light_kind", "light_position", "light_height", "light_angle", "light_elevation", "shadow_tint", "highlight", "softness", "backdrop_distance", "backdrop", "opacity"]:
 		layer.set(k, get(k))
 	return layer
 
@@ -230,6 +238,7 @@ func sync() -> void:
 	overlay.visible = true
 	overlay.scale = canvas_size / Vector2(render_size)
 	(overlay.material as ShaderMaterial).set_shader_parameter("tint", shadow_tint)
+	(overlay.material as ShaderMaterial).set_shader_parameter("highlight", highlight)
 	var cards := _place_cards(canvas)
 	_place_scene(canvas_size, cards)
 	var state := _state(canvas_size, cards)
@@ -264,7 +273,8 @@ func _place_cards(canvas : Node2D) -> Array:
 	for i in maxi(mine, 0):
 		var layer : base_layer = all[i]
 		var casts : bool = layer.cast_shadow and layer.shadow_mode == E_SHADOW_MODE.FROM_3D_LIGHT
-		if !(casts or layer.receive_shadows) or layer.main_object == null:
+		var normals : base_layer = layer._normal_map_source() if layer.supports_normal_map() else null
+		if !(casts or layer.receive_shadows or normals) or layer.main_object == null:
 			continue
 		if !(layer.main_object is CanvasItem) or !(layer.main_object as CanvasItem).is_visible_in_tree():
 			continue
@@ -284,6 +294,9 @@ func _place_cards(canvas : Node2D) -> Array:
 		var material := card.material_override as ShaderMaterial
 		material.set_shader_parameter("picture", source[0])
 		material.set_shader_parameter("receives", layer.receive_shadows)
+		layer._set_normal_uniforms(material, normals) # Shaded by its normal or height map, as 2D lights do
+		if normals is raster_layer and !normals.pixels_changed.is_connected(_on_repainted):
+			normals.pixels_changed.connect(_on_repainted)
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		card.transform = _card_transform(base_layer.shape_uv_to_canvas(source, canvas_inverse), z)
 		wanted[layer] = true
@@ -345,11 +358,14 @@ func _place_scene(canvas_size : Vector2, cards : Array) -> void:
 ## Everything a render depends on, to render again only when it changes.
 func _state(canvas_size : Vector2, cards : Array) -> Array:
 	var state : Array = [canvas_size, light_kind, light_position, light_height, light_angle, light_elevation,
-		softness, backdrop_distance, backdrop]
+		softness, backdrop_distance, backdrop, highlight]
 	for card in cards:
 		var layer : base_layer = card[0]
 		state.append_array([layer.get_instance_id(), (_cards[layer] as MeshInstance3D).transform,
 			(card[1][0] as Texture2D).get_rid(), layer.receive_shadows, layer.cast_shadow, layer.get_shape_signature()])
+		var normals : base_layer = layer._normal_map_source() if layer.supports_normal_map() else null
+		if normals:
+			state.append_array([normals.get_instance_id(), normals.uv_to_canvas(), layer.normal_map_kind, layer.height_strength])
 	return state
 
 ## Leaves the canvas (removed, project closed): its viewport stops and leaves too.
@@ -378,6 +394,40 @@ class _Holder extends Node2D:
 			layer._left_canvas()
 
 # -----------------------------------------------------------------------
+#    Gizmo: the light's symbol, height (point) or direction (directional)
+# -----------------------------------------------------------------------
+
+## How long the height pole is per canvas pixel of height (heights are big here).
+const HEIGHT_POLE_SCALE := 0.25
+
+func get_gizmo(per_pixel : float) -> Dictionary:
+	var center := parent_to_canvas() * light_position
+	var gizmo := {symbol = "light3d", at = center, color = Color(1.0, 0.9, 0.6), handles = [], rings = [], lines = []}
+	if light_kind == E_KIND.DIRECTIONAL:
+		gimbal_gizmo(gizmo, center, deg_to_rad(light_angle), light_elevation, per_pixel)
+	else:
+		var top := center + Vector2(0, -light_height * HEIGHT_POLE_SCALE)
+		gizmo.lines.append([center, top])
+		gizmo.handles.append({id = "height", at = top, label = "height %d" % roundi(light_height)})
+	return gizmo
+
+func drag_gizmo(id : String, at : Vector2, per_pixel : float) -> void:
+	var center := parent_to_canvas() * light_position
+	match id:
+		"height":
+			light_height = maxf(roundf((center.y - at.y) / HEIGHT_POLE_SCALE), 1.0)
+		"direction":
+			var picked := gimbal_drag(center, at, per_pixel)
+			if !picked.is_empty():
+				light_angle = roundf(fposmod(rad_to_deg(picked[0]), 360.0))
+				light_elevation = roundf(clampf(picked[1], 1.0, 90.0))
+		_:
+			super.drag_gizmo(id, at, per_pixel)
+
+func get_gizmo_properties() -> Array:
+	return ["light_position", "light_height", "light_angle", "light_elevation"]
+
+# -----------------------------------------------------------------------
 #                                Inspector
 # -----------------------------------------------------------------------
 
@@ -391,6 +441,7 @@ func get_inspector_properties() -> Array:
 		view[1]["light_angle:minvalue:0:maxvalue:360:step:1"] = "3D Light"
 		view[1]["light_elevation:minvalue:1:maxvalue:90:step:1"] = "3D Light"
 	view[1]["shadow_tint"] = "3D Light"
+	view[1]["highlight"] = "3D Light"
 	view[1]["softness:minvalue:0.0:maxvalue:1.0:step:0.01"] = "3D Light"
 	view[1]["backdrop_distance:minvalue:0:maxvalue:2000:step:1"] = "3D Light"
 	view[1]["backdrop"] = "3D Light"
@@ -405,6 +456,7 @@ func get_property_descriptions() -> Dictionary:
 		"light_angle": "where the directional light comes from across the canvas, degrees: 0 from the right, 90 from below, 180 from the left, 270 from above",
 		"light_elevation": "how high the directional light stands over the canvas, degrees (90: straight from the viewer; low: long shadows)",
 		"shadow_tint": "the shadows' color; its alpha is how dark they are",
+		"highlight": "the color that slopes facing the light brighten to, on layers with a normal or height map (Lighting: Normal map); its alpha is how much",
 		"softness": "how soft the shadows' edges are (the light's size), 0 sharp to 1 very soft",
 		"backdrop_distance": "how far in front of the backdrop the layers at depth 0 stand, canvas pixels (farther: shadows fall farther away). Each layer's Depth adds to it",
 		"backdrop": "the backdrop behind the layers shows shadows (off: only layers set to receive shadows do)",

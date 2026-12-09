@@ -239,9 +239,21 @@ Every layer gets an **Effect type**: 2D or 3D.
   - A flat card can't shadow itself: in the shadow pass the cards stand 3 px farther back
     (`IN_SHADOW_PASS`), else the coarse shadow map draws rings on cards that cast and receive.
   - Works in Compatibility (the Web) too; soft point-light shadows are hard-edged there.
+  - ✅ Normal and height maps (requested 2026-12-09): a card with one (Lighting: Normal map) is
+    shaded by the 3D light as 2D lights shade it: slopes turned away darken, those facing the
+    light brighten (the light's Highlight color); flat parts stay as they are.
   - Limits: shadows only (no 3D shading of the cards); cards are the layers' flat pictures, so
     lifted layers (Depth) don't tilt; the 3D render is at most 2048 px on its longest side.
   - ⬜ To check on the phone: the cost of a render after each change on the Mobile renderer.
+
+- ✅ **Light gizmos on the canvas** (requested 2026-12-09), as in game engines and Blender: every
+  visible light layer shows a symbol (a bulb, a sun for directional lights, a cone for spots,
+  "3D" for the 3D light); drag it to move the light, a click selects it. The selected lights show
+  handles: a point light's range ring and height pole, a spot's direction and length and its
+  cone's width, and for directional lights (2D and 3D) a gimbal: the handle is where the light
+  comes from, nearer the middle the higher it stands. The value shows by the handle. Each drag
+  is one undo step. Preferences: "Show the lights' symbols and handles on the canvas". Drawn
+  over the view, never exported; lights no longer show their big bounds outline.
 
 ## Phase 6: app features
 

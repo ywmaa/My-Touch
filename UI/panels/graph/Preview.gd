@@ -60,6 +60,8 @@ func draw_selection_highlight():
 func draw_layer_outline(layer: base_layer, color: Color, width: float):
 	if ToolsManager.is_paintable(layer) and !mt_globals.get_config("show_paint_layer_borders"):
 		return # Paint layers usually cover the whole canvas: their border is just the canvas edge
+	if LightGizmos.shown() and !layer.get_gizmo(1.0).is_empty():
+		return # Lights show their gizmo instead (their bounds are their range, or the whole canvas)
 	var node := layer.main_object as CanvasItem
 	if node == null or !node.is_inside_tree() or !node.is_visible_in_tree():
 		return
@@ -145,6 +147,8 @@ func is_layer_visible(layer: base_layer) -> bool:
 func _input(event):
 	var graph = get_parent().get_parent().get_parent()
 	if graph.handle_guides_input(event): # Rulers and guides take their own clicks and drags
+		return
+	if graph.handle_gizmo_input(event): # So do the lights' symbols and handles
 		return
 	if !graph.visible or graph.has_focus == false:
 		return

@@ -109,6 +109,11 @@ layout_mode = 2
 text = "Show the X / Y axis lines while moving or scaling a layer"
 config_variable = "show_transform_axes"
 
+[node name="ShowLightGizmos" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+text = "Show the lights' symbols and handles on the canvas"
+config_variable = "show_light_gizmos"
+
 [node name="ProjectTabs" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
 layout_mode = 2
 text = "Open several projects in tabs"

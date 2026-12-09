@@ -76,6 +76,7 @@ const DEFAULT_CONFIG = {
 	project_tabs = true, # Off by default on phones, see default_config()
 	show_node_timings = true,
 	show_transform_axes = true, # The red and green axis lines while moving or scaling a layer
+	show_light_gizmos = true, # Light layers' symbols and handles over the canvas
 }
 
 
