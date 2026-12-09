@@ -389,14 +389,14 @@ func _make_input_row(graph : Dictionary, id : int, input : Dictionary, linked : 
 		options.focus_mode = FOCUS_NONE
 		options.item_selected.connect(func(i): _set_value(id, input.name, i))
 		editor = options
-	elif input.type == EffectGraph.LAYER_REF: # The project's selection layers
+	elif input.type == EffectGraph.LAYER_REF: # The project's layers (only selection layers, or those with a picture)
 		var options := OptionButton.new()
 		options.add_item("(none)")
 		var choices : Array = []
 		var project : Project = _layer.parent_project if _layer else null
 		if project:
 			choices = project._all_layers(project.layers_container.layers) \
-				.filter(func(l): return l is selection_layer).map(func(l): return l.name)
+				.filter(func(l): return l is selection_layer if input.get("layers", "") == "selection" else (l != _layer and l.has_picture())).map(func(l): return l.name)
 		if str(value) != "" and !choices.has(str(value)):
 			choices.append(str(value)) # Picked, but gone: still shown
 		for choice in choices:

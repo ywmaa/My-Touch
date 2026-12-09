@@ -108,14 +108,13 @@ func _lut(id : int, curves) -> ImageTexture:
 static var _shaders := {} # code -> Shader: layers with the same kind of graph share them
 
 # -----------------------------------------------------------------------
-#        Selection Mask nodes: other layers' boundaries, followed every frame
+#   Selection Mask and Layer nodes: other layers' boundaries and pictures, followed every frame
 # -----------------------------------------------------------------------
 
-## The Selection Mask nodes of the current shader: {node id: selection layer name}.
+## The nodes of the current shader reading other layers: {node id: [node type, layer name]}.
 var _masks := {}
 
-## Follows the selection layers every frame while the graph reads some: they may move, or get a
-## new boundary.
+## Follows the layers the graph reads every frame: they may move, get a new boundary or picture.
 func _follow_masks() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:
@@ -131,7 +130,7 @@ func _sync_masks() -> void:
 		return
 	var material := group.material as ShaderMaterial
 	for id in _masks:
-		var values := mask_uniforms(layer, id, _masks[id])
+		var values := picture_uniforms(layer, id, _masks[id][1]) if _masks[id][0] == "layer_picture" else mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
 			material.set_shader_parameter(uniform, values[uniform])
 
@@ -149,6 +148,28 @@ static func mask_uniforms(owner : base_layer, id : int, layer_name : String) -> 
 		return {prefix + "_on": false}
 	var to_uv : Transform2D = source.canvas_to_mask_uv()
 	return {prefix: source.mask_texture, prefix + "_on": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
+## The uniforms of a Layer node (id) reading the layer [param layer_name] of [param owner]'s project:
+## its picture, whether premultiplied, and from canvas pixels to the picture's UV.
+static func picture_uniforms(owner : base_layer, id : int, layer_name : String) -> Dictionary:
+	var prefix := "u%d_pic" % id
+	var source : Array = []
+	if owner and owner.parent_project and layer_name != "":
+		for other in owner.parent_project._all_layers(owner.parent_project.layers_container.layers):
+			if other.name == layer_name and other.has_picture():
+				source = other.get_picture_source()
+				break
+	if source.is_empty() or !(source[1] as Node).is_inside_tree():
+		return {prefix + "_on": false}
+	var to_uv := base_layer.shape_uv_to_canvas(source, _canvas_inverse(source[1])).affine_inverse()
+	return {prefix: source[0], prefix + "_on": true, prefix + "_premul": source[2], prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
+## The canvas node's global transform above [param node], inverted (canvas space: the effect groups').
+static func _canvas_inverse(node : Node) -> Transform2D:
+	var above : Node = node
+	while above != null and !(above is Canvas):
+		above = above.get_parent()
+	return (above as Node2D).get_global_transform().affine_inverse() if above is Node2D else Transform2D.IDENTITY
 
 static func _shader(code : String) -> Shader:
 	if !_shaders.has(code):
@@ -209,8 +230,19 @@ func _build(graph : Dictionary) -> Dictionary:
 			if int(EffectGraph.value_of(graph, id, "area")) == 1:
 				code += " {o.mask} = 1.0 - {o.mask};"
 			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
-			masks[id] = layer_name
+			masks[id] = ["selection_mask", layer_name]
 			uniforms.merge(mask_uniforms(layer, id, layer_name), true)
+		elif node.type == "layer_picture":
+			var prefix := "u%d_pic" % id
+			declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
+			declarations.append("uniform bool %s_on = false;" % prefix)
+			declarations.append("uniform bool %s_premul = true;" % prefix)
+			for suffix in ["_x", "_y", "_o"]:
+				declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
+			code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); {o.alpha} = {t}.a; {o.color} = {t}.a > 0.0001 ? {t}.rgb / {t}.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix]
+			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
+			masks[id] = ["layer_picture", layer_name]
+			uniforms.merge(picture_uniforms(layer, id, layer_name), true)
 		elif node.type == "math":
 			var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
 			code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
@@ -289,6 +321,7 @@ func _build(graph : Dictionary) -> Dictionary:
 			"}",
 		])
 	if !masks.is_empty():
+		# (Selection Mask and Layer nodes)
 		# Where the pixel is on the canvas: the group's own space is the canvas's (it stands where
 		# the layer's node was, with no transform of its own)
 		lines.append_array([
@@ -299,6 +332,15 @@ func _build(graph : Dictionary) -> Dictionary:
 			"	vec2 uv = x * at.x + y * at.y + o;",
 			"	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { return 0.0; }",
 			"	return texture(mask, uv).r;",
+			"}",
+		])
+		lines.append_array([
+			"vec4 picture_at(sampler2D picture, bool on, bool premul, vec2 x, vec2 y, vec2 o, vec2 at) {",
+			"	if (!on) { return vec4(0.0); }",
+			"	vec2 uv = x * at.x + y * at.y + o;",
+			"	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { return vec4(0.0); }",
+			"	vec4 p = texture(picture, uv);",
+			"	return premul ? p : vec4(p.rgb * p.a, p.a);",
 			"}",
 		])
 	lines.append("void fragment() {")

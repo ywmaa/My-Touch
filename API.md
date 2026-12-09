@@ -90,6 +90,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `value` (Value): a number to connect to other nodes. In: `value` (float, setting). Out: `value` (float)
 - `color_value` (Color): a color to connect to other nodes. In: `color` (color, setting). Out: `color` (color)
 - `selection_mask` (Selection Mask): a selection layer's boundary as a number for each pixel: 1 inside, 0 outside (soft at its edges). Connect it to a Mix node's factor to apply effects only inside a selection. In: `layer` (layer name, setting), `area` (enum, setting). Out: `mask` (float)
+- `layer_picture` (Layer): another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here. In: `layer` (layer name, setting). Out: `color` (color), `alpha` (float)
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 
@@ -679,7 +680,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / separate_rgb / combine_rgb | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / separate_rgb / combine_rgb | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 

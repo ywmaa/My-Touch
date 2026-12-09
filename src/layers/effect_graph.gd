@@ -21,7 +21,8 @@ const FLOAT := "float"
 const CURVES := "curves" # A LayerCurves value (a setting, not a port)
 const ENUM := "enum" # An option index (a setting)
 const COLOR_SETTING := "color_setting" # A Color (a setting)
-const LAYER_REF := "layer_ref" # Another layer's name (a setting, e.g. a selection layer)
+const LAYER_REF := "layer_ref" # Another layer's name (a setting, e.g. a selection layer). Its input's "layers":
+## "selection" lists only selection layers in the Node Editor, else every layer with a picture.
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -114,10 +115,14 @@ const TYPES := {
 		outputs = [["color", COLOR]], code = "{o.color} = {u.color};",
 		desc = "a color to connect to other nodes"},
 	"selection_mask": {label = "Selection Mask", category = "Input",
-		inputs = [{name = "layer", type = LAYER_REF, value = "", desc = "the selection layer whose boundary to use (where it is now: it follows the layer when moved)"},
+		inputs = [{name = "layer", type = LAYER_REF, value = "", layers = "selection", desc = "the selection layer whose boundary to use (where it is now: it follows the layer when moved)"},
 			{name = "area", type = ENUM, value = 0, options = ["Inside", "Outside"], desc = "1 inside the boundary (0 outside), or the other way around"}],
 		outputs = [["mask", FLOAT]], code = "", # Made from the layer (see LayerEffects)
 		desc = "a selection layer's boundary as a number for each pixel: 1 inside, 0 outside (soft at its edges). Connect it to a Mix node's factor to apply effects only inside a selection"},
+	"layer_picture": {label = "Layer", category = "Input",
+		inputs = [{name = "layer", type = LAYER_REF, value = "", desc = "the layer whose picture to read (where it is now: it follows the layer when moved; its own effects aren't applied; it can be hidden)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Made from the layer (see LayerEffects)
+		desc = "another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],

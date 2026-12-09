@@ -779,12 +779,21 @@ Canvas:
   - Limits: a hole inside a layer group with effects only cuts within that group; the Selection
     Mask node reads canvas positions from where the layer's effect group stands, so on a layer
     inside another layer it's off by the parent's transform.
-- ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
-  its properties connected to the layer's input node, so the inspector looks the same as today:
-  - a paint layer is a PNG image node, with its position and transform as inputs;
-  - a text layer is a Text node whose inputs are the layer's inputs;
-  - and so on for the other kinds.
-  A redesign of the program's internals: after the post-processing nodes work.
+- 🚧 **Nodes behind every layer** (incremental, chosen 2026-12-09). In the end each layer kind
+  is a node set up by default, its properties connected to the layer's input node, so the
+  inspector looks the same as today (a paint layer an image node with its transform as inputs, a
+  text layer a Text node...). Growing the graph around today's layers first:
+  - ✅ **Layer node** (2026-12-09, Node Editor > Input > Layer, `layer_picture`): another layer's
+    picture (color and alpha) at each pixel, where that layer is now (it follows moves, turns,
+    scales and renames). Without that layer's own effects. It can be hidden: then it shows only
+    through the node. Works for every layer with a picture: paint, image, selection copies,
+    and layers drawn by nodes (vector, text, gradient: through the same drawing their shadows use,
+    kept while a node reads it, redrawn a few times a second when they change). `layer.graph_set
+    ... setting=layer value=<name>`.
+  - ⬜ Blur anywhere in a chain (today it reads the layer's picture, so it only starts one).
+  - ⬜ Layers inside a layer with effects keep their own effects.
+  - ⬜ Post-process layers inside the layers tree (today only at the top level).
+  - ⬜ A first layer kind (text) with a node behind it, as a trial before the others.
 
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)

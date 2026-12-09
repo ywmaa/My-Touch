@@ -297,6 +297,30 @@ func get_shape_signature():
 	return null
 
 var _shape_snapshot : ShapeSnapshot
+## When a Layer node last read the picture (frames): the shape's drawing stays while they do.
+var _picture_read_frame := -1000
+
+## The layer's picture for nodes reading it (the Layer node): [texture, the sprite placing it, whether
+## its colors are premultiplied], [] when it has none (yet). Without the layer's effects.
+func get_picture_source() -> Array:
+	if uses_shape_snapshot(): # Drawn by nodes: a drawing of them (also when it casts no shadow)
+		_picture_read_frame = Engine.get_process_frames()
+		if !is_instance_valid(_shape_snapshot):
+			_shape_snapshot = ShapeSnapshot.new(self)
+		var drawn : Array = _shape_snapshot.source()
+		return [drawn[0], drawn[1], true] if !drawn.is_empty() else []
+	var source := get_shadow_source()
+	if source.is_empty() or source[0] == null:
+		return []
+	return [source[0], source[1], picture_is_premultiplied()]
+
+## Whether get_picture_source's texture has premultiplied colors (viewport drawings do, image files don't).
+func picture_is_premultiplied() -> bool:
+	return true
+
+## Whether the layer has a picture other layers' nodes can read (lights and effect layers don't).
+func has_picture() -> bool:
+	return !(type in [LAYER_TYPE.LIGHT, LAYER_TYPE.POST_PROCESS, LAYER_TYPE.REFERENCE, LAYER_TYPE.LIGHT_3D])
 
 ## Forgets the shape's bounds: call when the pixels changed.
 func shadow_content_changed():
@@ -307,7 +331,8 @@ func shadow_content_changed():
 func update_shadow():
 	var source := get_shadow_source() # [texture, sprite drawing it, parent node for the shadow]
 	_update_occluders(source)
-	if !cast_shadow and !receive_shadows and is_instance_valid(_shape_snapshot): # Not needed: no drawing of the shape either
+	var read_lately := Engine.get_process_frames() - _picture_read_frame < 30 # By a Layer node (get_picture_source)
+	if !cast_shadow and !receive_shadows and !read_lately and is_instance_valid(_shape_snapshot): # Not needed: no drawing of the shape either
 		_shape_snapshot.queue_free()
 		_shape_snapshot = null
 	if !cast_shadow or shadow_mode != E_SHADOW_MODE.FAKE or source.is_empty() or source[0] == null:

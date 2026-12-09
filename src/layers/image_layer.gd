@@ -80,5 +80,8 @@ func get_property_descriptions() -> Dictionary:
 func get_shadow_source() -> Array:
 	return [image.texture, image, image] if image and image.texture else []
 
+func picture_is_premultiplied() -> bool:
+	return false # An image file's colors
+
 func get_thumbnail() -> Texture2D:
 	return texture if texture and texture.get_width() > 0 else null
