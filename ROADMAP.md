@@ -223,18 +223,25 @@ Every layer gets an **Effect type**: 2D or 3D.
   light layers shade it, unpainted parts are flat. Image layers too, and the normal map can be an
   image layer: import a normal map image, hide it, pick it. The map is placed where its layer is
   on the canvas (moved, rotated, scaled, grown paint layers line up), followed every frame.
-- ⬜ **Real 3D shadows on a backdrop** (requested 2026-12-09): a third option next to the 2D light
-  shadows and the fake 2D / 3D shadow effects. A **3D light** (position in 3D: over the canvas,
-  at a height) lights every layer as a flat card standing at its depth in front of a **backdrop
-  plane** behind them that covers the canvas (a paper diorama). Cards cast shadows on the
-  backdrop and on the cards behind them, and receive shadows too (when switched on). The
-  existing 3D effect stands layers upright on a floor; this one keeps them facing the viewer,
-  with the backdrop parallel to the canvas.
-  - Likely a 3D scene rendered next to the canvas: each layer's picture on a quad at its depth,
-    the backdrop a big quad behind, a DirectionalLight3D / OmniLight3D with shadows; the result
-    (shadows only, or shadows and lighting) composited under / over the 2D layers.
-  - To check: shadow quality and cost on the phone (Mobile renderer) and the Web
-    (Compatibility: 3D shadows work there too, with fewer options).
+- ✅ **Real 3D shadows on a backdrop** (requested 2026-12-09, done 2026-12-09): a third option next
+  to the 2D light shadows and the fake 2D / 3D shadow effects. A **3D Light layer** (Add Layer menu,
+  `layer.add type=LIGHT_3D`) lights the layers below it as flat cards standing in front of a
+  **backdrop** that covers the canvas (a paper diorama). A layer is a card when its shadow mode
+  is **3D light** (Shadow: Cast shadow) or it **receives shadows**. Cards cast shadows on the
+  backdrop and on the cards behind them that receive. Distance from the backdrop: the light's
+  *Backdrop distance* plus the layer's *Depth*.
+  - Point light (moved with the move tool, plus a height) or directional (angle, elevation);
+    shadow tint, softness, backdrop on/off, opacity. Example: "3D light: paper cutouts".
+  - How: a small 3D scene of its own in a SubViewport (one quad per card with the layer's
+    picture, alpha cut at half; an orthographic camera from the front). It renders how lit each
+    pixel is, and the layer draws that as tinted shadows. It renders only when something changes:
+    light settings, a card moved, repainted or reshaped (2–4 frames after a change, 0 while idle).
+  - A flat card can't shadow itself: in the shadow pass the cards stand 3 px farther back
+    (`IN_SHADOW_PASS`), else the coarse shadow map draws rings on cards that cast and receive.
+  - Works in Compatibility (the Web) too; soft point-light shadows are hard-edged there.
+  - Limits: shadows only (no 3D shading of the cards); cards are the layers' flat pictures, so
+    lifted layers (Depth) don't tilt; the 3D render is at most 2048 px on its longest side.
+  - ⬜ To check on the phone: the cost of a render after each change on the Mobile renderer.
 
 ## Phase 6: app features
 
@@ -315,6 +322,9 @@ Foundation:
     step. Each project records into a temporary history while the script runs, then the whole
     of it becomes one action (Godot's nested actions only apply at the outer commit, which
     breaks commands building on the previous one). The steps still count as work for drafts.
+  - ✅ `edit.undo` / `edit.redo` inside a script undo the script's own steps first, then reach the
+    real history (the steps so far become one first); `history.jump` always does (fixed
+    2026-12-09: before, they only saw the script's empty temporary history: "Nothing to undo").
   - ✅ Adding a layer (Add menu and `layer.add`) is an undo step; undoing a delete puts the layer
     back where it was.
   - ✅ Importing or pasting an image is an undo step (`layer.convert_to_raster` already was).

@@ -1,7 +1,7 @@
 extends Resource
 class_name base_layer
 
-enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE} # Only append, saved projects store the index
+enum LAYER_TYPE {BRUSH, IMAGE, PROJECT, MASK, TEXT, LIGHT, POST_PROCESS, BASE, GRADIENT, RASTER, REFERENCE, LIGHT_3D} # Only append, saved projects store the index
 
 var parent_project : Project:
 	set(v):
@@ -357,7 +357,7 @@ func _shadow_inspector_properties(view : Array) -> void:
 	view[1]["cast_shadow"] = "Shadow"
 	view[1]["receive_shadows"] = "Shadow"
 	if cast_shadow:
-		view[1]["shadow_mode,Fake (no light),From lights"] = "Shadow"
+		view[1]["shadow_mode,Fake (no light),From lights,3D light"] = "Shadow"
 	if cast_shadow and shadow_mode == E_SHADOW_MODE.FAKE:
 		view[1]["shadow_effect,2D (shape),3D (light)"] = "Shadow"
 		view[1]["shadow_color"] = "Shadow"
@@ -376,9 +376,10 @@ func _shadow_inspector_properties(view : Array) -> void:
 #      Shadows from light layers: the opaque pixels block the lights
 # -----------------------------------------------------------------------
 
-enum E_SHADOW_MODE { FAKE, FROM_LIGHTS }
+enum E_SHADOW_MODE { FAKE, FROM_LIGHTS, FROM_3D_LIGHT } # Only append
 ## Fake: a silhouette laid on the ground, no light needed. From lights: blocks light layers
-## (their shadows), built from the layer's opaque pixels.
+## (their shadows), built from the layer's opaque pixels. 3D light: a card in front of a backdrop,
+## lit by 3D light layers above it (light_3d_layer).
 @export var shadow_mode : E_SHADOW_MODE = E_SHADOW_MODE.FAKE:
 	set(v):
 		shadow_mode = v

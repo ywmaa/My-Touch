@@ -304,6 +304,7 @@ func create_add_context_menu(pos: Vector2 = get_global_mouse_position()):
 	context_menu.add_item("Vector Brush Layer", 3)
 	context_menu.add_item("Gradient Layer", 7)
 	context_menu.add_item("Light Layer", 9)
+	context_menu.add_item("3D Light Layer (real shadows on a backdrop)", 11)
 	context_menu.add_item("Post-process Layer (effects on the layers below)", 10)
 	context_menu.add_separator()
 	context_menu.add_item("Text Layer", 5)
@@ -327,7 +328,7 @@ func add_context_menu_item_pressed(id: int):
 	_add_layer_from_menu(id)
 	# New layers made right here are one undo step each (imports finish later, on their own), and
 	# the new one is selected, as the Layers panel's + button does
-	if container and id in [3, 5, 6, 7, 8, 9, 10]:
+	if container and id in [3, 5, 6, 7, 8, 9, 10, 11]:
 		for layer in container.layers:
 			if !before.has(layer):
 				container.record_added_layer(layer)
@@ -367,6 +368,10 @@ func _add_layer_from_menu(id: int):
 			if !ProjectsManager.current_project:
 				return
 			gradient_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+		11: # 3D light layer
+			if !ProjectsManager.current_project:
+				return
+			light_3d_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		9: # light layer
 			if !ProjectsManager.current_project:
 				return

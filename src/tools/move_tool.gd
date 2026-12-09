@@ -72,7 +72,13 @@ func draw_preview(image_view : CanvasItem, _mouse_position : Vector2i):
 		return
 	if ToolsManager.current_project.layers_container.selected_layers.is_empty():
 		return
-	axis_position = ToolsManager.current_project.layers_container.selected_layers[0].main_object.global_position
+	# From the layer's position: some layers' nodes stay put while the position moves something
+	# else (the 3D light layer's holder covers the canvas, its position is the light's)
+	var layer : base_layer = ToolsManager.current_project.layers_container.selected_layers[0]
+	var node : Node2D = layer.main_object as Node2D
+	if node == null:
+		return
+	axis_position = (node.get_parent() as Node2D).global_transform * layer.position if node.get_parent() is Node2D else node.global_position
 	# Draw Axis (unless turned off in Preferences)
 	if !mt_globals.get_config("show_transform_axes"):
 		return

@@ -152,6 +152,39 @@ layer.set layer=lamp position=200,240 light_range=650 energy=1.3 light_color=#ff
 layer.select layer=lamp
 """
 
+const LIGHT_3D_SHADOWS := """
+# title: 3D light: paper cutouts
+# description: A 3D light layer ("sun") turns the layers below it into flat cards standing in front of a backdrop, like a paper diorama: their shadows fall on the backdrop, and on the cards behind them that receive shadows (the hill). The shapes' Depth stands them farther from the backdrop (longer shadows). Move "sun" with the move tool, or switch it to Directional in the Properties panel.
+project.new width=800 height=500 name="Example - 3D light"
+
+layer.add type=GRADIENT name=sky
+layer.set layer=sky color_ramp="0:#a8d0e6 1:#f3e9d2" start_point=400,0 end_point=400,500
+
+layer.add type=RASTER name=hill
+selection.ellipse x=-150 y=330 width=1100 height=400
+selection.fill color=#7fa36b
+selection.none
+layer.set layer=hill cast_shadow=true shadow_mode="3D light" receive_shadows=true
+
+layer.add type=RASTER name=tree
+selection.rect x=250 y=230 width=24 height=130
+selection.ellipse x=200 y=140 width=124 height=120 mode=add
+selection.fill color=#3d6b45
+selection.none
+layer.set layer=tree cast_shadow=true shadow_mode="3D light" use_depth=true depth=50
+
+layer.add type=RASTER name=house
+selection.rect x=480 y=250 width=130 height=110
+selection.polygon points="470,255 545,190 620,255" mode=add
+selection.fill color=#c8553d
+selection.none
+layer.set layer=house cast_shadow=true shadow_mode="3D light" receive_shadows=true use_depth=true depth=20
+
+layer.add type=LIGHT_3D name=sun
+layer.set layer=sun position=120,60 light_height=700 softness=0.4 backdrop_distance=80
+layer.select layer=sun
+"""
+
 const SCRIPT_SPIRAL := """
 # title: Script loops: a sunflower spiral
 # description: Built by a script with a loop and math instead of one command per dot: each dot turns by the golden angle and moves out a little, its size and color changing along the way. Read it with File > Examples (or example.list) to learn the script language: set, for, {expressions}.
@@ -268,7 +301,7 @@ layer.graph_connect layer="gray inside the area" from=selection_mask.mask to=mix
 layer.graph_connect layer="gray inside the area" from=mix.color to=output.color
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SELECTION_LAYERS, SCRIPT_SPIRAL]
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SELECTION_LAYERS, LIGHT_3D_SHADOWS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")
