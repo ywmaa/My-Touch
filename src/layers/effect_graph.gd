@@ -165,6 +165,12 @@ const TYPES := {
 			{name = "b", type = FLOAT, value = 0.0, min = 0.0, max = 1.0, step = 0.01}],
 		outputs = [["color", COLOR]], code = "{o.color} = vec3({i.r}, {i.g}, {i.b});",
 		desc = "a color from red, green and blue numbers"},
+	"color_ramp": {label = "Color Ramp", category = "Convert", chain = "fac", main = "ramp",
+		inputs = [{name = "fac", type = FLOAT, value = 0.5, min = 0.0, max = 1.0, step = 0.01, desc = "where on the ramp, 0 to 1 (a color linked here gives its brightness)"},
+			{name = "ramp", type = GRADIENT, value = "0:#000000 1:#ffffff", desc = "the colors along the ramp, as text: \"0:#000000 0.5:#ff0000 1:#ffffff\" (offset:color stops; first word linear, constant or smooth)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]],
+		code = "vec4 {t} = texture({u.ramp}, vec2(clamp({i.fac}, 0.0, 1.0), 0.5)); {o.color} = {t}.rgb; {o.alpha} = {t}.a;",
+		desc = "a color for a number, from a color ramp, like Blender's: 0 gives the first stop's color, 1 the last. Added as an effect it's a gradient map: the picture's brightness picks the colors (its alpha output is the ramp's alpha; the layer's alpha stays)"},
 }
 
 ## The types "Add effect" (Properties panel, layer.effect_add) can put in the chain.

@@ -877,6 +877,9 @@ Canvas:
       and all built-in examples render the same).
     - Also fixed: a switched-off node passed on the layer's alpha instead of its own alpha input
       (switching off a Blur after a template's node hid the picture).
+    - **Color Ramp node** (Convert > Color Ramp, `color_ramp`), like Blender's: a number (fac) to a
+      color and alpha from a ramp. Added as an effect it's a gradient map (the picture's brightness
+      picks the colors): `layer.effect_add type=color_ramp value="0:#1d3557 1:#f1faee"`.
     - Limits: Erase works only while drawn directly (through effects the gradient is drawn); a
       gradient layer with effects casts no shadow (its node only marks the area then).
 
