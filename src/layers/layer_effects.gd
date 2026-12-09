@@ -138,6 +138,7 @@ func _sync_masks() -> void:
 			"layer_picture": values = picture_uniforms(layer, id, _masks[id][1])
 			"text": values = _text_uniforms(id)
 			"gradient": values = _gradient_uniforms(id)
+			"image": values = _image_uniforms(id)
 			_: values = mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
 			material.set_shader_parameter(uniform, values[uniform])
@@ -236,6 +237,26 @@ func _text_uniforms(id : int) -> Dictionary:
 	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, source.size(), 0.0, offset)
 	var to_uv := placed.affine_inverse()
 	return {prefix: source.texture(), prefix + "_on": true, prefix + "_premul": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
+## The Image nodes' pictures while the shader uses them: {node id: texture} (kept alive here).
+var _images := {}
+
+## An Image node's uniforms (the same as a Layer node's): its file's picture, and from canvas pixels
+## to its UV: the image's center at the node's offset from the layer's origin, along the layer's axes.
+func _image_uniforms(id : int) -> Dictionary:
+	var prefix := "u%d_pic" % id
+	var graph : Dictionary = layer.effect_graph
+	var texture := image_layer.texture_for(layer.parent_project, str(EffectGraph.value_of(graph, id, "image")))
+	var node := layer.main_object as CanvasItem
+	if texture == null or node == null or !node.is_inside_tree():
+		_images.erase(id)
+		return {prefix + "_on": false}
+	_images[id] = texture
+	var size := Vector2(texture.get_size())
+	var center := Vector2(float(EffectGraph.value_of(graph, id, "offset_x")), float(EffectGraph.value_of(graph, id, "offset_y")))
+	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, size, 0.0, center - size * 0.5)
+	var to_uv := placed.affine_inverse()
+	return {prefix: texture, prefix + "_on": true, prefix + "_premul": false, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
 
 ## Gradient nodes' color ramps baked into textures: {node id: [ramp text, texture]}.
 var _ramps := {}
@@ -436,7 +457,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 		masks[id] = ["selection_mask", layer_name]
 		uniforms.merge(mask_uniforms(layer, id, layer_name), true)
-	elif node.type == "layer_picture" or node.type == "text":
+	elif node.type in ["layer_picture", "text", "image"]:
 		var prefix := "u%d_pic" % id
 		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
 		declarations.append("uniform bool %s_on = false;" % prefix)
@@ -451,6 +472,11 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 			ctx.texts[id] = true
 			masks[id] = ["text", ""]
 			uniforms.merge(_text_uniforms(id), true)
+		elif node.type == "image":
+			# The image over what comes in, or under it (straight colors from the file)
+			code = "vec4 {t} = picture_at(%s, %s_on, false, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"]
+			masks[id] = ["image", ""]
+			uniforms.merge(_image_uniforms(id), true)
 		else:
 			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 			masks[id] = ["layer_picture", layer_name]
@@ -501,7 +527,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 	for output in type.outputs:
 		code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
 	code = code.replace("{t}", "t%d" % id)
-	if node.type in ["selection_mask", "layer_picture", "text", "gradient"]:
+	if node.type in ["selection_mask", "layer_picture", "text", "gradient", "image"]:
 		ctx.canvas_pos = true
 	ctx.uses_blur = ctx.uses_blur or node.type == "blur"
 	ctx.uses_line_art = ctx.uses_line_art or node.type == "line_art"

@@ -150,6 +150,11 @@ func get_data_files() -> PackedStringArray:
 			for file in item.get_data_file_names():
 				if !files.has(file):
 					files.append(file)
+		if "effect_graph" in item: # Image nodes' files in the project's folder
+			for id in EffectGraph.nodes(item.effect_graph):
+				var file := str(EffectGraph.value_of(item.effect_graph, id, "image")) if item.effect_graph.nodes[id].type == "image" else ""
+				if file != "" and !file.is_absolute_path() and !files.has(file):
+					files.append(file)
 		if "image_path" in item and item.image_path != "":
 			var file : String = String(item.image_path).get_file()
 			if String(item.image_path).contains("://"):

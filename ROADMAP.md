@@ -858,8 +858,8 @@ Canvas:
     - Also fixed: removing a node reconnected its color but not its alpha (removing a Blur from a
       text layer hid the text).
     - Limits: a Text node shows only where its layer draws (a paint layer covers the canvas; a
-      text layer, its text). Next kinds the same way: gradient (done, below), an image layer's
-      file, a paint layer's pixels as nodes.
+      text layer, its text). Next kinds the same way: gradient and image (done,
+      below), then a paint layer's pixels as nodes.
   - ✅ **Gradient node; the gradient layer becomes a template** (2026-12-09), the same way.
     - **Gradient node** (Node Editor > Input > Gradient, `gradient`): a gradient drawn over its
       color and alpha, or under them ("draw"). Settings: the color ramp (any stops, Linear,
@@ -884,6 +884,19 @@ Canvas:
       0 to 1 (`layer.effect_add type=invert`).
     - Limits: Erase works only while drawn directly (through effects the gradient is drawn); a
       gradient layer with effects casts no shadow (its node only marks the area then).
+
+  - ✅ **Image node; the image layer becomes a template** (2026-12-09).
+    - **Image node** (Node Editor > Input > Image, `image`): an image file drawn over its color and
+      alpha, or under them, its center at the layer's origin plus an offset (it follows the
+      layer's moves). The file is a name in the project's folder (where imported images go; the
+      ▾ button lists them) or a full path. Outputs color, alpha, mask. Files Image nodes use are
+      kept with the project (packing, cleaning the data folder).
+    - **An image layer is a template:** Layer Input -> Image -> Layer Output, `image_path` exposed
+      under "Image". Its sprite still shows the file, so shadows, normal maps, thumbnails and
+      Layer nodes reading it work as before; drawn directly while it's only the template.
+    - Projects from before open converted (checked against the previous version, examples too).
+    - Limits: the normal map shades the image only while drawn directly (through effects the
+      graph draws the plain image).
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

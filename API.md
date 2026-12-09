@@ -93,6 +93,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `layer_picture` (Layer): another layer's picture at each pixel: its color and alpha (0 where it has nothing). Mix it with this layer, use its alpha as a mask, or hide that layer and use it only here. In: `layer` (layer name, setting). Out: `color` (color), `alpha` (float)
 - `text` (Text): text drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the letters alone (1 on them, 0 elsewhere; a stencil into the output's alpha). A text layer is this node with its settings exposed. Shows only where the layer draws: a paint layer covers the canvas, a text layer the text. In: `color` (color), `alpha` (float), `text` (text, setting), `text_color` (color, setting), `font_size` (float, setting), `font` (text, setting), `font_weight` (float, setting), `offset_x` (float, setting), `offset_y` (float, setting), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float)
 - `gradient` (Gradient): a gradient drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the gradient's own alpha, factor where each pixel is along it (0 at the start, 1 at the end; e.g. into a Mix node's factor). A gradient layer is this node with its settings exposed. In: `color` (color), `alpha` (float), `ramp` (color ramp, setting), `start_point` (vector2, setting), `end_point` (vector2, setting), `shape` (enum, setting), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float), `factor` (float)
+- `image` (Image): an image file drawn over its color and alpha (the layer's picture unless linked), its center at the layer's origin: color and alpha are the result, mask the image's own alpha. An image layer is this node with its settings exposed. Shows only where the layer draws. In: `color` (color), `alpha` (float), `image` (text, setting), `offset_x` (float, setting), `offset_y` (float, setting), `draw` (enum, setting). Out: `color` (color), `alpha` (float), `mask` (float)
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 - `color_ramp` (Color Ramp): a color for a number, from a color ramp, like Blender's: 0 gives the first stop's color, 1 the last. Added as an effect it's a gradient map: the picture's brightness picks the colors (its alpha output is the ramp's alpha; the layer's alpha stays). In: `fac` (float), `ramp` (color ramp, setting). Out: `color` (color), `alpha` (float)
@@ -627,13 +628,13 @@ Deletes a layer (undoable).
 
 #### `layer.effect_add`
 
-Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), gradient (drawn over the picture: value is its color ramp), color_ramp (a gradient map: the brightness picks colors from the ramp given as value), invert (a negative), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
+Adds an effect node at the end of a layer's chain, before its output (undoable): exposure, contrast, saturation, gamma, curves, mix, text (drawn over the picture: value is the text), gradient (drawn over the picture: value is its color ramp), color_ramp (a gradient map: the brightness picks colors from the ramp given as value), invert (a negative), image (an image file drawn over the picture, centered on the layer's origin: value is the file, a name in the project's folder or a full path), or blur and line_art (they read the layer's picture, so they go at the chain's start). Its settings get exposed (inputs of the graph, shown in the Properties panel): the main one named like the node ("saturation", or "saturation_2" for a second one), the others <name>_<setting> ("mix_b"): change them with layer.set. Switch the node off with layer.graph_set setting=enabled value=false.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / text / gradient / separate_rgb / color_ramp / invert | saturation | the effect |
-| `value` | string |  | its main setting: a number, the text for text, the color ramp for gradient and color_ramp ("0:#000000 1:#ffffff"), or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the default) |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / text / gradient / image / separate_rgb / color_ramp / invert | saturation | the effect |
+| `value` | string |  | its main setting: a number, the text for text, the file for image, the color ramp for gradient and color_ramp ("0:#000000 1:#ffffff"), or for curves their text like "rgb 0,0 0.3,0.2 0.7,0.85 1,1 | b 0,0.05 1,0.95" (empty: the default) |
 
 Returns: the node's name
 
@@ -684,7 +685,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / separate_rgb / combine_rgb / color_ramp / invert | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / layer_picture / text / gradient / image / separate_rgb / combine_rgb / color_ramp / invert | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 

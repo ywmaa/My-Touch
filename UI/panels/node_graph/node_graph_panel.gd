@@ -459,26 +459,28 @@ func _set_value(id : int, setting : String, value) -> void:
 	var graph := EffectGraph.set_value(_layer.effect_graph, id, setting, value)
 	_commit(graph, "Effect: " + setting.capitalize(), merge, false)
 
-## A text setting's field ([param input]'s "choices": "fonts" adds a list of the installed fonts).
+## A text setting's field ([param input]'s "choices" adds a list: "fonts" the installed fonts,
+## "images" the image files in the project's folder).
 func _string_editor(value : String, input : Dictionary, on_change : Callable) -> Control:
 	var field := LineEdit.new()
 	field.text = value
 	field.custom_minimum_size.x = 140
 	field.tooltip_text = input.get("desc", "")
 	field.text_changed.connect(on_change)
-	if input.get("choices", "") != "fonts":
+	var kind : String = input.get("choices", "")
+	if kind == "":
 		return field
 	var box := HBoxContainer.new()
 	box.add_child(field)
 	var button := MenuButton.new()
 	button.text = "▾"
 	button.flat = false
-	button.tooltip_text = "Choose an installed font"
+	button.tooltip_text = "Choose an installed font" if kind == "fonts" else "Choose an image in the project's folder"
 	var popup := button.get_popup()
 	popup.max_size = Vector2i(0, 480)
-	popup.add_item("(App font)")
-	for font_name in TextSource.system_fonts():
-		popup.add_item(font_name)
+	popup.add_item(base_layer.empty_choice_label(kind))
+	for choice in base_layer.choices_of(kind, _layer.parent_project if _layer else null):
+		popup.add_item(choice)
 	popup.index_pressed.connect(func(index):
 		field.text = "" if index == 0 else popup.get_item_text(index)
 		on_change.call(field.text))

@@ -28,7 +28,7 @@ const GRADIENT := "gradient" # A color ramp (a setting), kept as text (GradientT
 const VEC2 := "vec2" # A point (a setting), in the layer's own pixels
 ## Nodes drawing a picture of their own over what comes in (a template layer's picture: effects
 ## added to the layer go after them).
-const DRAWING_NODES := ["text", "gradient"]
+const DRAWING_NODES := ["text", "gradient", "image"]
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -154,6 +154,15 @@ const TYPES := {
 			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the gradient over its color input, or under it (what comes in covers it: a gradient layer's children)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT], ["factor", FLOAT]], code = "", # Made from the shape (see LayerEffects)
 		desc = "a gradient drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the gradient's own alpha, factor where each pixel is along it (0 at the start, 1 at the end; e.g. into a Mix node's factor). A gradient layer is this node with its settings exposed"},
+	"image": {label = "Image", category = "Input", chain = "color", main = "image",
+		inputs = [{name = "color", type = COLOR, value = "layer", desc = "what the image is drawn over: the layer's picture unless linked"},
+			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what it's drawn over: the layer's unless linked"},
+			{name = "image", type = STRING, value = "", choices = "images", desc = "the image file: a name in the project's folder (where imported images go), or a full path"},
+			{name = "offset_x", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the image's center is, from the layer's origin (canvas pixels, the layer's own axes)"},
+			{name = "offset_y", type = FLOAT, value = 0.0, min = -10000.0, max = 10000.0, step = 1.0, setting = true, desc = "where the image's center is, from the layer's origin (canvas pixels, the layer's own axes)"},
+			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the image over its color input, or under it (what comes in covers it: an image layer's children and the shadows it receives)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # Read from the file (see LayerEffects)
+		desc = "an image file drawn over its color and alpha (the layer's picture unless linked), its center at the layer's origin: color and alpha are the result, mask the image's own alpha. An image layer is this node with its settings exposed. Shows only where the layer draws"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],

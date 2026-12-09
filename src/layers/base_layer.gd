@@ -1051,13 +1051,23 @@ func _effects_inspector_properties(view : Array) -> void:
 				view[1][input.name] = group
 	view[1]["add_effect_function"] = "Effects"
 
-## A text setting's list (an exposed input's "choices": "fonts", the installed fonts).
+## A text setting's list (an exposed input's "choices": "fonts", the installed fonts; "images", the
+## image files in the project's folder).
 func get_property_choices(property : String) -> Array:
-	return TextSource.system_fonts() if EffectGraph.exposed(effect_graph, property).get("choices", "") == "fonts" else []
+	return choices_of(EffectGraph.exposed(effect_graph, property).get("choices", ""), parent_project)
 
-## The first entry of a font list, emptying the field.
-func get_empty_choice_label(_property : String) -> String:
-	return "(App font)"
+## The first entry of such a list, emptying the field.
+func get_empty_choice_label(property : String) -> String:
+	return empty_choice_label(EffectGraph.exposed(effect_graph, property).get("choices", ""))
+
+static func choices_of(kind : String, project : Project) -> Array:
+	match kind:
+		"fonts": return TextSource.system_fonts()
+		"images": return image_layer.project_images(project)
+	return []
+
+static func empty_choice_label(kind : String) -> String:
+	return "(App font)" if kind == "fonts" else "(None)"
 
 ## Descriptions of the exposed inputs, for get_property_descriptions().
 func _effect_descriptions() -> Dictionary:
