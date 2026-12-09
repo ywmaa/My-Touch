@@ -89,6 +89,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - `math` (Math): a math operation on two numbers (add, subtract, multiply, divide, power, minimum, maximum, greater than, less than, absolute). In: `a` (float), `b` (float), `operation` (enum, setting). Out: `value` (float)
 - `value` (Value): a number to connect to other nodes. In: `value` (float, setting). Out: `value` (float)
 - `color_value` (Color): a color to connect to other nodes. In: `color` (color, setting). Out: `color` (color)
+- `selection_mask` (Selection Mask): a selection layer's boundary as a number for each pixel: 1 inside, 0 outside (soft at its edges). Connect it to a Mix node's factor to apply effects only inside a selection. In: `layer` (layer name, setting), `area` (enum, setting). Out: `mask` (float)
 - `separate_rgb` (Separate RGB): a color's red, green and blue as numbers. In: `color` (color). Out: `r` (float), `g` (float), `b` (float)
 - `combine_rgb` (Combine RGB): a color from red, green and blue numbers. In: `r` (float), `g` (float), `b` (float). Out: `color` (color)
 
@@ -589,7 +590,7 @@ Adds a layer on top and makes it the active one.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it |
+| `type` | enum: RASTER / LIGHT / BRUSH / GRADIENT / TEXT / POST_PROCESS / SELECTION | RASTER | RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer) |
 | `name` | string |  | layer name (empty: a free one) |
 
 Returns: the new layer's name
@@ -678,7 +679,7 @@ Adds a node to a layer's effect graph, unconnected (undoable): connect it with l
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `layer` | layer | required | the layer's name |
-| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / separate_rgb / combine_rgb | math | the node type |
+| `type` | enum: exposure / contrast / saturation / gamma / curves / blur / line_art / mix / math / value / color_value / selection_mask / separate_rgb / combine_rgb | math | the node type |
 | `x` | float | 0.0 | position in the node editor |
 | `y` | float | 200.0 | position in the node editor |
 
@@ -1444,6 +1445,14 @@ Erases the selected pixels of the active paint layer (or the given one).
 |---|---|---|---|
 | `layer` | layer |  | this paint layer instead of the active one |
 
+#### `selection.convert_to_paint_layer`
+
+Selection Tool: Convert To Paint Layer.
+
+#### `selection.convert_to_selection_layer`
+
+Selection Tool: Convert To Selection Layer.
+
 #### `selection.ellipse`
 
 Selects an ellipse inside a rectangle.
@@ -1531,6 +1540,41 @@ _accepts other parameters_
 |---|---|---|---|
 | `shape` | enum: Rectangle / Ellipse / Lasso / Magic wand |  | how to select: drag a rectangle or ellipse, draw around (lasso), or click a color area (magic wand) |
 | `mode` | enum: Replace / Add / Subtract / Intersect |  | how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect) |
+| `as_selection` | enum: Copy of the canvas / Boundary only / Cut a hole |  | what Convert to Selection Layer makes: a copy of what the canvas shows inside the selection (it can't be painted on, it's non-destructive), only the boundary (for the Node Editor's Selection Mask node), or a layer that cuts a hole in the layers below |
+| `as_paint` | enum: Copy merged canvas / Copy active layer / Cut from active layer / Fill with color |  | what Convert to Paint Layer puts in the new paint layer: what the canvas shows inside the selection, the active layer's pixels there (cut: also erased from it), or the selection filled with the current color |
+
+#### `selection.to_layer`
+
+Saves the pixel selection as a selection layer above the active layer (one undo step): copy keeps a picture of what the canvas shows inside it (non-destructive: it can't be painted on, selection_layer.to_paint for that), boundary only keeps the boundary (for the Node Editor's Selection Mask node), hole cuts a hole in the layers below. The pixel selection stays. Returns the layer's name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `mode` | enum: copy / boundary / hole | copy | copy: a copy of the canvas inside the selection; boundary: only the boundary; hole: the layers below turn transparent inside it |
+| `name` | string |  | the layer's name (empty: a free one) |
+
+Returns: the new layer's name
+
+```
+selection.ellipse x=50 y=50 width=200 height=120; selection.to_layer mode=copy name=window
+selection.rect x=0 y=0 width=200 height=300; selection.to_layer mode=boundary name=left_half
+```
+
+#### `selection.to_paint_layer`
+
+Makes a paint layer from the pixel selection, above the active layer (one undo step): what the canvas shows inside it (merged), the active layer's pixels inside it (active; cut: also erased from that paint layer), or the selection filled with a color (fill). Returns the layer's name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `source` | enum: merged / active / cut / fill | merged | merged: everything visible; active: the active layer's pixels; cut: the active paint layer's pixels, erased from it; fill: filled with color |
+| `color` | color |  | fill: the color (empty: the current color) |
+| `name` | string |  | the layer's name (empty: a free one) |
+
+Returns: the new layer's name
+
+```
+selection.rect x=10 y=10 width=100 height=100; selection.to_paint_layer source=cut
+selection.to_paint_layer source=fill color=#3080ff name=sky
+```
 
 #### `selection.wand`
 
@@ -1543,6 +1587,48 @@ Selects the color area under a point (magic wand), as the canvas shows it.
 | `tolerance` | float (0.0 to 1.0) | 0.1 | how different a color can be (0 exact, 1 everything) |
 | `contiguous` | bool | true | only the connected area |
 | `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+
+### selection_layer
+
+#### `selection_layer.clear`
+
+Drops a selection layer's copied picture; the boundary stays. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the selection layer (empty: the active one) |
+
+#### `selection_layer.copy_canvas`
+
+Copies what the canvas shows behind a selection layer (the visible layers below it) inside its boundary, and shows it (mode Copy). One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the selection layer (empty: the active one) |
+
+```
+selection_layer.copy_canvas layer=window
+```
+
+#### `selection_layer.load`
+
+Makes a selection layer's boundary (where the layer is now) the pixel selection.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the selection layer (empty: the active one) |
+
+#### `selection_layer.to_paint`
+
+Turns a selection layer into a paint layer (its copied picture, or without one what the canvas shows behind it inside the boundary), in its place. One undo step. Returns the paint layer's name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the selection layer (empty: the active one) |
+
+```
+selection_layer.to_paint layer=window; brush.stroke points="10,10 90,90"
+```
 
 ### stroke_edit
 

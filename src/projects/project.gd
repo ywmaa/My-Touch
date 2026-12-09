@@ -146,6 +146,10 @@ func get_data_files() -> PackedStringArray:
 	if resources_container:
 		items.append_array(resources_container.resources)
 	for item in items:
+		if item.has_method("get_data_file_names"): # (Selection layers: a boundary and a picture)
+			for file in item.get_data_file_names():
+				if !files.has(file):
+					files.append(file)
 		if "image_path" in item and item.image_path != "":
 			var file : String = String(item.image_path).get_file()
 			if String(item.image_path).contains("://"):

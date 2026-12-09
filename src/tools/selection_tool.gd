@@ -16,6 +16,15 @@ var none_function : Callable = func(): _selection().select_none()
 var invert_function : Callable = func(): _selection().invert()
 ## Erases the selected pixels of the active paint layer (a button: phones have no Delete key).
 var erase_function : Callable = func(): await _erase_selected()
+## What Convert to Selection Layer makes: a copy of the canvas inside the selection, only the
+## boundary, or a layer cutting a hole (see selection_layer).
+var as_selection : selection_layer.E_MODE = selection_layer.E_MODE.COPY
+var convert_to_selection_layer_function : Callable = func():
+	await selection_layer.from_selection(ToolsManager.current_project, as_selection)
+## Where Convert to Paint Layer takes the pixels from.
+var as_paint : selection_layer.E_PAINT_SOURCE = selection_layer.E_PAINT_SOURCE.MERGED
+var convert_to_paint_layer_function : Callable = func():
+	await selection_layer.paint_layer_from_selection(ToolsManager.current_project, as_paint, ToolsManager.current_color1)
 
 var _start : Vector2
 var _end : Vector2
@@ -39,7 +48,11 @@ func get_inspector_properties():
 	PropertiesToShow["none_function"] = "Selection"
 	PropertiesToShow["invert_function"] = "Selection"
 	PropertiesToShow["erase_function"] = "Selection"
-	return [["Settings", "Selection"] as Array[String], PropertiesToShow]
+	PropertiesToShow["as_selection:dropdown,Copy of the canvas,Boundary only,Cut a hole"] = "Convert"
+	PropertiesToShow["convert_to_selection_layer_function"] = "Convert"
+	PropertiesToShow["as_paint:dropdown,Copy merged canvas,Copy active layer,Cut from active layer,Fill with color"] = "Convert"
+	PropertiesToShow["convert_to_paint_layer_function"] = "Convert"
+	return [["Settings", "Selection", "Convert"] as Array[String], PropertiesToShow]
 
 func get_property_descriptions() -> Dictionary:
 	return {
@@ -47,6 +60,8 @@ func get_property_descriptions() -> Dictionary:
 		"mode": "how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect)",
 		"tolerance": "magic wand: how different a color can be and still be selected (0 exact, 1 everything)",
 		"contiguous": "magic wand: only the connected area (off: every matching pixel)",
+		"as_selection": "what Convert to Selection Layer makes: a copy of what the canvas shows inside the selection (it can't be painted on, it's non-destructive), only the boundary (for the Node Editor's Selection Mask node), or a layer that cuts a hole in the layers below",
+		"as_paint": "what Convert to Paint Layer puts in the new paint layer: what the canvas shows inside the selection, the active layer's pixels there (cut: also erased from it), or the selection filled with the current color",
 	}
 
 func _selection() -> PixelSelection:

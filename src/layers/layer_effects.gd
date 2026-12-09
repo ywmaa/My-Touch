@@ -62,6 +62,8 @@ func unwrap(node : Node) -> void:
 	group = null
 	_own_group = false
 	_code = ""
+	_masks = {}
+	_follow_masks()
 
 ## Follows the graph: a new shader when its shape changes, else only its uniforms.
 func update() -> void:
@@ -74,6 +76,9 @@ func update() -> void:
 		_code = built.code
 	for uniform in built.uniforms:
 		material.set_shader_parameter(uniform, built.uniforms[uniform])
+	_masks = built.masks
+	_follow_masks()
+	_sync_masks()
 	var radius : float = built.max_radius
 	group.use_mipmaps = built.mipmaps # The blur reads smaller copies of the picture
 	group.fit_margin = 10.0 + radius # Blur and line art spread past the layer's edges
@@ -102,6 +107,49 @@ func _lut(id : int, curves) -> ImageTexture:
 
 static var _shaders := {} # code -> Shader: layers with the same kind of graph share them
 
+# -----------------------------------------------------------------------
+#        Selection Mask nodes: other layers' boundaries, followed every frame
+# -----------------------------------------------------------------------
+
+## The Selection Mask nodes of the current shader: {node id: selection layer name}.
+var _masks := {}
+
+## Follows the selection layers every frame while the graph reads some: they may move, or get a
+## new boundary.
+func _follow_masks() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	var following := tree.process_frame.is_connected(_sync_masks)
+	if !_masks.is_empty() and group != null and !following:
+		tree.process_frame.connect(_sync_masks)
+	elif (_masks.is_empty() or group == null) and following:
+		tree.process_frame.disconnect(_sync_masks)
+
+func _sync_masks() -> void:
+	if group == null:
+		return
+	var material := group.material as ShaderMaterial
+	for id in _masks:
+		var values := mask_uniforms(layer, id, _masks[id])
+		for uniform in values:
+			material.set_shader_parameter(uniform, values[uniform])
+
+## The uniforms of a Selection Mask node (id) reading the selection layer [param layer_name] of
+## [param owner]'s project: its boundary, and from canvas pixels to the boundary's UV.
+static func mask_uniforms(owner : base_layer, id : int, layer_name : String) -> Dictionary:
+	var prefix := "u%d_mask" % id
+	var source : selection_layer = null
+	if owner and owner.parent_project and layer_name != "":
+		for other in owner.parent_project._all_layers(owner.parent_project.layers_container.layers):
+			if other is selection_layer and other.name == layer_name and other.mask_texture:
+				source = other
+				break
+	if source == null:
+		return {prefix + "_on": false}
+	var to_uv : Transform2D = source.canvas_to_mask_uv()
+	return {prefix: source.mask_texture, prefix + "_on": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+
 static func _shader(code : String) -> Shader:
 	if !_shaders.has(code):
 		var shader := Shader.new()
@@ -125,6 +173,7 @@ func _build(graph : Dictionary) -> Dictionary:
 	var max_radius := 0.0
 	var uses_blur := false
 	var uses_line_art := false
+	var masks := {}
 	var result_rgb := "layer_rgb"
 	var result_a := "layer_a"
 	for id in EffectGraph.evaluation_order(graph):
@@ -150,6 +199,18 @@ func _build(graph : Dictionary) -> Dictionary:
 			code = "float {t} = line_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}, {i.strength}); " + \
 				("{o.color} = mix(layer_rgb * layer_a, {i.line_color}, {t}); {o.alpha} = max(layer_a, {t}); {o.color} = {o.alpha} > 0.0001 ? {o.color} / {o.alpha} : vec3(0.0);" if over \
 				else "{o.color} = {i.line_color}; {o.alpha} = {t};")
+		elif node.type == "selection_mask":
+			var prefix := "u%d_mask" % id
+			declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
+			declarations.append("uniform bool %s_on = false;" % prefix)
+			for suffix in ["_x", "_y", "_o"]:
+				declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
+			code = "{o.mask} = selection_at(%s, %s_on, %s_x, %s_y, %s_o, canvas_pos);" % [prefix, prefix, prefix, prefix, prefix]
+			if int(EffectGraph.value_of(graph, id, "area")) == 1:
+				code += " {o.mask} = 1.0 - {o.mask};"
+			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
+			masks[id] = layer_name
+			uniforms.merge(mask_uniforms(layer, id, layer_name), true)
 		elif node.type == "math":
 			var op : Array = EffectGraph.MATH_OPS[clampi(int(EffectGraph.value_of(graph, id, "operation")), 0, EffectGraph.MATH_OPS.size() - 1)]
 			code = "{o.value} = %s;" % op[1].replace("{a}", "{i.a}").replace("{b}", "{i.b}")
@@ -227,6 +288,19 @@ func _build(graph : Dictionary) -> Dictionary:
 			"	return smoothstep(strength, strength * 1.25 + 0.02, d);",
 			"}",
 		])
+	if !masks.is_empty():
+		# Where the pixel is on the canvas: the group's own space is the canvas's (it stands where
+		# the layer's node was, with no transform of its own)
+		lines.append_array([
+			"varying vec2 canvas_pos;",
+			"void vertex() { canvas_pos = VERTEX; }",
+			"float selection_at(sampler2D mask, bool on, vec2 x, vec2 y, vec2 o, vec2 at) {",
+			"	if (!on) { return 0.0; }",
+			"	vec2 uv = x * at.x + y * at.y + o;",
+			"	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { return 0.0; }",
+			"	return texture(mask, uv).r;",
+			"}",
+		])
 	lines.append("void fragment() {")
 	lines.append("	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);")
 	lines.append("	vec3 layer_rgb = c.a > 0.0001 ? c.rgb / c.a : vec3(0.0);")
@@ -240,7 +314,7 @@ func _build(graph : Dictionary) -> Dictionary:
 	else:
 		lines.append("	COLOR = vec4(out_rgb, out_a);")
 	lines.append("}")
-	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0}
+	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0, masks = masks}
 
 ## What an input port reads: the linked output (converted between number and color), else its
 ## value as a uniform, or the layer's picture.

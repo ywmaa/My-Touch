@@ -582,6 +582,9 @@ var normal_map : int:
 func _layer_renamed(old_name : String, new_name : String) -> void:
 	if normal_map_layer == old_name:
 		normal_map_layer = new_name
+	var renamed := EffectGraph.rename_layer_refs(effect_graph, old_name, new_name) # Selection Mask nodes
+	if renamed != effect_graph:
+		effect_graph = renamed
 
 ## Paint and image layers can have a normal map and be one.
 func supports_normal_map() -> bool:
@@ -769,6 +772,7 @@ static func _effect_value(input : Dictionary, value):
 		EffectGraph.CURVES: return LayerCurves.normalize(value)
 		EffectGraph.ENUM: return clampi(int(value), 0, input.get("options", [""]).size() - 1)
 		EffectGraph.FLOAT: return clampf(float(value), input.get("min", -INF), input.get("max", INF))
+		EffectGraph.LAYER_REF: return str(value)
 	return value if value is Color else Color(0.5, 0.5, 0.5)
 
 ## The "Add effect" button: a menu of the effects at the pointer.

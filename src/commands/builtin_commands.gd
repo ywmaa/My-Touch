@@ -22,6 +22,7 @@ const NEW_LAYER_TYPES := {
 	"GRADIENT": "res://src/layers/gradient_layer.gd",
 	"TEXT": "res://src/layers/text_layer.gd",
 	"POST_PROCESS": "res://src/layers/post_process_layer.gd",
+	"SELECTION": "res://src/layers/selection_layer.gd",
 }
 
 static func register_all(r):
@@ -152,7 +153,7 @@ static func register_all(r):
 		func(_a): return Array(OS.get_system_fonts())).with_result("list of font names") \
 		.with_examples(["font.list; layer.set layer=title font=\"Noto Kufi Arabic\" font_weight=700"])
 	r.register("layer.add", "Adds a layer on top and makes it the active one.",
-		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
+		[MTCommand.param("type", "enum", "RASTER: paint (pixels); LIGHT: a light; BRUSH: vector brush strokes; GRADIENT; TEXT; POST_PROCESS: effects (layer.effect_add) on everything below it; SELECTION: a saved selection (the current pixel selection's boundary, else the whole canvas; see selection.to_layer)", "RASTER", {"options": NEW_LAYER_TYPES.keys()}),
 		MTCommand.param("name", "string", "layer name (empty: a free one)", "")],
 		func(a): return layer_add(a)).with_result("the new layer's name") \
 		.with_examples(["layer.add type=RASTER name=sky", "layer add type=GRADIENT"])
@@ -264,6 +265,35 @@ static func register_all(r):
 	r.register("selection.fill", "Fills the selection with a color on the active paint layer (or the given one).",
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
+	r.register("selection.to_layer", "Saves the pixel selection as a selection layer above the active layer (one undo step): copy keeps a picture of what the canvas shows inside it (non-destructive: it can't be painted on, selection_layer.to_paint for that), boundary only keeps the boundary (for the Node Editor's Selection Mask node), hole cuts a hole in the layers below. The pixel selection stays. Returns the layer's name.",
+		[MTCommand.param("mode", "enum", "copy: a copy of the canvas inside the selection; boundary: only the boundary; hole: the layers below turn transparent inside it", "copy", {"options": ["copy", "boundary", "hole"]}),
+		MTCommand.param("name", "string", "the layer's name (empty: a free one)", "")],
+		func(a): return await selection_to_layer(a)).with_result("the new layer's name") \
+		.with_examples(["selection.ellipse x=50 y=50 width=200 height=120; selection.to_layer mode=copy name=window",
+			"selection.rect x=0 y=0 width=200 height=300; selection.to_layer mode=boundary name=left_half"])
+	r.register("selection.to_paint_layer", "Makes a paint layer from the pixel selection, above the active layer (one undo step): what the canvas shows inside it (merged), the active layer's pixels inside it (active; cut: also erased from that paint layer), or the selection filled with a color (fill). Returns the layer's name.",
+		[MTCommand.param("source", "enum", "merged: everything visible; active: the active layer's pixels; cut: the active paint layer's pixels, erased from it; fill: filled with color", "merged", {"options": ["merged", "active", "cut", "fill"]}),
+		MTCommand.param("color", "color", "fill: the color (empty: the current color)", ""),
+		MTCommand.param("name", "string", "the layer's name (empty: a free one)", "")],
+		func(a): return await selection_to_paint_layer(a)).with_result("the new layer's name") \
+		.with_examples(["selection.rect x=10 y=10 width=100 height=100; selection.to_paint_layer source=cut",
+			"selection.to_paint_layer source=fill color=#3080ff name=sky"])
+
+	# --- selection layers (saved selections)
+	r.register("selection_layer.copy_canvas", "Copies what the canvas shows behind a selection layer (the visible layers below it) inside its boundary, and shows it (mode Copy). One undo step.",
+		[MTCommand.param("layer", "layer", "the selection layer (empty: the active one)", "")],
+		func(a): return await selection_layer_op(a, func(l): await l.copy_canvas_behind())) \
+		.with_examples(["selection_layer.copy_canvas layer=window"])
+	r.register("selection_layer.clear", "Drops a selection layer's copied picture; the boundary stays. One undo step.",
+		[MTCommand.param("layer", "layer", "the selection layer (empty: the active one)", "")],
+		func(a): return await selection_layer_op(a, func(l): l.clear_content()))
+	r.register("selection_layer.load", "Makes a selection layer's boundary (where the layer is now) the pixel selection.",
+		[MTCommand.param("layer", "layer", "the selection layer (empty: the active one)", "")],
+		func(a): return await selection_layer_op(a, func(l): await l.load_as_selection()))
+	r.register("selection_layer.to_paint", "Turns a selection layer into a paint layer (its copied picture, or without one what the canvas shows behind it inside the boundary), in its place. One undo step. Returns the paint layer's name.",
+		[MTCommand.param("layer", "layer", "the selection layer (empty: the active one)", "")],
+		func(a): return await selection_layer_op(a, func(l): await l.convert_to_paint_layer())) \
+		.with_examples(["selection_layer.to_paint layer=window; brush.stroke points=\"10,10 90,90\""])
 
 	# --- shading reference layers (drawing references, never part of the picture)
 	r.register("reference.place", "Adds the Shading Reference as a reference layer: a drawing reference in the layers list (move, rotate, scale, reorder it like a layer) that is never part of the picture (not exported, not seen by fills or the color picker). Goes under the other layers. Uses an open Shading Reference panel's settings, and follows it. Returns the layer's name.",
@@ -770,6 +800,7 @@ static func _effect_input_spec(input : Dictionary) -> Dictionary:
 		EffectGraph.FLOAT: return {"name": input.name, "type": "float", "min": input.get("min", -INF), "max": input.get("max", INF)}
 		EffectGraph.ENUM: return {"name": input.name, "type": "enum", "options": input.get("options", [])}
 		EffectGraph.CURVES: return {"name": input.name, "type": "curves"}
+		EffectGraph.LAYER_REF: return {"name": input.name, "type": "string"}
 	return {"name": input.name, "type": "color"}
 
 static func layer_graph_set(a : Dictionary):
@@ -1164,7 +1195,11 @@ static func layer_add(a : Dictionary):
 	if find_layer(layer_name):
 		return MTCommand.fail("A layer is already called \"%s\"" % layer_name)
 	var layer = load(NEW_LAYER_TYPES[type_name]).new()
-	layer.init(layer_name, project)
+	if type_name == "SELECTION": # The current selection's boundary, else the whole canvas
+		var cropped := selection_layer.mask_from_selection(project.selection)
+		layer.init(layer_name, project, null, cropped[0] if !cropped.is_empty() else null, cropped[1] if !cropped.is_empty() else Rect2i())
+	else:
+		layer.init(layer_name, project)
 	project.layers_container.record_added_layer(layer)
 	_make_active(layer)
 	return layer_name
@@ -1388,6 +1423,40 @@ static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	else:
 		done = await layer.clear_selected()
 	return layer.name if done else MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+
+static func selection_to_layer(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if a.name != "" and find_layer(a.name):
+		return MTCommand.fail("A layer is already called \"%s\"" % a.name)
+	var layer := await selection_layer.from_selection(project, [selection_layer.E_MODE.COPY, selection_layer.E_MODE.BOUNDARY, selection_layer.E_MODE.HOLE][a.mode], a.name)
+	return layer.name if layer else MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+
+static func selection_to_paint_layer(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	if a.name != "" and find_layer(a.name):
+		return MTCommand.fail("A layer is already called \"%s\"" % a.name)
+	if !project.selection.has_selection():
+		return MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+	var active := project.layers_container.get_active_layer()
+	if a.source == 2 and !(active is raster_layer):
+		return MTCommand.fail("cut needs the active layer to be a paint (RASTER) layer")
+	if a.source == 1 and active == null:
+		return MTCommand.fail("No active layer to copy from (layer.select)")
+	var color : Color = a.color if a.color is Color else ToolsManager.current_color1
+	var layer := await selection_layer.paint_layer_from_selection(project, a.source, color, a.name)
+	return layer.name if layer else MTCommand.fail("Couldn't make the paint layer")
+
+## Runs an action on a selection layer (the named one or the active one); returns its name, or the
+## paint layer's for to_paint.
+static func selection_layer_op(a : Dictionary, action : Callable):
+	if _needs_project(): return _needs_project()
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
+	if !(layer is selection_layer):
+		return MTCommand.fail("Needs a selection layer (selection.to_layer, layer.add type=SELECTION)")
+	var result = await action.call(layer)
+	return result.name if result is base_layer else layer.name
 
 static func project_open(a : Dictionary):
 	if !MTStorage.is_saf(a.path) and !FileAccess.file_exists(a.path):

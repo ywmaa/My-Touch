@@ -226,7 +226,49 @@ layer.set layer=label4 text="Blur" position=420,472 color=#ffffff font_size=18
 layer.select layer=curves
 """
 
-const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SCRIPT_SPIRAL]
+const SELECTION_LAYERS := """
+# title: Selection layers: saved selections
+# description: A little landscape with three selection layers, saved selections that stay with the project. "window" keeps a copy of what was behind it (moved down onto the hill: a copy, not a live view; it can't be painted on, Convert to Paint for that). "gray area" is only a boundary: the post-process layer on top turns everything inside it gray through the Node Editor's Selection Mask node (select "gray inside the area" and open the Node Editor; move "gray area" and the effect follows). "hole" cuts a hole through the layers below. Make your own with the Selection tool: select, then Convert to Selection Layer.
+project.new width=800 height=500 name="Example - Selection layers"
+
+# The picture: sky, sun, hill
+layer.add type=RASTER name=picture
+selection.all
+selection.fill color=#4a7fb5
+selection.ellipse x=520 y=60 width=140 height=140
+selection.fill color=#f2b84b
+selection.ellipse x=-100 y=280 width=1000 height=420
+selection.fill color=#4f9a4a
+
+# A copy of the sun, moved down onto the hill (the position moves the layer from where it was made)
+selection.rect x=500 y=40 width=180 height=180
+selection.to_layer mode=copy name=window
+layer.set layer=window position=-120,250
+
+# Only a boundary: the post-process layer reads it
+selection.ellipse x=60 y=80 width=300 height=260
+selection.to_layer mode=boundary name="gray area"
+
+# A hole through everything below it
+selection.rect x=660 y=380 width=110 height=90
+selection.to_layer mode=hole name=hole
+selection.none
+
+# Effects only inside "gray area": the picture and its grayed copy, mixed by the mask
+layer.add type=POST_PROCESS name="gray inside the area"
+layer.graph_add_node layer="gray inside the area" type=saturation x=240 y=120
+layer.graph_add_node layer="gray inside the area" type=selection_mask x=240 y=-60
+layer.graph_add_node layer="gray inside the area" type=mix x=480 y=0
+layer.graph_set layer="gray inside the area" node=saturation setting=saturation value=0
+layer.graph_set layer="gray inside the area" node=selection_mask setting=layer value="gray area"
+layer.graph_connect layer="gray inside the area" from=input.color to=saturation.color
+layer.graph_connect layer="gray inside the area" from=input.color to=mix.a
+layer.graph_connect layer="gray inside the area" from=saturation.color to=mix.b
+layer.graph_connect layer="gray inside the area" from=selection_mask.mask to=mix.factor
+layer.graph_connect layer="gray inside the area" from=mix.color to=output.color
+"""
+
+const EXAMPLES := [NORMAL_MAP_SPHERE, HEIGHT_MAP, FAKE_SHADOWS, SHADOWS_ON_WALLS, LIGHTS_AND_SHADOWS, LAYER_EFFECTS, SELECTION_LAYERS, SCRIPT_SPIRAL]
 
 static func title_of(script : String) -> String:
 	return _header(script, "title")

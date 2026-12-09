@@ -21,6 +21,7 @@ const FLOAT := "float"
 const CURVES := "curves" # A LayerCurves value (a setting, not a port)
 const ENUM := "enum" # An option index (a setting)
 const COLOR_SETTING := "color_setting" # A Color (a setting)
+const LAYER_REF := "layer_ref" # Another layer's name (a setting, e.g. a selection layer)
 
 ## The math node's operations: label, then GLSL with {a} and {b}.
 const MATH_OPS := [
@@ -112,6 +113,11 @@ const TYPES := {
 		inputs = [{name = "color", type = COLOR_SETTING, value = Color(1, 0.5, 0.2)}],
 		outputs = [["color", COLOR]], code = "{o.color} = {u.color};",
 		desc = "a color to connect to other nodes"},
+	"selection_mask": {label = "Selection Mask", category = "Input",
+		inputs = [{name = "layer", type = LAYER_REF, value = "", desc = "the selection layer whose boundary to use (where it is now: it follows the layer when moved)"},
+			{name = "area", type = ENUM, value = 0, options = ["Inside", "Outside"], desc = "1 inside the boundary (0 outside), or the other way around"}],
+		outputs = [["mask", FLOAT]], code = "", # Made from the layer (see LayerEffects)
+		desc = "a selection layer's boundary as a number for each pixel: 1 inside, 0 outside (soft at its edges). Connect it to a Mix node's factor to apply effects only inside a selection"},
 	"separate_rgb": {label = "Separate RGB", category = "Convert", chain = "color",
 		inputs = [{name = "color", type = COLOR, value = "layer"}],
 		outputs = [["r", FLOAT], ["g", FLOAT], ["b", FLOAT]],
@@ -364,6 +370,16 @@ static func set_value(graph : Dictionary, id : int, setting : String, value) -> 
 		result.nodes[id].values[setting] = value
 	return result
 
+## Layer references (Selection Mask nodes) to [param old_name] follow a rename. The graph itself if
+## none did.
+static func rename_layer_refs(graph : Dictionary, old_name : String, new_name : String) -> Dictionary:
+	var result := graph
+	for id in nodes(graph):
+		for input in TYPES.get(nodes(graph)[id].type, {}).get("inputs", []):
+			if input.type == LAYER_REF and value_of(graph, id, input.name) == old_name:
+				result = set_value(result, id, input.name, new_name)
+	return result
+
 static func set_muted(graph : Dictionary, id : int, muted : bool) -> Dictionary:
 	var result := graph.duplicate(true)
 	if result.nodes.has(id):
@@ -500,7 +516,7 @@ const RESERVED_NAMES := ["color", "alpha", "+"]
 ## (the layer's own properties).
 static func expose(graph : Dictionary, id : int, port : String, input_name := "", taken : Array = []) -> Array:
 	var input := input_def(nodes(graph).get(id, {}).get("type", ""), port)
-	if input.is_empty():
+	if input.is_empty() or input.type == LAYER_REF: # (A layer is picked on the node itself)
 		return [graph, ""]
 	var result := make_empty() if is_empty(graph) else graph.duplicate(true)
 	if !result.has("inputs"):
@@ -707,10 +723,12 @@ static func describe_types() -> Array:
 	for type in TYPES:
 		var inputs := []
 		for input in TYPES[type].inputs:
-			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else input.type)),
+			var entry := {"name": input.name, "type": "curves" if input.type == CURVES else ("enum" if input.type == ENUM else ("color" if input.type == COLOR_SETTING else ("layer name" if input.type == LAYER_REF else input.type))),
 				"setting": !is_port(input)}
 			var value = input.get("value")
-			if value is String:
+			if input.type == LAYER_REF:
+				entry.default = "" # (None picked)
+			elif value is String:
 				entry.default = "the layer's picture" if value == "layer" else "the layer's alpha"
 			elif value != null:
 				entry.default = MTCommand._json_value(value)

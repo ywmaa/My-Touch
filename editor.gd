@@ -359,9 +359,10 @@ func _add_layer_from_menu(id: int):
 		6: #selection layer
 			if !ProjectsManager.current_project:
 				return
-			selection_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(),ProjectsManager.default_icon, ProjectsManager.current_project)
-			#var new_selection_layer = selection_layer.new()
-			#new_selection_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(),ProjectsManager.default_icon, ProjectsManager.current_project, base_layer.layer_type.mask)
+			# The current pixel selection's boundary, else the whole canvas
+			var cropped := selection_layer.mask_from_selection(ProjectsManager.current_project.selection)
+			selection_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project,
+				null, cropped[0] if !cropped.is_empty() else null, cropped[1] if !cropped.is_empty() else Rect2i())
 		7: #gradient layer
 			if !ProjectsManager.current_project:
 				return

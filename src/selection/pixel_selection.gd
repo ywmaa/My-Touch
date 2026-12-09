@@ -116,6 +116,11 @@ func select_ellipse(rect : Rect2, mode : MODE):
 func select_mask(mask : Image, at : Vector2i, mode : MODE, action_name := "Magic Wand"):
 	await _merge([_sprite(ImageTexture.create_from_image(mask), Vector2(at), MASK_SHADER)], mode, action_name)
 
+## A boundary already placed: sprites of L8 masks (white = selected) with MASK_SHADER, e.g. a
+## selection layer's (selection_layer.load_as_selection).
+func select_mask_nodes(nodes : Array, mode : MODE, action_name : String):
+	await _merge(nodes, mode, action_name)
+
 ## Draws the shape alone, then merges it into the current mask with the mode's blend.
 func _merge(shape_nodes : Array, mode : MODE, action_name : String):
 	var shape := await _render(shape_nodes)

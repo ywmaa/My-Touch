@@ -223,6 +223,18 @@ Every layer gets an **Effect type**: 2D or 3D.
   light layers shade it, unpainted parts are flat. Image layers too, and the normal map can be an
   image layer: import a normal map image, hide it, pick it. The map is placed where its layer is
   on the canvas (moved, rotated, scaled, grown paint layers line up), followed every frame.
+- ⬜ **Real 3D shadows on a backdrop** (requested 2026-12-09): a third option next to the 2D light
+  shadows and the fake 2D / 3D shadow effects. A **3D light** (position in 3D: over the canvas,
+  at a height) lights every layer as a flat card standing at its depth in front of a **backdrop
+  plane** behind them that covers the canvas (a paper diorama). Cards cast shadows on the
+  backdrop and on the cards behind them, and receive shadows too (when switched on). The
+  existing 3D effect stands layers upright on a floor; this one keeps them facing the viewer,
+  with the backdrop parallel to the canvas.
+  - Likely a 3D scene rendered next to the canvas: each layer's picture on a quad at its depth,
+    the backdrop a big quad behind, a DirectionalLight3D / OmniLight3D with shadows; the result
+    (shadows only, or shadows and lighting) composited under / over the 2D layers.
+  - To check: shadow quality and cost on the phone (Mobile renderer) and the Web
+    (Compatibility: 3D shadows work there too, with fewer options).
 
 ## Phase 6: app features
 
@@ -731,6 +743,32 @@ Canvas:
     panel title the whole graph's (Preferences: "Show how long each effect node takes"). Measured
     in a hidden viewport by drawing the graph cut after each node; exact for chains, close for
     branches. The Compatibility renderer may not time the GPU: then nothing shows.
+- ✅ **Selection layers** (2026-12-09, `src/layers/selection_layer.gd`, replacing the old unused
+  shape "Selection Layer"): a saved selection, non-destructive, kept with the project (its
+  boundary, and a picture when it has one, are PNGs in the data folder; packed with the project).
+  Modes: **Copy of the canvas** (a picture of what was behind it, copied once: it can't be painted
+  on), **Boundary only** (shows nothing; for other things to use) and **Cut a hole** (the layers
+  below turn transparent inside it; opacity is how much). Buttons: Copy Canvas (copies what the
+  visible layers below show, again), Clear (drops the picture, the boundary stays), Load
+  Selection (the boundary back as the pixel selection, where the layer is now), Convert To
+  Paint (a paint layer with the picture, in its place). It moves, turns and scales like any layer,
+  boundary and picture with it. Each action is one undo step.
+  - The Selection tool's new **Convert** group: Convert To Selection Layer (as a copy, a boundary
+    or a hole) and Convert To Paint Layer (copy merged canvas, copy active layer, cut from the
+    active paint layer, or fill with the current color), each one undo step, the new layer just
+    above the active one. Add Layer > Selection Layer takes the current selection (else the
+    whole canvas).
+  - **Selection Mask node** (Node Editor, Input): a selection layer's boundary as a number per
+    pixel (1 inside, 0 outside, soft edges; or the other way around), following the layer when
+    it moves and when it's renamed. Into a Mix node's factor it limits effects to the selection,
+    on a post-process layer (everything below) or on a layer's own effects.
+  - Commands: `selection.to_layer`, `selection.to_paint_layer`, `selection_layer.copy_canvas`,
+    `selection_layer.clear`, `selection_layer.load`, `selection_layer.to_paint`, `layer.add
+    type=SELECTION`; the node is `selection_mask` (`layer.graph_set ... setting=layer
+    value=area`). Example: "Selection layers: saved selections".
+  - Limits: a hole inside a layer group with effects only cuts within that group; the Selection
+    Mask node reads canvas positions from where the layer's effect group stands, so on a layer
+    inside another layer it's off by the parent's transform.
 - ⬜ **Later: nodes behind every layer.** Each layer kind becomes a node set up by default, with
   its properties connected to the layer's input node, so the inspector looks the same as today:
   - a paint layer is a PNG image node, with its position and transform as inputs;

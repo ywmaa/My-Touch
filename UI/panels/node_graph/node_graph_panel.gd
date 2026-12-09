@@ -14,8 +14,8 @@ class_name NodeGraphPanel
 ## of their kind; EMPTY is the Layer Input node's empty socket, which exposes what it's linked to.
 const PORT_COLORS := {EffectGraph.COLOR: Color(0.78, 0.78, 0.16), EffectGraph.FLOAT: Color(0.63, 0.63, 0.63),
 	EffectGraph.CURVES: Color(0.65, 0.45, 0.9), EffectGraph.ENUM: Color(0.25, 0.65, 0.55),
-	EffectGraph.COLOR_SETTING: Color(0.9, 0.6, 0.2)}
-const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1, EffectGraph.CURVES: 2, EffectGraph.ENUM: 3, EffectGraph.COLOR_SETTING: 4}
+	EffectGraph.COLOR_SETTING: Color(0.9, 0.6, 0.2), EffectGraph.LAYER_REF: Color(0.55, 0.75, 0.95)}
+const PORT_TYPES := {EffectGraph.COLOR: 0, EffectGraph.FLOAT: 1, EffectGraph.CURVES: 2, EffectGraph.ENUM: 3, EffectGraph.COLOR_SETTING: 4, EffectGraph.LAYER_REF: 5}
 const EMPTY_PORT := 9
 ## The empty socket's port name (EffectGraph.RESERVED_NAMES has it).
 const EMPTY_NAME := "+"
@@ -388,6 +388,23 @@ func _make_input_row(graph : Dictionary, id : int, input : Dictionary, linked : 
 		options.select(int(value))
 		options.focus_mode = FOCUS_NONE
 		options.item_selected.connect(func(i): _set_value(id, input.name, i))
+		editor = options
+	elif input.type == EffectGraph.LAYER_REF: # The project's selection layers
+		var options := OptionButton.new()
+		options.add_item("(none)")
+		var choices : Array = []
+		var project : Project = _layer.parent_project if _layer else null
+		if project:
+			choices = project._all_layers(project.layers_container.layers) \
+				.filter(func(l): return l is selection_layer).map(func(l): return l.name)
+		if str(value) != "" and !choices.has(str(value)):
+			choices.append(str(value)) # Picked, but gone: still shown
+		for choice in choices:
+			options.add_item(choice)
+		options.select(choices.find(str(value)) + 1)
+		options.focus_mode = FOCUS_NONE
+		options.tooltip_text = input.get("desc", "")
+		options.item_selected.connect(func(i): _set_value(id, input.name, "" if i == 0 else choices[i - 1]))
 		editor = options
 	elif value is Color:
 		var picker : ColorPickerButton = ColorDragButton.new()
