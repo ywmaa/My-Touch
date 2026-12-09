@@ -779,6 +779,13 @@ var _effects : LayerEffects
 func supports_effects() -> bool:
 	return true
 
+## Whether the layer draws through its effects (an effect group).
+func has_active_effects() -> bool:
+	return _effects != null and _effects.active()
+
+## While nested in a layer with effects (see IsolatedEffects): its own render, or null.
+var isolated_effects : IsolatedEffects
+
 ## What the canvas places for this layer: its node, or the effect group holding it.
 func get_render_node() -> Node:
 	var node := get_canvas_node()

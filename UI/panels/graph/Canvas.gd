@@ -39,13 +39,26 @@ func rerender():
 			layer.release()
 	_post_layers = posts
 	if current_project == null:
+		for layer in _isolated:
+			if is_instance_valid(layer) and layer.isolated_effects:
+				layer.isolated_effects.release()
+				layer.isolated_effects = null
+		_isolated = []
 		return
+	var isolated_before := _isolated
+	_isolated = []
 	var working := post_process_layer.pick_working(self, layers) # Before placing: their nodes depend on it
 	render(self, layers)
+	for layer in isolated_before: # Not nested in effects anymore, deleted, or in a closed project
+		if is_instance_valid(layer) and !_isolated.has(layer) and layer.isolated_effects:
+			layer.isolated_effects.release()
+			layer.isolated_effects = null
 	_group_bits = post_process_layer.assign_groups(self, layers, working)
 	_draw_others_in_canvas()
 	_post_state = _post_process_state()
 
+## The layers the last render drew on their own (IsolatedEffects).
+var _isolated : Array = []
 ## The top-level post-process layers of the last render.
 var _post_layers : Array = []
 ## Which canvas render or post-process layer each top-level node draws into (its visibility bit).
@@ -109,6 +122,14 @@ func _process(_delta):
 	if get_parent().msaa_2d != get_viewport().msaa_2d:
 		get_parent().msaa_2d = get_viewport().msaa_2d
 
+## Whether [param layer] or a layer it's in draws through effects (an effect group).
+static func _inside_effects(layer : base_layer) -> bool:
+	while layer:
+		if layer.has_active_effects():
+			return true
+		layer = layer.parent
+	return false
+
 func render(p:Node, layers_array:Array[base_layer], _parent_layer:base_layer=null):
 	for layer in layers_array:
 		var instance = layer.get_canvas_node()
@@ -119,12 +140,22 @@ func render(p:Node, layers_array:Array[base_layer], _parent_layer:base_layer=nul
 		for item in [instance, placed]:
 			if item is CanvasItem:
 				item.visibility_layer = 1
+		if layer.has_active_effects() and _inside_effects(_parent_layer):
+			# Its effect group would be ignored inside the parent's: it renders on its own
+			if layer.isolated_effects == null:
+				layer.isolated_effects = IsolatedEffects.new()
+			placed = layer.isolated_effects.place(placed, p, self, current_project)
+			_isolated.append(layer)
+		elif layer.isolated_effects:
+			layer.isolated_effects.release()
+			layer.isolated_effects = null
 		if placed.get_parent():
 			placed.get_parent().remove_child(placed)
 		p.add_child(placed)
 		_placed.append(placed)
 		layer.refresh()
 		render(instance, layer.children, layer) # Add Children
-		instance.owner = self
+		if is_ancestor_of(instance): # (Not when it renders on its own, see IsolatedEffects)
+			instance.owner = self
 		if layer is project_layer:
 			render(instance, layer.project.layers_container.layers)

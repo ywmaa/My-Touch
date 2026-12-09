@@ -847,6 +847,21 @@ Adds an image file as a new image layer.
 
 The layers tree of the current project.
 
+#### `layer.move`
+
+Moves a layer in the layers tree (undoable): into another layer (as its child: it moves and shows with it, its effects apply to it) or back to the top level, at a position among the layers there (0: drawn first, at the bottom).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer | required | the layer's name |
+| `into` | string |  | the layer to put it in (empty: the top level) |
+| `index` | int | -1 | its position there, 0 drawn first (at the bottom); -1: on top |
+
+```
+layer.move layer=hat into=character
+layer.move layer=hat index=0
+```
+
 #### `layer.select`
 
 Makes a layer the active one (tools paint on it).

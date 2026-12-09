@@ -166,6 +166,11 @@ static func register_all(r):
 		func(a): return layer_select(a)).with_examples(["layer.select layer=sky"])
 	r.register("layer.delete", "Deletes a layer (undoable).", [MTCommand.param("layer", "layer", "the layer's name")],
 		func(a): return layer_delete(a))
+	r.register("layer.move", "Moves a layer in the layers tree (undoable): into another layer (as its child: it moves and shows with it, its effects apply to it) or back to the top level, at a position among the layers there (0: drawn first, at the bottom).",
+		[MTCommand.param("layer", "layer", "the layer's name"),
+		MTCommand.param("into", "string", "the layer to put it in (empty: the top level)", ""),
+		MTCommand.param("index", "int", "its position there, 0 drawn first (at the bottom); -1: on top", -1)],
+		func(a): return layer_move(a)).with_examples(["layer.move layer=hat into=character", "layer.move layer=hat index=0"])
 	r.register("layer.convert_to_raster", "Turns a layer (e.g. a vector brush layer) into a paint (RASTER) layer with the same look, name and place. Undoable.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return await layer_convert(a)) \
 		.with_examples(["layer.convert_to_raster layer=sketch"])
@@ -1225,6 +1230,20 @@ static func layer_delete(a : Dictionary):
 	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
 	ToolsManager.current_project.layers_container.delete_layer_with_undo(layer)
 	return layer.name
+
+static func layer_move(a : Dictionary):
+	var layer := find_layer(a.layer)
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+	var into : base_layer = null
+	if a.into != "":
+		into = find_layer(a.into)
+		if into == null: return MTCommand.fail("No layer called \"%s\"" % a.into)
+		if into == layer or ToolsManager.current_project.layers_container.is_ancestor_of(layer, into):
+			return MTCommand.fail("\"%s\" can't go inside itself or its own child" % layer.name)
+		if !into.accepts_children():
+			return MTCommand.fail("\"%s\" can't hold other layers" % into.name)
+	ToolsManager.current_project.layers_container.move_layer_into(layer, into, a.index)
+	return {"layer": layer.name, "into": into.name if into else "", "index": (into.children if into else ToolsManager.current_project.layers_container.layers).find(layer)}
 
 static func layer_get(a : Dictionary):
 	var layer := find_layer(a.layer)

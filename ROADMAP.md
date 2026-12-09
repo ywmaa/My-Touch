@@ -705,7 +705,7 @@ Canvas:
     undoable. The layer's node goes in a CanvasGroup drawing it through one generated shader.
     Godot ignores the shader of a CanvasGroup inside another one, so: all blurs add up into one,
     applied before the color effects (a 7 x 7 Gaussian read from the group's mipmaps, one pass);
-    and a layer inside a layer that has effects loses its own effects (to fix with the nodes).
+    and a layer inside a layer that has effects loses its own effects (fixed 2026-12-09, see below).
     Lights and reference layers take no effects. Also fixed on the way: exported images (PNG,
     JPEG, `project.export_png`) saved the canvas's premultiplied pixels, so half-transparent
     parts came out too dark.
@@ -807,7 +807,12 @@ Canvas:
     each of its 49 samples, so it blurs their result (e.g. a Layer node's picture, or colors already
     corrected). Slower the more nodes come before it. A blur inside those nodes reads the picture
     as it is (no blur of a blur). "Add Effect" still starts the chain with a blur.
-  - ⬜ Layers inside a layer with effects keep their own effects.
+  - ✅ **Layers inside a layer with effects keep their own effects** (2026-12-09): such a layer draws
+    through its effects in a canvas-sized viewport of its own, shown in its parent by a sprite
+    (the parent's effects then apply on top). Follows the parent's moves; given back when the layer
+    leaves, is deleted or the parent drops its effects. Limits: 2D light layers don't light it
+    (its own World2D), and each such layer costs a canvas-sized render every frame.
+    New command `layer.move layer=... into=... index=...` (into another layer or back to the top).
   - ⬜ Post-process layers inside the layers tree (today only at the top level).
   - ⬜ A first layer kind (text) with a node behind it, as a trial before the others.
 
