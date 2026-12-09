@@ -64,7 +64,6 @@ func unwrap(node : Node) -> void:
 	_code = ""
 	_masks = {}
 	_follow_masks()
-	_drop_texts({})
 
 ## Follows the graph: a new shader when its shape changes, else only its uniforms.
 func update() -> void:
@@ -80,7 +79,6 @@ func update() -> void:
 	_masks = built.masks
 	_follow_masks()
 	_sync_masks()
-	_drop_texts(built.texts)
 	var radius : float = built.max_radius
 	group.use_mipmaps = built.mipmaps # The blur reads smaller copies of the picture
 	group.fit_margin = 10.0 + radius # Blur and line art spread past the layer's edges
@@ -130,16 +128,13 @@ func _follow_masks() -> void:
 func _sync_masks() -> void:
 	if group == null:
 		return
-	_report_text_bounds()
 	var material := group.material as ShaderMaterial
 	for id in _masks:
 		var values : Dictionary
 		match _masks[id][0]:
 			"layer_picture": values = picture_uniforms(layer, id, _masks[id][1])
-			"text": values = _text_uniforms(id)
+			"text", "image", "paint": values = _drawing_uniforms(id)
 			"gradient": values = _gradient_uniforms(id)
-			"image": values = _image_uniforms(id)
-			"paint": values = _paint_uniforms(id)
 			_: values = mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
 			material.set_shader_parameter(uniform, values[uniform])
@@ -174,76 +169,11 @@ static func picture_uniforms(owner : base_layer, id : int, layer_name : String) 
 	var to_uv := base_layer.shape_uv_to_canvas(source, _canvas_inverse(source[1])).affine_inverse()
 	return {prefix: source[0], prefix + "_on": true, prefix + "_premul": source[2], prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
 
-## The Text nodes' pictures: {node id: TextSource}, kept while the shader uses them.
-var _texts := {}
-
-## A Text node's picture (made as needed), redrawn when its settings change.
-func _text_source(graph : Dictionary, id : int) -> TextSource:
-	var source : TextSource = _texts.get(id)
-	if source == null:
-		source = TextSource.new()
-		_texts[id] = source
-	var settings := {}
-	for setting in ["text", "text_color", "font_size", "font", "font_weight"]:
-		settings[setting] = EffectGraph.value_of(graph, id, setting)
-	source.set_settings(settings)
-	return source
-
-## The first Text node drawing: [TextSource, its offset (layer pixels)], or [] (a text layer's
-## shadows and Layer nodes reading it use its picture).
-func first_text() -> Array:
-	var ids := _texts.keys()
-	ids.sort()
-	for id in ids:
-		return [_texts[id], _text_offset(id)]
-	return []
-
-func _text_offset(id : int) -> Vector2:
-	return Vector2(float(EffectGraph.value_of(layer.effect_graph, id, "offset_x")), float(EffectGraph.value_of(layer.effect_graph, id, "offset_y")))
-
-## Tells the layer where its Text nodes draw (layer pixels), when it wants to know (a text layer's
-## node marks that area, see text_layer).
-func _report_text_bounds() -> void:
-	if !layer.has_method("_set_source_bounds") or layer.layer_draws_template() >= 0: # (It tells its own then)
-		return
-	var bounds := Rect2()
-	var first := true
-	var versions := 0
-	for id in _texts:
-		_texts[id].check_size()
-		versions += _texts[id].version
-		var rect := Rect2(_text_offset(id), _texts[id].size())
-		bounds = rect if first else bounds.merge(rect)
-		first = false
-	layer._set_source_bounds(bounds, versions)
-
-## Drops the pictures of Text nodes no longer drawn ([param used]: the ids still drawn).
-func _drop_texts(used : Dictionary) -> void:
-	for id in _texts.keys():
-		if !used.has(id):
-			_texts[id].free_viewport()
-			_texts.erase(id)
-	_report_text_bounds()
-
-## A Text node's uniforms (the same as a Layer node's): its picture, and from canvas pixels to its
-## UV: the text's top left at the node's offset from the layer's origin, along the layer's axes.
-func _text_uniforms(id : int) -> Dictionary:
-	var prefix := "u%d_pic" % id
-	var source : TextSource = _texts.get(id)
-	var node := layer.main_object as CanvasItem
-	if source == null or node == null or !node.is_inside_tree():
-		return {prefix + "_on": false}
-	source.check_size()
-	var offset := _text_offset(id)
-	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, source.size(), 0.0, offset)
-	var to_uv := placed.affine_inverse()
-	return {prefix: source.texture(), prefix + "_on": true, prefix + "_premul": true, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
-
 ## How a drawing node's picture ({t}) and what comes in ({t}u) combine: the picture over or under
 ## it, or only what comes in when the layer draws the picture itself (inside the group, under
-## what comes in already: see base_layer.layer_draws_template).
+## what comes in already: see base_layer.own_drawn_nodes).
 func _composite(graph : Dictionary, id : int) -> String:
-	if id == layer.layer_draws_template():
+	if layer.draws_node(id):
 		return "{t}u"
 	return "{t}u + {t} * (1.0 - {t}u.a)" if int(EffectGraph.value_of(graph, id, "draw")) == 1 else "{t} + {t}u * (1.0 - {t}.a)"
 
@@ -251,35 +181,20 @@ func _composite(graph : Dictionary, id : int) -> String:
 static func _only_color_used(graph : Dictionary, id : int) -> bool:
 	return !EffectGraph.links(graph).any(func(l): return l[0] == id and !(l[1] in ["color", "alpha"]))
 
-## A Paint node's uniforms (the same as a Layer node's): the layer's own pixels and from canvas
-## pixels to their UV.
-func _paint_uniforms(id : int) -> Dictionary:
+## A Text, Image or Paint node's uniforms (the same as a Layer node's): its picture (its part on the
+## layer keeps it, see LayerDrawing; Paint: the layer's pixels), and from canvas pixels to its UV.
+func _drawing_uniforms(id : int) -> Dictionary:
 	var prefix := "u%d_pic" % id
-	var source : Array = layer.get_shadow_source()
+	var part := layer.drawing(id)
+	var source : Array = part.picture_source() if part else []
+	var premultiplied : bool = part.premultiplied() if part else true
+	if source.is_empty() and part is PaintDrawing:
+		source = layer.get_shadow_source()
+		premultiplied = layer.picture_is_premultiplied()
 	if source.is_empty() or source[0] == null or !(source[1] as Node).is_inside_tree():
 		return {prefix + "_on": false}
 	var to_uv := base_layer.shape_uv_to_canvas(source, _canvas_inverse(source[1])).affine_inverse()
-	return {prefix: source[0], prefix + "_on": true, prefix + "_premul": layer.picture_is_premultiplied(), prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
-
-## The Image nodes' pictures while the shader uses them: {node id: texture} (kept alive here).
-var _images := {}
-
-## An Image node's uniforms (the same as a Layer node's): its file's picture, and from canvas pixels
-## to its UV: the image's center at the node's offset from the layer's origin, along the layer's axes.
-func _image_uniforms(id : int) -> Dictionary:
-	var prefix := "u%d_pic" % id
-	var graph : Dictionary = layer.effect_graph
-	var texture := image_layer.texture_for(layer.parent_project, str(EffectGraph.value_of(graph, id, "image")))
-	var node := layer.main_object as CanvasItem
-	if texture == null or node == null or !node.is_inside_tree():
-		_images.erase(id)
-		return {prefix + "_on": false}
-	_images[id] = texture
-	var size := Vector2(texture.get_size())
-	var center := Vector2(float(EffectGraph.value_of(graph, id, "offset_x")), float(EffectGraph.value_of(graph, id, "offset_y")))
-	var placed := _canvas_inverse(node) * node.get_global_transform() * Transform2D(0.0, size, 0.0, center - size * 0.5)
-	var to_uv := placed.affine_inverse()
-	return {prefix: texture, prefix + "_on": true, prefix + "_premul": false, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
+	return {prefix: source[0], prefix + "_on": true, prefix + "_premul": premultiplied, prefix + "_x": to_uv.x, prefix + "_y": to_uv.y, prefix + "_o": to_uv.origin}
 
 ## Gradient nodes' color ramps baked into textures: {node id: [ramp text, texture]}.
 var _ramps := {}
@@ -330,7 +245,7 @@ static func _shader(code : String) -> Shader:
 func _build(graph : Dictionary) -> Dictionary:
 	var nodes := EffectGraph.nodes(graph)
 	var ctx := {uniforms = {}, declarations = PackedStringArray(), masks = {}, max_radius = 0.0, uses_blur = false,
-		uses_line_art = false, functions = PackedStringArray(), canvas_pos = false, texts = {}}
+		uses_line_art = false, functions = PackedStringArray(), canvas_pos = false}
 	var body := PackedStringArray()
 	var result_rgb := "layer_rgb"
 	var result_a := "layer_a"
@@ -441,7 +356,7 @@ func _build(graph : Dictionary) -> Dictionary:
 	else:
 		lines.append("	COLOR = vec4(out_rgb, out_a);")
 	lines.append("}")
-	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0, masks = masks, texts = ctx.texts}
+	return {code = "\n".join(lines), uniforms = uniforms, max_radius = max_radius, mipmaps = uses_blur and max_radius > 0.0, masks = masks}
 
 ## One node's code (its outputs n<id>_<port> are declared before). [param ctx]: what the shader
 ## gathers ({uniforms, declarations, masks, max_radius, uses_blur, uses_line_art, functions,
@@ -480,8 +395,8 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 		masks[id] = ["selection_mask", layer_name]
 		uniforms.merge(mask_uniforms(layer, id, layer_name), true)
-	elif node.type in EffectGraph.DRAWING_NODES and id == layer.layer_draws_template() and _only_color_used(graph, id):
-		# The layer draws this picture itself, under what comes in (see base_layer.layer_draws_template)
+	elif node.type in EffectGraph.DRAWING_NODES and layer.draws_node(id) and _only_color_used(graph, id):
+		# The layer draws this picture itself, under what comes in (see base_layer.own_drawn_nodes)
 		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha};"
 	elif node.type in ["layer_picture", "text", "image", "paint"]:
 		var prefix := "u%d_pic" % id
@@ -494,20 +409,18 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		if node.type == "text":
 			# The letters over what comes in, or under it (premultiplied: a over b is a + b * (1 - a.a))
 			code = "vec4 {t} = picture_at(%s, %s_on, true, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
-			_text_source(graph, id)
-			ctx.texts[id] = true
 			masks[id] = ["text", ""]
-			uniforms.merge(_text_uniforms(id), true)
+			uniforms.merge(_drawing_uniforms(id), true)
 		elif node.type == "image":
 			# The image over what comes in, or under it (straight colors from the file)
 			code = "vec4 {t} = picture_at(%s, %s_on, false, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			masks[id] = ["image", ""]
-			uniforms.merge(_image_uniforms(id), true)
+			uniforms.merge(_drawing_uniforms(id), true)
 		elif node.type == "paint":
 			# The layer's own pixels over what comes in, or under it
 			code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			masks[id] = ["paint", ""]
-			uniforms.merge(_paint_uniforms(id), true)
+			uniforms.merge(_drawing_uniforms(id), true)
 		else:
 			var layer_name := str(EffectGraph.value_of(graph, id, "layer"))
 			masks[id] = ["layer_picture", layer_name]

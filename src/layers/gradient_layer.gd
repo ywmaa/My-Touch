@@ -1,34 +1,16 @@
 extends base_layer
 class_name gradient_layer
 
-## A template (Phase 9, "nodes behind every layer", see base_layer's Templates): a layer whose
-## effect graph starts as Layer Input -> Gradient -> Layer Output, the Gradient node's settings
-## exposed as the layer's (ramp, start_point, end_point, shape; the Properties panel groups them
-## under "Gradient"). Drag its handles with the Gradient tool, or change them in the Properties
-## panel or the Node Editor. Its node covers the canvas: while the graph is only the template it
-## draws the gradient itself, else it only marks the area and the graph draws the gradient.
+## A template (Phase 9, "nodes behind every layer", see base_layer's Templates and Drawing nodes):
+## a layer whose effect graph starts as Layer Input -> Gradient -> Layer Output, the Gradient node's
+## settings exposed as the layer's (ramp, start_point, end_point, shape, under "Gradient" in the
+## Properties panel). Drag its handles with the Gradient tool, or change them in the Properties panel
+## or the Node Editor. The Gradient node's part (GradientDrawing) draws it, covering the canvas.
 
 enum MODE { DRAW, ERASE }
 enum SHAPE { LINEAR, RADIAL, REFLECTED }
-## The gradient covers the whole layer, the canvas viewport clips it to the canvas size.
-const EXTENT := 32768.0
 
-const FILL_SHADER : Shader = preload("res://src/layers/shaders/gradient_fill.gdshader")
-const ERASE_SHADER : Shader = preload("res://src/layers/shaders/gradient_erase.gdshader")
-## Group mode: the node draws nothing, yet the effect group counts the area as drawn.
-const AREA_SHADER_CODE := "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(0.0); }"
-static var _area_shader : Shader
-
-## The layer's node: the gradient (drawn directly) or its area (for the effect group), and the
-## layer's clock (base_layer._follow_template every frame).
-class GradientArea extends Polygon2D:
-	var layer_ref : WeakRef
-	func _process(_delta : float) -> void:
-		var owner_layer = layer_ref.get_ref() if layer_ref else null
-		if owner_layer:
-			owner_layer._follow_template()
-
-var polygon := GradientArea.new()
+var node := base_layer.LayerNode.new()
 
 ## Start and end in the layer's own space (canvas pixels when the layer isn't moved). These and
 ## the next two are the exposed settings (the graph keeps them; scripts and the Gradient tool use
@@ -65,25 +47,15 @@ func _set_end_color(index : int, color : Color) -> void:
 	color_ramp = ramp
 
 ## Erase fades out the layers below it: fully at the start, not at all at the end (strength from
-## the colors' alpha). Only while the layer draws the gradient itself (its graph is only the
-## template): drawn through effects, the gradient is drawn.
+## the colors' alpha). While the layer draws its Gradient node itself (see own_drawn_nodes).
 @export var mode : MODE = MODE.DRAW:
 	set(v):
 		mode = v
-		_last_drawn = []
 		emit_changed()
-
-var _ramp_texture := GradientTexture1D.new()
 
 func _init():
 	type = LAYER_TYPE.GRADIENT
-	polygon.layer_ref = weakref(self)
-	polygon.polygon = PackedVector2Array([
-		Vector2(-EXTENT, -EXTENT), Vector2(EXTENT, -EXTENT),
-		Vector2(EXTENT, EXTENT), Vector2(-EXTENT, EXTENT),
-	])
-	polygon.material = ShaderMaterial.new()
-	_ramp_texture.width = 1024 # Sharp enough for Constant steps
+	node.layer_ref = weakref(self)
 
 func init(_name: String, project: Project, parent_layer: base_layer = null):
 	name = _name
@@ -122,45 +94,10 @@ func get_inspector_properties() -> Array:
 
 func get_canvas_node() -> Node:
 	ensure_template() # (A project from before, which saved no graph)
-	return polygon
+	return node
 
 func refresh():
-	_last_drawn = []
-
-# -----------------------------------------------------------------------
-#   Drawn directly while the graph is only the template, else only the area
-# -----------------------------------------------------------------------
-
-## What the polygon's shader was last given (set again only when it changes).
-var _last_drawn := []
-
-func _template_mode_changed(direct : bool) -> void:
-	_last_drawn = []
-	if direct:
-		return
-	if _area_shader == null:
-		_area_shader = Shader.new()
-		_area_shader.code = AREA_SHADER_CODE
-	(polygon.material as ShaderMaterial).shader = _area_shader
-
-func _draw_template_directly(id : int) -> void:
-	var ramp := str(EffectGraph.value_of(effect_graph, id, "ramp"))
-	var drawn := [ramp, Vector2(EffectGraph.value_of(effect_graph, id, "start_point")), Vector2(EffectGraph.value_of(effect_graph, id, "end_point")),
-		int(EffectGraph.value_of(effect_graph, id, "shape")), mode]
-	if drawn == _last_drawn:
-		return
-	_last_drawn = drawn
-	if _ramp_texture.gradient == null or GradientText.to_text(_ramp_texture.gradient) != ramp:
-		var gradient = GradientText.from_text(ramp)[0]
-		_ramp_texture.gradient = gradient if gradient is Gradient else GradientText.two_colors(Color.BLACK, Color.WHITE)
-	var material := polygon.material as ShaderMaterial
-	material.shader = ERASE_SHADER if mode == MODE.ERASE else FILL_SHADER
-	material.set_shader_parameter("start_point", drawn[1])
-	material.set_shader_parameter("end_point", drawn[2])
-	material.set_shader_parameter("ramp", _ramp_texture)
-	material.set_shader_parameter("shape", drawn[3])
-
-# -----------------------------------------------------------------------
+	pass
 
 func get_size():
 	return parent_project.canvas_size if parent_project else Vector2.ZERO
@@ -191,11 +128,11 @@ func get_copy(_name: String = "copy"):
 
 ## The gradient's start/end in canvas pixels, following the layer's position/rotation/scale.
 func point_to_canvas(point: Vector2) -> Vector2:
-	if polygon.is_inside_tree():
-		return polygon.get_global_transform_with_canvas() * point
+	if node.is_inside_tree():
+		return node.get_global_transform_with_canvas() * point
 	return point
 
 func point_from_canvas(canvas_point: Vector2) -> Vector2:
-	if polygon.is_inside_tree():
-		return polygon.get_global_transform_with_canvas().affine_inverse() * canvas_point
+	if node.is_inside_tree():
+		return node.get_global_transform_with_canvas().affine_inverse() * canvas_point
 	return canvas_point

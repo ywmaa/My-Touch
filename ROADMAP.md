@@ -928,6 +928,12 @@ Canvas:
     and drawing moved out of their layer classes into what the nodes own (raster_layer's pixel
     viewport and painting, the text and image sprites, the gradient polygon), saved projects still
     loading as they are. Vector brush and selection layers go through the template step first.
+    - ✅ Step 1: the drawing nodes' pictures are parts the layer owns (`src/layers/drawings/`:
+      GradientDrawing, TextDrawing, ImageDrawing, PaintDrawing), made per node on any layer
+      that can draw them; the kind classes only expose settings.
+    - ⬜ Step 2: raster_layer's pixels, strokes, fills and undo move into PaintDrawing; tools ask
+      the layer for pixels instead of its class.
+    - ⬜ Step 3: Add Layer kinds as ready-made graphs; vector brush and selection templates.
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
 

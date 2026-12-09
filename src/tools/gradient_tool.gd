@@ -215,7 +215,7 @@ func _begin_drag(pos: Vector2):
 	edited_layer.name = _unused_gradient_name()
 	edited_layer.parent_project = project
 	_apply_settings_to(edited_layer)
-	edited_layer.polygon.visible = false # Until it is dragged
+	edited_layer.node.visible = false # Until it is dragged
 	project.layers_container.add_layer(edited_layer)
 	var point := edited_layer.point_from_canvas(pos)
 	edited_layer.start_point = point
@@ -241,7 +241,7 @@ func _drag_to(pos: Vector2):
 		edited_layer.start_point = point
 	else:
 		edited_layer.end_point = point
-	edited_layer.polygon.visible = !is_new_gradient or _dragged_far_enough()
+	edited_layer.node.visible = !is_new_gradient or _dragged_far_enough()
 
 func _dragged_far_enough() -> bool:
 	return edited_layer.point_to_canvas(edited_layer.start_point).distance_to(edited_layer.point_to_canvas(edited_layer.end_point)) >= MIN_DRAG_DISTANCE * view_scale
@@ -309,7 +309,7 @@ func _commit_new_layer():
 	history.add_undo_method(layers.remove_layer.bind(edited_layer))
 	history.add_undo_property(layers, "selected_layers", previous_selection)
 	history.commit_action(false)
-	edited_layer.polygon.visible = true
+	edited_layer.node.visible = true
 	# The new gradient becomes the active layer, so it can be edited right away
 	layers.selected_layers = new_selection
 	_synced_layer = edited_layer

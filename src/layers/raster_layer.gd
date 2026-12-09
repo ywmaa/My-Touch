@@ -1261,9 +1261,6 @@ func template_type() -> String:
 func template_node_values() -> Dictionary:
 	return {draw = 1}
 
-func _template_mode_changed(drawing : bool) -> void:
-	(display.material as ShaderMaterial).set_shader_parameter("area_only", !drawing)
-
 ## The pixels cast the fake shadow (see base_layer.update_shadow).
 func get_shadow_source() -> Array:
 	return [pixels.get_texture(), display, holder]

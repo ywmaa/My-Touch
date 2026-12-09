@@ -861,8 +861,81 @@ func template_value(layer_setting : String):
 func set_template_value(layer_setting : String, value) -> void:
 	_set(StringName(layer_setting), value)
 
-## The template node, when the graph is only Layer Input -> it -> Layer Output and nothing comes
-## into it (no children, no received shadows): the layer shows it without an effect group. Else -1.
+# -----------------------------------------------------------------------
+#   Drawing nodes (Text, Gradient, Image, Paint): a layer is what its nodes make it
+# -----------------------------------------------------------------------
+# Each drawing node in the graph gets a part (LayerDrawing) that keeps and draws its picture, on
+# any layer. The nodes in a chain from the Layer Input, each fed only by the one before (its color
+# and alpha), each drawing under what comes in, are drawn by the layer itself (own_drawn_nodes):
+# their canvas items in the layer's node, under its children and received shadows, inside the
+# effect group if there is one (lights, normal maps and a paint layer's live stroke shade them
+# there; the group's own drawing is unlit). Those nodes then pass their input on in the shader.
+# Other drawing nodes are drawn by the shader, their items marking only their area.
+
+## The layer's node for layers drawn by their nodes: holds their canvas items and runs the layer's
+## frame (_follow_template).
+class LayerNode extends Node2D:
+	var layer_ref : WeakRef
+	func get_rect() -> Rect2: # (base_layer.size reads it)
+		var owner_layer = layer_ref.get_ref() if layer_ref else null
+		return owner_layer.drawings_bounds() if owner_layer else Rect2()
+	func _process(_delta : float) -> void:
+		var owner_layer = layer_ref.get_ref() if layer_ref else null
+		if owner_layer:
+			owner_layer._follow_template()
+
+## The drawing nodes' parts: {node id: LayerDrawing}.
+var drawings := {}
+
+## Whether a drawing node of [param node_type] can draw on this layer (layers with a picture; Paint
+## only where there are pixels, paint layers, for now).
+func can_draw(node_type : String) -> bool:
+	return has_picture() and (node_type != "paint" or self is raster_layer)
+
+## The part of drawing node [param id] (made as needed), or null.
+func drawing(id : int) -> LayerDrawing:
+	if drawings.has(id):
+		return drawings[id]
+	var node : Dictionary = EffectGraph.nodes(effect_graph).get(id, {})
+	if node.is_empty() or !(node.type in EffectGraph.DRAWING_NODES) or !can_draw(node.type):
+		return null
+	var made := LayerDrawing.make(node.type, self, id)
+	if made:
+		drawings[id] = made
+	return made
+
+## The first drawing node of [param node_type]'s part, or null.
+func first_drawing(node_type : String) -> LayerDrawing:
+	var found := EffectGraph.find_type(effect_graph, node_type)
+	return drawing(found) if found >= 0 else null
+
+## The material a drawing takes while drawn by the layer (an image layer's normal map), or null.
+func drawing_material(_part : LayerDrawing) -> Material:
+	return null
+
+## Where the drawings' pictures are, together (layer space).
+func drawings_bounds() -> Rect2:
+	var bounds := Rect2()
+	var first := true
+	for id in drawings:
+		var rect : Rect2 = drawings[id].local_bounds()
+		if rect.has_area():
+			bounds = rect if first else bounds.merge(rect)
+			first = false
+	return bounds
+
+## The drawing nodes the layer draws itself, from the Layer Input on (see above).
+func own_drawn_nodes() -> Array:
+	_update_template_state()
+	return _template_state[1]
+
+## Whether the layer draws drawing node [param id] itself.
+func draws_node(id : int) -> bool:
+	return own_drawn_nodes().has(id)
+
+## The template node, when the graph is only Layer Input -> drawing nodes drawn by the layer ->
+## Layer Output and nothing comes into it (no children, no received shadows): the layer shows them
+## without an effect group. Else -1.
 func simple_template_node() -> int:
 	_update_template_state()
 	return _template_state[0]
@@ -871,18 +944,9 @@ func simple_template_node() -> int:
 func draws_graph_itself() -> bool:
 	return simple_template_node() >= 0
 
-## The template node while it's wired as the template made it (its picture under what comes from
-## the Layer Input, which feeds it): the layer then draws that picture itself, also inside the
-## effect group, before its children and received shadows. So 2D lights and normal maps shade it,
-## and a paint layer's stroke shows as it's painted (the group's own drawing is unlit). The node
-## then passes its input on (see LayerEffects). Else -1: the node draws its picture in the shader.
-func layer_draws_template() -> int:
-	_update_template_state()
-	return _template_state[1]
-
-## [simple_template_node, layer_draws_template], worked out again when the graph, the children or
-## receive_shadows change (they're asked every frame).
-var _template_state := [-1, -1]
+## [the first node when simple (else -1), the nodes drawn by the layer], worked out again when the
+## graph, the children or receive_shadows change (they're asked every frame).
+var _template_state := [-1, []]
 var _template_state_of := []
 
 func _update_template_state() -> void:
@@ -890,59 +954,108 @@ func _update_template_state() -> void:
 	if !_template_state_of.is_empty() and is_same(key[0], _template_state_of[0]) and key[1] == _template_state_of[1] and key[2] == _template_state_of[2]:
 		return
 	_template_state_of = key
-	_template_state = [-1, -1]
-	if template_type() == "":
-		return
+	_template_state = [-1, []]
 	var nodes := EffectGraph.nodes(effect_graph)
-	var id := EffectGraph.find_type(effect_graph, template_type())
 	var input := EffectGraph.find_type(effect_graph, "input")
-	if id < 0 or input < 0 or nodes[id].get("muted", false) or int(EffectGraph.value_of(effect_graph, id, "draw")) != 1:
+	if input < 0:
 		return
-	var color := EffectGraph.link_into(effect_graph, id, "color")
-	var alpha := EffectGraph.link_into(effect_graph, id, "alpha")
-	if color.size() != 4 or alpha.size() != 4 or color[0] != input or color[1] != "color" or alpha[0] != input or alpha[1] != "alpha":
+	var chain : Array = []
+	var at := input
+	while true:
+		var color_to : Array = EffectGraph.links(effect_graph).filter(func(l): return l[0] == at and l[1] == "color")
+		var alpha_to : Array = EffectGraph.links(effect_graph).filter(func(l): return l[0] == at and l[1] == "alpha")
+		if color_to.size() != 1 or alpha_to.size() != 1 or color_to[0][2] != alpha_to[0][2] or color_to[0][3] != "color" or alpha_to[0][3] != "alpha":
+			break
+		var next : int = color_to[0][2]
+		var node : Dictionary = nodes.get(next, {})
+		if !(node.get("type", "") in EffectGraph.DRAWING_NODES) or !can_draw(node.type) or node.get("muted", false) \
+				or int(EffectGraph.value_of(effect_graph, next, "draw")) != 1 or chain.has(next):
+			break
+		chain.append(next)
+		at = next
+	_template_state[1] = chain
+	if chain.is_empty() or !children.is_empty() or receive_shadows:
 		return
-	_template_state[1] = id
-	if !children.is_empty() or receive_shadows:
+	var others := nodes.keys().filter(func(n): return !(nodes[n].type in ["input", "output"]) and !chain.has(n))
+	var output := EffectGraph.find_type(effect_graph, "output")
+	if !others.is_empty() or output < 0:
 		return
-	var order := EffectGraph.evaluation_order(effect_graph).filter(func(n): return nodes[n].type != "input")
-	if order.size() != 2 or order[0] != id:
-		return
-	var output : int = order[1]
 	var out_color := EffectGraph.link_into(effect_graph, output, "color")
 	var out_alpha := EffectGraph.link_into(effect_graph, output, "alpha")
-	if out_color.size() == 4 and out_alpha.size() == 4 and out_color[0] == id and out_color[1] == "color" and out_alpha[0] == id and out_alpha[1] == "alpha":
-		_template_state[0] = id
+	if out_color.size() == 4 and out_alpha.size() == 4 and out_color[0] == at and out_color[1] == "color" and out_alpha[0] == at and out_alpha[1] == "alpha":
+		_template_state[0] = chain[0]
 
 var _was_direct := false
-var _was_drawing := false
 var _direct_known := false # (The first frame: placed as it should be already)
+var _placed_order := []
 
-## Every frame, from the layer's node (template layers): switches between showing the graph without
-## and with the effect group when children or received shadows come or go (graph changes place
-## the layer themselves), and between the layer drawing its node's picture or the shader, and keeps
-## the layer's drawing up to date.
+## Every frame, from the layer's node: keeps a part for each drawing node (dropping those of removed
+## nodes), updates them (drawn by the layer or marking their area), keeps their items in the layer's
+## node in order (the last of the chain at the bottom), and switches between the layer showing its
+## graph without and with the effect group when children or received shadows come or go (graph
+## changes place the layer themselves).
 func _follow_template() -> void:
+	var chain := own_drawn_nodes()
+	var nodes := EffectGraph.nodes(effect_graph)
+	for id in drawings.keys():
+		if !nodes.has(id) or nodes[id].type != _drawing_type(drawings[id]):
+			drawings[id].release()
+			drawings.erase(id)
+	var order : Array = chain.duplicate()
+	order.reverse()
+	for id in nodes:
+		if nodes[id].type in EffectGraph.DRAWING_NODES and !chain.has(id) and can_draw(nodes[id].type):
+			order.append(id)
+	for id in order:
+		var part := drawing(id)
+		if part:
+			part.update(effect_graph, chain.has(id))
+	_place_drawings(order)
 	var direct := simple_template_node() >= 0
-	var own := layer_draws_template()
-	var drawing := own >= 0
-	if drawing != _was_drawing or !_direct_known:
-		_template_mode_changed(drawing)
 	if direct != _was_direct and _direct_known:
 		_effects_placement_changed() # The canvas places the layer again: with or without the group
 	_was_direct = direct
-	_was_drawing = drawing
 	_direct_known = true
-	if drawing:
-		_draw_template_directly(own)
 
-## The layer starts or stops drawing its node's picture itself (see layer_draws_template).
-func _template_mode_changed(_drawing : bool) -> void:
-	pass
+static func _drawing_type(part : LayerDrawing) -> String:
+	if part is GradientDrawing: return "gradient"
+	if part is TextDrawing: return "text"
+	if part is ImageDrawing: return "image"
+	if part is PaintDrawing: return "paint"
+	return ""
 
-## Draws the template node's (id) picture itself, every frame while it does.
-func _draw_template_directly(_id : int) -> void:
-	pass
+## Puts the drawings' items first in the layer's node, in [param order] (under the children).
+func _place_drawings(order : Array) -> void:
+	var node := get_canvas_node()
+	if node == null:
+		return
+	var items : Array = []
+	var moved := _placed_order != order
+	for id in order:
+		var item : CanvasItem = drawings[id].canvas_item() if drawings.has(id) else null
+		if item == null:
+			continue
+		items.append(item)
+		if item.get_parent() != node:
+			if item.get_parent():
+				item.get_parent().remove_child(item)
+			node.add_child(item)
+			moved = true
+	if moved:
+		for index in items.size():
+			node.move_child(items[index], index)
+	_placed_order = order
+
+## The picture of the layer's drawings (shadows, Layer nodes): the one drawing's, or [].
+func drawings_picture() -> Array:
+	var found : Array = []
+	for id in drawings:
+		var source : Array = drawings[id].picture_source()
+		if !source.is_empty():
+			if !found.is_empty():
+				return [] # Several: a drawing of them all (see uses_shape_snapshot)
+			found = source
+	return found
 
 ## Whether effects can go on this layer (not on lights, which draw no picture of their own).
 func supports_effects() -> bool:

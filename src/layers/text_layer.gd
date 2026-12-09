@@ -1,34 +1,13 @@
 extends base_layer
 class_name text_layer
 
-## A template, not a kind of drawing of its own (Phase 9, "nodes behind every layer", see
-## base_layer's Templates): a layer whose effect graph starts as Layer Input -> Text -> Layer
-## Output, the Text node's settings exposed on the Layer Input node as the layer's settings (text,
-## text_color, font_size, font, font_weight; the Properties panel groups them under "Text
-## Properties", where text layers had them). Everything else is the graph's: rename, remove or
-## relink them in the Node Editor like on any layer. The layer's node draws nothing itself: it
-## marks the area the text covers, so the graph draws there (and holds the layer's children, and
-## received shadows: the Text node draws under them, "Under the input").
+## A template (Phase 9, "nodes behind every layer", see base_layer's Templates and Drawing nodes):
+## a layer whose effect graph starts as Layer Input -> Text -> Layer Output, the Text node's settings
+## exposed as the layer's (text, text_color, font_size, font, font_weight, under "Text Properties"
+## in the Properties panel). The Text node's part (TextDrawing) draws the text; everything else is
+## the graph's, as on any layer.
 
-## The layer's node: an invisible rectangle over the text (only for the effect group), and the
-## layer's clock (base_layer._follow_template every frame).
-class TextArea extends Node2D:
-	var bounds := Rect2()
-	var layer_ref : WeakRef
-	func get_rect() -> Rect2: # (base_layer.size reads it)
-		return bounds
-	func _process(_delta : float) -> void:
-		var owner_layer = layer_ref.get_ref() if layer_ref else null
-		if owner_layer:
-			owner_layer._follow_template()
-	func _draw() -> void:
-		var owner_layer = layer_ref.get_ref() if layer_ref else null
-		if owner_layer and !owner_layer.has_active_effects():
-			return # Drawn directly (a sprite of the text): no group needs the area, nor a draw call for it
-		if bounds.has_area(): # Transparent, yet the effect group counts it as drawn: the text shows there
-			draw_rect(bounds, Color(0, 0, 0, 0))
-
-var area := TextArea.new()
+var area := base_layer.LayerNode.new()
 
 func _init():
 	type = LAYER_TYPE.TEXT
@@ -72,88 +51,20 @@ func get_canvas_node() -> Node:
 	ensure_template() # (A project from before, with neither effects nor text saved)
 	return area
 
-## The text's area, from the Text nodes' pictures, and how many times they were drawn (LayerEffects
-## tells it every frame, or the direct drawing).
-func _set_source_bounds(bounds : Rect2, drawn : int) -> void:
-	if bounds != area.bounds:
-		area.bounds = bounds
-		area.queue_redraw()
-		emit_changed()
-	if drawn != _drawn and (cast_shadow or receive_shadows) and !RenderingServer.frame_post_draw.is_connected(shadow_content_changed):
-		# The shadow comes from the text's picture: again once the new drawing is done
-		RenderingServer.frame_post_draw.connect(shadow_content_changed, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
-	_drawn = drawn
-var _drawn := -1
-
 func get_local_bounds() -> Rect2:
-	return area.bounds
+	return drawings_bounds()
 
 func get_rect() -> Rect2:
-	return Rect2(position + area.bounds.position * scale, area.bounds.size * scale)
-
-# -----------------------------------------------------------------------
-#   Drawn directly: while the graph is only the template, a sprite of the text
-# -----------------------------------------------------------------------
-
-## The Text node's picture and the sprite showing it, while drawn directly.
-var _direct : TextSource
-var _direct_sprite : Sprite2D
-
-func _template_mode_changed(direct : bool) -> void:
-	area.queue_redraw() # (Its rectangle: only for the group)
-	if direct:
-		return
-	if _direct:
-		_direct.free_viewport()
-		_direct = null
-	if is_instance_valid(_direct_sprite):
-		_direct_sprite.visible = false
-
-func _draw_template_directly(text : int) -> void:
-	if _direct == null:
-		_direct = TextSource.new()
-	var settings := {}
-	for setting in ["text", "text_color", "font_size", "font", "font_weight"]:
-		settings[setting] = EffectGraph.value_of(effect_graph, text, setting)
-	_direct.set_settings(settings)
-	_direct.check_size()
-	if !is_instance_valid(_direct_sprite):
-		_direct_sprite = Sprite2D.new()
-		_direct_sprite.centered = false
-		_direct_sprite.set_meta(HELPER_META, true)
-		var premultiplied := CanvasItemMaterial.new() # (A viewport's pixels)
-		premultiplied.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
-		_direct_sprite.material = premultiplied
-		area.add_child(_direct_sprite)
-	var offset := Vector2(float(EffectGraph.value_of(effect_graph, text, "offset_x")), float(EffectGraph.value_of(effect_graph, text, "offset_y")))
-	_direct_sprite.texture = _direct.texture()
-	_direct_sprite.position = offset
-	_direct_sprite.visible = true
-	_set_source_bounds(Rect2(offset, _direct.size()), _direct.version)
-
-# -----------------------------------------------------------------------
+	var bounds := drawings_bounds()
+	return Rect2(position + bounds.position * scale, bounds.size * scale)
 
 ## Its text casts shadows, also before the Text node's first drawing.
 func supports_fake_shadow() -> bool:
 	return true
 
-## Shadows and Layer nodes reading it: the first Text node's picture, placed by a sprite.
-var _source_sprite : Sprite2D
-
+## Shadows and Layer nodes reading it: the text's picture.
 func get_shadow_source() -> Array:
-	if _direct and is_instance_valid(_direct_sprite) and _direct_sprite.visible:
-		return [_direct.texture(), _direct_sprite, area]
-	var found : Array = _effects.first_text() if _effects else []
-	if found.is_empty():
-		return []
-	if !is_instance_valid(_source_sprite):
-		_source_sprite = Sprite2D.new()
-		_source_sprite.visible = false
-		_source_sprite.centered = false
-		_source_sprite.set_meta(HELPER_META, true)
-		area.add_child(_source_sprite)
-	_source_sprite.position = found[1]
-	return [(found[0] as TextSource).texture(), _source_sprite, area]
+	return drawings_picture()
 
 func get_copy(_name: String = "copy"):
 	var layer = text_layer.new()
