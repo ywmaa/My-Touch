@@ -161,6 +161,27 @@ func add_string(key : StringName, value : String = ""):
 	editor.connect("focus_exited", focus_lost.bind(key, editor))
 	_add_property_editor(key, value, editor, editor.text_changed, _on_string_changed)
 
+## A [LineEdit] with a ▾ button listing [param choices] (e.g. the installed fonts): pick one or
+## type anything (a font file's path). [param empty_label]: the choice that empties the field.
+func add_string_choices(key : StringName, value : String, choices : Array, empty_label := ""):
+	add_string(key, value)
+	var editor : LineEdit = _editors[_editors.size() - 1]
+	var button := MenuButton.new()
+	button.text = "▾"
+	button.flat = false
+	button.tooltip_text = "Choose from the list"
+	var popup := button.get_popup()
+	popup.max_size = Vector2i(0, 480) # Long lists scroll
+	if empty_label != "":
+		popup.add_item(empty_label)
+	for choice in choices:
+		popup.add_item(String(choice))
+	popup.index_pressed.connect(func(index):
+		var picked := "" if empty_label != "" and index == 0 else popup.get_item_text(index)
+		editor.text = picked
+		_on_string_changed(picked, key))
+	editor.get_parent().add_child(button)
+
 func focus_lost(key, editor):
 	_on_string_changed(editor.text, key)
 

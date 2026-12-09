@@ -49,6 +49,11 @@ func create_ui():
 					properties_box.add_options(property_key, property_info, current_object.get(property_key))
 					continue
 				
+				if property.ends_with(":choices"): # "name:choices": text with a list to pick from (get_property_choices)
+					var choices_key : String = property.trim_suffix(":choices")
+					var choices : Array = current_object.get_property_choices(choices_key) if current_object.has_method("get_property_choices") else []
+					properties_box.add_string_choices(choices_key, str(current_object.get(choices_key)), choices, current_object.get_empty_choice_label(choices_key) if current_object.has_method("get_empty_choice_label") else "")
+					continue
 				# a string but actually an image path property
 				var property_value = current_object.get(property.split(":")[0] if property.contains(":") else property)
 				if property.contains("image_path"):

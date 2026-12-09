@@ -47,10 +47,28 @@ func get_inspector_properties() -> Array:
 	PropertiesToShow["text"] = "Text Properties"
 	PropertiesToShow["color"] = "Text Properties"
 	PropertiesToShow["font_size:minvalue:1:maxvalue:1000:step:1"] = "Text Properties"
-	PropertiesToShow["font"] = "Text Properties"
+	PropertiesToShow["font:choices"] = "Text Properties"
 	PropertiesToShow["font_weight:minvalue:100:maxvalue:900:step:100"] = "Text Properties"
 	PropertiesView[1].merge(PropertiesToShow)
 	return PropertiesView
+
+static var _system_fonts : Array = []
+
+## The installed fonts, sorted (the font setting's list). Read once: asking the system is slow.
+func get_property_choices(property : String) -> Array:
+	if property != "font":
+		return []
+	if _system_fonts.is_empty():
+		var found := {}
+		for name_found in OS.get_system_fonts():
+			found[name_found] = true
+		_system_fonts = found.keys()
+		_system_fonts.sort_custom(func(a, b): return a.naturalnocasecmp_to(b) < 0)
+	return _system_fonts
+
+## The list's first entry, emptying the font: the app's font.
+func get_empty_choice_label(_property : String) -> String:
+	return "(App font)"
 
 func get_property_descriptions() -> Dictionary:
 	return {
