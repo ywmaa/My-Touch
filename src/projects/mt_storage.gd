@@ -62,6 +62,8 @@ static func delete_draft(path: String) -> bool:
 	remove_dir_recursive(path + DATA_FOLDER_SUFFIX)
 	DirAccess.remove_absolute(draft_thumbnail_path(path))
 	var error := DirAccess.remove_absolute(path)
+	if error == OK:
+		ProjectLayouts.delete_for(path)
 	sync_web_storage()
 	return error == OK
 
@@ -91,6 +93,7 @@ static func delete_project(path: String) -> bool:
 		error = DirAccess.remove_absolute(path)
 	if error == OK:
 		DirAccess.remove_absolute(thumbnail_path(path))
+		ProjectLayouts.delete_for(path)
 	sync_web_storage()
 	return error == OK
 

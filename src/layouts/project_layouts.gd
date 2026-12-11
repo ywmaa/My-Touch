@@ -14,7 +14,10 @@ static func _has_own_path(project : Project) -> bool:
 	return project.save_path != "" and (!MTStorage.is_temp_path(project.save_path) or MTStorage.is_draft_path(project.save_path))
 
 static func _file(project : Project) -> String:
-	return "%s/%s.tres" % [FOLDER, project.save_path.md5_text()]
+	return _file_for(project.save_path)
+
+static func _file_for(path : String) -> String:
+	return "%s/%s.tres" % [FOLDER, path.md5_text()]
 
 ## Stores a copy of the layout as the project's.
 static func remember(project : Project, layout : DockableLayout) -> void:
@@ -39,3 +42,8 @@ static func recall(project : Project) -> DockableLayout:
 ## A closed project no longer needs its in-memory copy (the file stays).
 static func forget(project : Project) -> void:
 	_in_memory.erase(project)
+
+## The project at [param path] was deleted: its stored layout goes too (nothing else finds it).
+static func delete_for(path : String) -> void:
+	if FileAccess.file_exists(_file_for(path)):
+		DirAccess.remove_absolute(_file_for(path))

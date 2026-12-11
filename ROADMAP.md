@@ -254,7 +254,9 @@ Every layer gets an **Effect type**: 2D or 3D.
     light brighten (the light's Highlight color); flat parts stay as they are.
   - Limits: shadows only (no 3D shading of the cards); cards are the layers' flat pictures, so
     lifted layers (Depth) don't tilt; the 3D render is at most 2048 px on its longest side.
-  - ⬜ To check on the phone: the cost of a render after each change on the Mobile renderer.
+  - ✅ Checked on the phone (2026-12-11, Mali-G610, Mobile renderer): a render after a change costs
+    ~3-4 ms once (worst frame ~20 ms vs ~17 ms); average frame times don't change, and painting
+    isn't slowed (it renders again only when a stroke is merged).
 
 - ✅ **Light gizmos on the canvas** (requested 2026-12-09), as in game engines and Blender: every
   visible light layer shows a symbol (a bulb, a sun for directional lights, a cone for spots,
@@ -921,7 +923,7 @@ Canvas:
     it (brushes, fills and selection fill/clear pick or make another paint layer; the Gradient
     tool makes a new gradient). Adding the node back (Add > Input > Paint) makes it that kind
     again, its pixels or settings kept. `layer.list` marks such layers `plain`.
-  - ⬜ **Layer Object: any node on any layer** (stage 2, requested 2026-12-09). Layers become one
+  - ✅ **Layer Object: any node on any layer** (stage 2, requested 2026-12-09, done 2026-12-11). Layers become one
     kind of object whose abilities come from their nodes: a Paint node added to any layer brings
     pixels with it (paintable), a Text node makes it a text layer, with nothing left it's a plain
     "Layer Object"; the layer kinds in Add Layer become ready-made graphs. Needs the kinds' data
@@ -940,11 +942,14 @@ Canvas:
       Gradient node (`node_setting` / `set_node_setting`). Example: "Layer Objects".
     - ✅ Step 3b: the vector brush layer is a template: a Brush Strokes node brings the layer's
       vector strokes (`strokes` on any layer, `has_strokes()`); the Brush and Stroke Edit work on
-      any layer with one. Limit: a rewired Brush Strokes node isn't drawn by the shader (no
-      picture of the strokes reaches it yet).
+      any layer with one. (A rewired one shows a drawing of
+      its strokes, see Closing.)
     - ✅ Step 3c: the selection layer is a template: a Saved Selection node shows its copied
       picture and cuts its hole (only selection layers have one; Cut a hole stays the layer's
       mode, decided 2026-12-09). Without the node it shows nothing, its boundary still works.
+    - ✅ Closing (2026-12-11): a layer drawing several of its nodes (paint with text over it)
+      casts its shadow from a drawing of them together; a rewired Brush Strokes node shows a
+      drawing of its strokes (ShapeSnapshot, updated a few times a second while they change).
     - ⬜ Later: the kinds' classes reduced to their ready-made graphs (one layer class).
 
 ## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
