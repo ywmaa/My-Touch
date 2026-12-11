@@ -13,14 +13,21 @@ const MAX_SIZE := 4096
 const CHECK_SECONDS := 0.25
 
 var layer_ref : WeakRef
+## What it draws a copy of (a method returning a CanvasItem), and that one's bounds in the layer's
+## space: the layer's node and get_local_bounds when not given (a Brush Strokes node gives its
+## strokes' group). Method callables: they don't keep the layer alive.
+var copy_of := Callable()
+var bounds_of := Callable()
 var viewport : SubViewport
 var _signature = null
 var _drawing := false
 var _drawn := false
 var _since_check := INF
 
-func _init(layer : base_layer):
+func _init(layer : base_layer, p_copy_of := Callable(), p_bounds_of := Callable()):
 	layer_ref = weakref(layer)
+	copy_of = p_copy_of
+	bounds_of = p_bounds_of
 	visible = false
 	centered = false
 	# Vector layers process their strokes on a thread, which children inherit: this changes the
@@ -58,14 +65,20 @@ func _process(delta : float):
 	var layer : base_layer = layer_ref.get_ref()
 	if layer == null:
 		return
-	var signature = [layer.get_shape_signature(), layer.get_local_bounds()]
+	var signature = [layer.get_shape_signature(), _bounds(layer)]
 	if signature != _signature:
 		_signature = signature
 		_draw_shape(layer)
 
 ## Draws a copy of the layer's nodes (without the shadow's own nodes) at the bounds' top left.
+func _bounds(layer : base_layer) -> Rect2:
+	return bounds_of.call() if bounds_of.is_valid() else layer.get_local_bounds()
+
 func _draw_shape(layer : base_layer) -> void:
-	var bounds := layer.get_local_bounds().grow(2.0)
+	var bounds := _bounds(layer).grow(2.0)
+	var target : CanvasItem = copy_of.call() if copy_of.is_valid() else layer.main_object
+	if target == null:
+		return
 	if bounds.size.x < 1.0 or bounds.size.y < 1.0 or mt_globals.main_window == null:
 		_drawn = false
 		layer.shadow_content_changed()
@@ -78,7 +91,9 @@ func _draw_shape(layer : base_layer) -> void:
 	viewport.size = size
 	position = bounds.position
 	scale = Vector2.ONE / shrink # A shrunk texture still covers the shape
-	var copy := layer.main_object.duplicate(0) as CanvasItem # No scripts or signals: only what it draws
+	var copy := target.duplicate(0) as CanvasItem # No scripts or signals: only what it draws
+	if copy_of.is_valid():
+		copy.material = null # (A drawing only marking its area: drawn as it is)
 	for node in copy.find_children("*", "", true, false):
 		if is_instance_valid(node) and node.has_meta(base_layer.HELPER_META):
 			node.free()

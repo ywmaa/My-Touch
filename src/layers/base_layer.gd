@@ -294,7 +294,13 @@ func uses_shape_snapshot() -> bool:
 
 ## Changes whenever the layer's shape does (ShapeSnapshot redraws it then). Cheap: checked often.
 func get_shape_signature():
-	return null
+	var points := 0
+	for stroke in strokes:
+		points = points * 31 + stroke.points.size() + int(stroke.size * 8.0) + stroke.mode
+	return [effect_graph.hash(), pixels_version, strokes.size(), points]
+
+## Counts changes of the layer's pixels (a drawing of its shape follows them, see drawings_picture).
+var pixels_version := 0
 
 var _shape_snapshot : ShapeSnapshot
 ## When a Layer node last read the picture (frames): the shape's drawing stays while they do.
@@ -1053,14 +1059,26 @@ func _place_drawings(order : Array) -> void:
 			node.move_child(items[index], index)
 	_placed_order = order
 
-## The picture of the layer's drawings (shadows, Layer nodes): the one drawing's, or [].
+## The picture of the layer's drawings (shadows, Layer nodes). While the layer draws one drawing
+## itself, that one's picture; while it draws several (paint with text over it...) or one without a
+## picture of its own (a gradient, strokes), a drawing of its node (ShapeSnapshot, [] until drawn).
+## Else (drawn by the shader) the one drawing with a picture, or [].
 func drawings_picture() -> Array:
+	var chain := own_drawn_nodes()
+	if chain.size() == 1 and drawings.has(chain[0]):
+		var own : Array = drawings[chain[0]].picture_source()
+		if !own.is_empty():
+			return own
+	if !chain.is_empty():
+		if !is_instance_valid(_shape_snapshot):
+			_shape_snapshot = ShapeSnapshot.new(self)
+		return _shape_snapshot.source()
 	var found : Array = []
 	for id in drawings:
 		var source : Array = drawings[id].picture_source()
 		if !source.is_empty():
 			if !found.is_empty():
-				return [] # Several: a drawing of them all (see uses_shape_snapshot)
+				return [] # Several, none drawn by the layer
 			found = source
 	return found
 

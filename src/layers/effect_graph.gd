@@ -174,7 +174,7 @@ const TYPES := {
 			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what they're drawn over: the layer's unless linked"},
 			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the strokes over the color input, or under it (what comes in covers them: a vector brush layer's children)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT]], code = "", # The layer's strokes (see LayerEffects)
-		desc = "the layer's vector brush strokes (lines, fills and gradients kept as editable strokes, see the Stroke Edit tool) drawn over its color and alpha. A vector brush layer is this node; on any layer it makes the Brush paint strokes there. Shows only while the layer draws it itself (wired from the Layer Input, drawn under it)"},
+		desc = "the layer's vector brush strokes (lines, fills and gradients kept as editable strokes, see the Stroke Edit tool) drawn over its color and alpha. A vector brush layer is this node; on any layer it makes the Brush paint strokes there. Rewired (drawn by the shader) it shows a drawing of them, updated a few times a second while they change"},
 	"selection": {label = "Saved Selection", category = "Input",
 		inputs = [{name = "color", type = COLOR, value = "layer", desc = "what the picture is drawn over: the layer's picture unless linked"},
 			{name = "alpha", type = FLOAT, value = "layer_alpha", desc = "the alpha of what it's drawn over: the layer's unless linked"},

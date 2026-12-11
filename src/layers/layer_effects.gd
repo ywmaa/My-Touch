@@ -133,7 +133,7 @@ func _sync_masks() -> void:
 		var values : Dictionary
 		match _masks[id][0]:
 			"layer_picture": values = picture_uniforms(layer, id, _masks[id][1])
-			"text", "image", "paint", "selection": values = _drawing_uniforms(id)
+			"text", "image", "paint", "selection", "strokes": values = _drawing_uniforms(id)
 			"gradient": values = _gradient_uniforms(id)
 			_: values = mask_uniforms(layer, id, _masks[id][1])
 		for uniform in values:
@@ -395,10 +395,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 	elif node.type in EffectGraph.DRAWING_NODES and layer.draws_node(id) and _only_color_used(graph, id):
 		# The layer draws this picture itself, under what comes in (see base_layer.own_drawn_nodes)
 		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha};"
-	elif node.type == "strokes":
-		# No picture of the strokes reaches the shader (yet): what comes in passes on
-		code = "{o.color} = {i.color}; {o.alpha} = {i.alpha}; {o.mask} = 0.0;"
-	elif node.type in ["layer_picture", "text", "image", "paint", "selection"]:
+	elif node.type in ["layer_picture", "text", "image", "paint", "selection", "strokes"]:
 		var prefix := "u%d_pic" % id
 		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
 		declarations.append("uniform bool %s_on = false;" % prefix)
@@ -416,8 +413,8 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 			code = "vec4 {t} = picture_at(%s, %s_on, false, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			masks[id] = ["image", ""]
 			uniforms.merge(_drawing_uniforms(id), true)
-		elif node.type in ["paint", "selection"]:
-			# The layer's own pixels (or saved selection's picture) over what comes in, or under it
+		elif node.type in ["paint", "selection", "strokes"]:
+			# The layer's own pixels (saved selection's picture, strokes' drawing) over what comes in, or under it
 			code = "vec4 {t} = picture_at(%s, %s_on, %s_premul, %s_x, %s_y, %s_o, canvas_pos); vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" % [prefix, prefix, prefix, prefix, prefix, prefix, _composite(graph, id)]
 			masks[id] = [node.type, ""]
 			uniforms.merge(_drawing_uniforms(id), true)
@@ -471,7 +468,7 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 	for output in type.outputs:
 		code = code.replace("{o.%s}" % output[0], "n%d_%s" % [id, output[0]])
 	code = code.replace("{t}", "t%d" % id)
-	if node.type in ["selection_mask", "layer_picture", "text", "gradient", "image", "paint", "selection"] and code.contains("canvas_pos"):
+	if node.type in ["selection_mask", "layer_picture", "text", "gradient", "image", "paint", "selection", "strokes"] and code.contains("canvas_pos"):
 		ctx.canvas_pos = true
 	ctx.uses_blur = ctx.uses_blur or node.type == "blur"
 	ctx.uses_line_art = ctx.uses_line_art or node.type == "line_art"

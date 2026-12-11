@@ -204,6 +204,8 @@ func _shape_changed() -> void:
 func _emit(signal_name : StringName) -> void:
 	var owner_layer := layer
 	if owner_layer:
+		if signal_name == &"pixels_changed":
+			owner_layer.pixels_version += 1
 		owner_layer.emit_signal(signal_name)
 
 # -----------------------------------------------------------------------
