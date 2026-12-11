@@ -958,11 +958,14 @@ The addon was removed; what we didn't have is kept in `reference/sprite_painter/
 for the ideas and math, see its README). Build each the My Touch way: a `ToolBase` tool or a layer
 setting, GPU drawing where it can be, undo through `project.history`, commands registered.
 
-- ⬜ **Shape tool:** rectangle, ellipse, triangle, diamond, hexagon. Fill with color 1, color 2 or
-  nothing; border width; erase mode; anti-aliasing; Shift for even sides. Drawn with signed
-  distance fields (`shaders/shape.tres`), so edges stay smooth at any size. Could make vector
-  shape strokes (editable later) as well as paint. The toolbar icons exist already
-  (`UI/graphics/tools/rectangletool.png`, `ellipsetool.png`).
+- ✅ **Shapes** (done 2026-12-11): not a tool of their own (decided 2026-12-11), the selection
+  tool draws them. Shapes: rectangle, ellipse, triangle, diamond, hexagon, lasso. "Shape becomes":
+  a selection, or paint right away on the paint layer: filled (color 1), a border inside the
+  shape (color 1, border width), filled with color 2 and bordered with color 1, or erased. One
+  undo step, soft edges, inside the current selection. Vector brush layers get fill strokes (an
+  erasing one for Erase). Ctrl keeps the sides even (square, circle, regular triangle and
+  hexagon); Shift too when painting. Command: `shape.draw`.
+  - ⬜ Later: editable vector shapes (move the corners after drawing).
 - ⬜ **Line tool:** a straight line with width and anti-aliasing, Shift snaps to 45° steps
   (`shaders/line.tres`, icon `linetool.png`). The brush's correct geometry covers freehand lines,
   this is for exact ones.

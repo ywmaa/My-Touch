@@ -272,6 +272,20 @@ static func register_all(r):
 	r.register("selection.fill", "Fills the selection with a color on the active paint layer (or the given one).",
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
+	r.register("shape.draw", "Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds fill strokes. Returns the layer's name.",
+		[MTCommand.param("kind", "enum", "the shape: one fitting the box (x, y, width, height), or polygon (points)", "rectangle", {"options": ["rectangle", "ellipse", "triangle", "diamond", "hexagon", "polygon"]}),
+		MTCommand.param("x", "float", "the box's left", 0.0), MTCommand.param("y", "float", "the box's top", 0.0),
+		MTCommand.param("width", "float", "the box's width", 0.0), MTCommand.param("height", "float", "the box's height", 0.0),
+		MTCommand.param("points", "points", "polygon: its corners, canvas pixels", ""),
+		MTCommand.param("paint", "enum", "fill: filled with color; border: a border in color; fill_and_border: filled with color2, bordered with color; erase", "fill", {"options": ["fill", "border", "fill_and_border", "erase"]}),
+		MTCommand.param("border_width", "float", "the border's width in pixels, inside the shape", 4.0, {"min": 1.0, "max": 2000.0}),
+		MTCommand.param("color", "color", "the fill (fill) or border color", Color.BLACK),
+		MTCommand.param("color2", "color", "fill_and_border: the fill color", Color.WHITE),
+		MTCommand.param("layer", "layer", "this layer instead of the active one (a paint layer, a vector brush layer, or one with a Paint or Brush Strokes node)", "")],
+		func(a): return await shape_draw(a)).with_result("the layer's name") \
+		.with_examples(["shape.draw kind=hexagon x=100 y=100 width=200 height=173 color=#3366ff",
+			"shape.draw kind=ellipse x=40 y=40 width=120 height=120 paint=fill_and_border border_width=8 color=#000000 color2=#ffcc00",
+			"shape.draw kind=polygon points=\"10,10 200,30 120,180\" paint=erase"])
 	r.register("selection.to_layer", "Saves the pixel selection as a selection layer above the active layer (one undo step): copy keeps a picture of what the canvas shows inside it (non-destructive: it can't be painted on, selection_layer.to_paint for that), boundary only keeps the boundary (for the Node Editor's Selection Mask node), hole cuts a hole in the layers below. The pixel selection stays. Returns the layer's name.",
 		[MTCommand.param("mode", "enum", "copy: a copy of the canvas inside the selection; boundary: only the boundary; hole: the layers below turn transparent inside it", "copy", {"options": ["copy", "boundary", "hole"]}),
 		MTCommand.param("name", "string", "the layer's name (empty: a free one)", "")],
@@ -1447,6 +1461,25 @@ static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	else:
 		done = await layer.clear_selected()
 	return layer.name if done else MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+
+static func shape_draw(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
+	if layer == null or !(layer.has_pixels() or layer.has_strokes()):
+		return MTCommand.fail("Needs a layer to paint on: a paint (RASTER) or vector brush (BRUSH) layer, or one with a Paint or Brush Strokes node (layer.add type=RASTER, or layer.select)")
+	var tool = find_tool("selection")
+	var points : PackedVector2Array
+	if a.kind == 5:
+		points = a.points
+		if points.size() < 3:
+			return MTCommand.fail("A polygon needs at least 3 points")
+	else:
+		if a.width <= 0.0 or a.height <= 0.0:
+			return MTCommand.fail("The box needs a width and a height")
+		points = tool.shape_points(a.kind, Rect2(a.x, a.y, a.width, a.height))
+	if !await tool.paint_shape(layer, points, a.paint + 1, a.color, a.color2, a.border_width):
+		return MTCommand.fail("Nothing to paint: the shape is outside the canvas or the selection")
+	return layer.name
 
 static func selection_to_layer(a : Dictionary):
 	if _needs_project(): return _needs_project()

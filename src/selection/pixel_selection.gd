@@ -136,6 +136,24 @@ func _merge(shape_nodes : Array, mode : MODE, action_name : String):
 	var merged := await _render([_sprite(texture, Vector2.ZERO, COPY_SHADER), _sprite(shape_texture, Vector2.ZERO, combine_shader)])
 	_commit(merged, action_name)
 
+## Renders shape nodes (drawn white, in canvas pixels) to a mask for painting: {mask: Image (L8,
+## white = covered, soft edges kept), at: Vector2i}, cropped to [param area] and the canvas. Only
+## inside the current selection, as painting stays there. The mask is empty if nothing is covered.
+func render_mask(nodes : Array, area : Rect2i) -> Dictionary:
+	var crop := area.intersection(Rect2i(Vector2i.ZERO, _canvas_size()))
+	if has_selection():
+		crop = crop.intersection(get_bounds())
+	if crop.size.x <= 0 or crop.size.y <= 0:
+		for node in nodes:
+			node.queue_free()
+		return {mask = Image.new(), at = Vector2i.ZERO}
+	if has_selection():
+		nodes = nodes + [_sprite(texture, Vector2.ZERO, INTERSECT_SHADER)]
+	# Drawn white on transparent black, so each pixel's color is its coverage (an L8 mask)
+	var mask := (await _render(nodes)).get_region(crop)
+	mask.convert(Image.FORMAT_L8)
+	return {mask = mask, at = crop.position}
+
 ## Renders nodes on a cleared transparent canvas-sized image and reads it back.
 func _render(nodes : Array) -> Image:
 	if !is_instance_valid(_rasterizer):

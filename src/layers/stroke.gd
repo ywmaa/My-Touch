@@ -56,6 +56,7 @@ var texture_erase_material : Material = preload("res://src/layers/shaders/textur
 const gradient_fill_shader : Shader = preload("res://src/layers/shaders/gradient_fill.gdshader")
 const gradient_erase_shader : Shader = preload("res://src/layers/shaders/gradient_erase.gdshader")
 const bucket_fill_shader : Shader = preload("res://src/layers/shaders/bucket_fill.gdshader")
+const bucket_erase_shader : Shader = preload("res://src/layers/shaders/bucket_erase.gdshader")
 const clip_draw_shader : Shader = preload("res://src/layers/shaders/stroke_clip_draw.gdshader")
 const clip_erase_shader : Shader = preload("res://src/layers/shaders/stroke_clip_erase.gdshader")
 
@@ -207,6 +208,7 @@ func update_fill():
 		return
 	sprite.position = points[0]
 	var material := sprite.material as ShaderMaterial
+	material.shader = bucket_erase_shader if mode == MODE.ERASE else bucket_fill_shader
 	material.set_shader_parameter("fill_color", color[0] if !color.is_empty() else Color.BLACK)
 	material.set_shader_parameter("grow", fill_grow)
 

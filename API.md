@@ -116,7 +116,7 @@ Every layer that draws a picture has an effect graph (layer.graph_get): Layer In
 - **Stroke Edit Tool** (`stroke_edit`): Select the strokes of a Vector Brush layer and move, turn, scale, recolor or delete them
 - **Bucket Tool** (`bucket`): Click to fill an area with the color (hold Shift to fill every matching pixel)
 - **Color Picker Tool** (`color_picker`): Click the canvas to pick a color for the last painting tool (Alt+click picks while painting)
-- **Selection Tool** (`selection`): Selects pixels to paint in: rectangle, ellipse, lasso or magic wand (Shift adds, Alt subtracts, Shift+Alt intersects, a click selects nothing)
+- **Selection Tool** (`selection`): Selects pixels to paint in, or paints shapes: rectangle, ellipse, triangle, diamond, hexagon, lasso or magic wand (Shift adds, Alt subtracts, Shift+Alt intersects, Ctrl keeps the sides even, a click selects nothing)
 
 ## Commands
 
@@ -1570,7 +1570,8 @@ _accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `shape` | enum: Rectangle / Ellipse / Lasso / Magic wand |  | how to select: drag a rectangle or ellipse, draw around (lasso), or click a color area (magic wand) |
+| `shape` | enum: Rectangle / Ellipse / Triangle / Diamond / Hexagon / Lasso / Magic wand |  | how to select: drag a shape (rectangle, ellipse, triangle, diamond, hexagon), draw around (lasso), or click a color area (magic wand) |
+| `shape_becomes` | enum: Selection / Fill / Border / Fill and border / Erase |  | what a drawn shape becomes: a selection, or paint on the paint layer right away: filled with color 1, a border in color 1, filled with color 2 and bordered with color 1, or erased (inside the current selection, one undo step) |
 | `mode` | enum: Replace / Add / Subtract / Intersect |  | how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect) |
 | `as_selection` | enum: Copy of the canvas / Boundary only / Cut a hole |  | what Convert to Selection Layer makes: a copy of what the canvas shows inside the selection (it can't be painted on, it's non-destructive), only the boundary (for the Node Editor's Selection Mask node), or a layer that cuts a hole in the layers below |
 | `as_paint` | enum: Copy merged canvas / Copy active layer / Cut from active layer / Fill with color |  | what Convert to Paint Layer puts in the new paint layer: what the canvas shows inside the selection, the active layer's pixels there (cut: also erased from it), or the selection filled with the current color |
@@ -1660,6 +1661,34 @@ Turns a selection layer into a paint layer (its copied picture, or without one w
 
 ```
 selection_layer.to_paint layer=window; brush.stroke points="10,10 90,90"
+```
+
+### shape
+
+#### `shape.draw`
+
+Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds fill strokes. Returns the layer's name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `kind` | enum: rectangle / ellipse / triangle / diamond / hexagon / polygon | rectangle | the shape: one fitting the box (x, y, width, height), or polygon (points) |
+| `x` | float | 0.0 | the box's left |
+| `y` | float | 0.0 | the box's top |
+| `width` | float | 0.0 | the box's width |
+| `height` | float | 0.0 | the box's height |
+| `points` | points |  | polygon: its corners, canvas pixels |
+| `paint` | enum: fill / border / fill_and_border / erase | fill | fill: filled with color; border: a border in color; fill_and_border: filled with color2, bordered with color; erase |
+| `border_width` | float (1.0 to 2000.0) | 4.0 | the border's width in pixels, inside the shape |
+| `color` | color | #000000 | the fill (fill) or border color |
+| `color2` | color | #ffffff | fill_and_border: the fill color |
+| `layer` | layer |  | this layer instead of the active one (a paint layer, a vector brush layer, or one with a Paint or Brush Strokes node) |
+
+Returns: the layer's name
+
+```
+shape.draw kind=hexagon x=100 y=100 width=200 height=173 color=#3366ff
+shape.draw kind=ellipse x=40 y=40 width=120 height=120 paint=fill_and_border border_width=8 color=#000000 color2=#ffcc00
+shape.draw kind=polygon points="10,10 200,30 120,180" paint=erase
 ```
 
 ### stroke_edit

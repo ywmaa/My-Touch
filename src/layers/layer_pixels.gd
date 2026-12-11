@@ -1173,6 +1173,39 @@ func _apply_to_selection(action_name : String, shader : Shader, color : Color) -
 	await _apply_with_undo(action_name, [node], Rect2i(bounds.position.floor(), bounds.size.ceil() + Vector2.ONE))
 	return true
 
+## Paints masks (L8, white = covered, soft edges kept) at canvas positions as one undoable action:
+## each entry {mask, at, color}, drawn in order, or {mask, at, erase = true} to erase there. The
+## selection tool's shapes come this way (a fill, then its border over it).
+func apply_masks(entries : Array, action_name : String) -> void:
+	if entries.is_empty():
+		return
+	_finish_pending_fills()
+	var area := Rect2()
+	for entry in entries:
+		var canvas_rect := Rect2(Vector2(entry.at), Vector2(entry.mask.get_size()))
+		area = canvas_rect if !area.has_area() else area.merge(canvas_rect)
+	# A moved or rotated layer may not have pixels there yet
+	var holder_area := (_canvas_to_holder() * area).grow(-0.5)
+	var needed := Rect2i(holder_area.position.floor(), holder_area.size.ceil())
+	if !get_pixel_area().encloses(needed):
+		_request_growth(needed)
+		while _growing:
+			await RenderingServer.frame_post_draw
+	var nodes : Array = []
+	for entry in entries:
+		var texture := ImageTexture.create_from_image(entry.mask)
+		var placement := _canvas_to_local() * Transform2D(0.0, Vector2(entry.at))
+		if entry.get("erase", false):
+			var eraser := _sprite_node(texture, Vector2.ZERO, _ERASE_MASK_SHADER)
+			eraser.transform = placement
+			nodes.append(eraser)
+		else:
+			nodes.append(_fill_node(texture, placement, entry.color, 0))
+	var local_area := _canvas_to_local() * area
+	await _apply_with_undo(action_name, nodes, Rect2i(local_area.position.floor(), local_area.size.ceil() + Vector2.ONE))
+
+static var _ERASE_MASK_SHADER := PixelSelection._shader("blend_mul", "vec4(1.0 - texture(TEXTURE, UV).r)")
+
 ## Where the pixel and stroke viewports live: inside the canvas render viewport (next to the
 ## canvas, which strips its own children on rerender). Godot renders child viewports before their
 ## parent, so the canvas always shows this frame's pixels and stroke: no one-frame flicker of an

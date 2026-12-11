@@ -1198,6 +1198,12 @@ func write_region(image : Image, at : Vector2i):
 	if found:
 		await found.write_region(image, at)
 
+## See LayerPixels.apply_masks.
+func apply_masks(entries : Array, action_name : String) -> void:
+	var found := get_layer_pixels()
+	if found:
+		await found.apply_masks(entries, action_name)
+
 ## Erases the selected pixels (undoable). False without a selection or pixels.
 func clear_selected() -> bool:
 	var found := get_layer_pixels()
