@@ -371,7 +371,7 @@ static func register_all(r):
 	r.register("tool.select", "Makes a tool the current one in the app.",
 		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
 		func(a): return tool_select(a)).with_examples(["tool.select tool=brush"])
-	r.register("brush.stroke", "Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one).",
+	r.register("brush.stroke", "Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one). Two points make a straight line (as Shift+click or Shift+drag in the app).",
 		[MTCommand.param("points", "points", "the path, canvas pixels"),
 		MTCommand.param("pressures", "floats", "pen pressure per point, 0 to 1 (empty: full)", ""),
 		MTCommand.param("layer", "layer", "paint on this layer instead of the active one", ""),
@@ -380,7 +380,7 @@ static func register_all(r):
 		func(a): return await brush_stroke(a)) \
 		.with_result("the layer painted on; with seconds: {layer, frame_ms: {average, worst, frames}}") \
 		.with_examples(["brush.set brushsize=12 drawing_color1=#202020; brush.stroke points=\"10,10 200,80 300,60\"",
-			"brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\"", "brush.stroke points=\"0,0 800,0 0,0 800,0\" seconds=2"])
+			"brush.stroke points=\"100,300 700,300\"", "brush.stroke points=\"0,0 100,100\" pressures=\"0.2 1\"", "brush.stroke points=\"0,0 800,0 0,0 800,0\" seconds=2"])
 	r.register("color.pick", "Picks the color shown at a point into a tool's color (as the Color Picker tool).",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y"),
 		MTCommand.param("tool", "string", "tool to set (empty: the last painting tool)", ""),

@@ -229,6 +229,7 @@ _accepts other parameters_
 | `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
 | `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
 | `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `line_angle_step` | float (1.0 to 90.0) |  | straight lines (Shift+click, Shift+drag): the angle steps Ctrl snaps them to, in degrees |
 | `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
@@ -239,7 +240,7 @@ _accepts other parameters_
 
 #### `brush.stroke`
 
-Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one).
+Paints a stroke with the brush settings (brush.set) along the points, on the active paint layer (or a new one). Two points make a straight line (as Shift+click or Shift+drag in the app).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -253,6 +254,7 @@ Returns: the layer painted on; with seconds: {layer, frame_ms: {average, worst, 
 
 ```
 brush.set brushsize=12 drawing_color1=#202020; brush.stroke points="10,10 200,80 300,60"
+brush.stroke points="100,300 700,300"
 brush.stroke points="0,0 100,100" pressures="0.2 1"
 brush.stroke points="0,0 800,0 0,0 800,0" seconds=2
 ```
@@ -416,6 +418,7 @@ _accepts other parameters_
 | `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
 | `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
 | `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `line_angle_step` | float (1.0 to 90.0) |  | straight lines (Shift+click, Shift+drag): the angle steps Ctrl snaps them to, in degrees |
 | `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |
@@ -465,6 +468,7 @@ _accepts other parameters_
 | `flow` | float (0.01 to 1.0) |  | paint per dab: low flow builds up gradually |
 | `spacing` | float (0.01 to 1.0) |  | distance between dabs, as a part of the size |
 | `pen_pressure_usage` | enum: size / opacity / tint |  | what pen pressure changes |
+| `line_angle_step` | float (1.0 to 90.0) |  | straight lines (Shift+click, Shift+drag): the angle steps Ctrl snaps them to, in degrees |
 | `correct_geometry` | enum: Off / Auto / Straighten / Smooth |  | when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve |
 | `drawing_color1` | color |  | paint color |
 | `drawing_color2` | color |  | second color (pressure tint, swap) |

@@ -966,9 +966,12 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   erasing one for Erase). Ctrl keeps the sides even (square, circle, regular triangle and
   hexagon); Shift too when painting. Command: `shape.draw`.
   - ⬜ Later: editable vector shapes (move the corners after drawing).
-- ⬜ **Line tool:** a straight line with width and anti-aliasing, Shift snaps to 45° steps
-  (`shaders/line.tres`, icon `linetool.png`). The brush's correct geometry covers freehand lines,
-  this is for exact ones.
+- ✅ **Straight lines** (done 2026-12-11): in the brush, not a tool of their own (decided
+  2026-12-11), so lines have everything the brush has (texture, pressure, eraser, pigment mixing,
+  vector or paint layers). Shift+click: a line from where the last stroke ended (on the same
+  layer); Shift+drag: a line from the press, painted on release. Ctrl snaps the angle to
+  steps (Line angle step, 15°); a preview shows it while Shift is held. Shift pressed during a
+  stroke still smooths it. Command: `brush.stroke` with two points.
 - ✅ **Shading brush** (done 2026-12-08, see Phase 8 / brushes): paints only inside the color area where the stroke started (connected or
   every matching pixel, with a tolerance): shade inside a flat color without a selection.
 - ⬜ **More gradient types:** conic (around the start point) and bounding box (fits the area);

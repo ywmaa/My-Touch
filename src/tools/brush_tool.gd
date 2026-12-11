@@ -177,6 +177,7 @@ func get_inspector_properties():
 	PropertiesToShow["flow:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["spacing:minvalue:0.01:maxvalue:1.0:step:0.01"] = "Settings"
 	PropertiesToShow["pen_pressure_usage,size,opacity,tint"] = "Settings"
+	PropertiesToShow["line_angle_step:minvalue:1:maxvalue:90:step:1"] = "Settings"
 	PropertiesToShow["correct_geometry,Off,Auto,Straighten,Smooth"] = "Settings"
 	if correct_geometry != StrokeGeometry.MODE.OFF:
 		PropertiesToShow["geometry_tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
@@ -239,6 +240,14 @@ func shortcut_pressed():
 		if tool_active:
 			confirm_tool()
 			return
+	if _aiming_line or _painting_line:
+		_follow_line()
+		return
+	if ToolsManager.canvas_press_started() and Input.is_key_pressed(KEY_SHIFT) and !Input.is_key_pressed(KEY_ALT) \
+			and ToolsManager.current_tool == self and !tool_active:
+		_aiming_line = true # Shift+press: a straight line, painted on release (see Straight lines)
+		_line_press = MTGraph.snap_to_guides(ToolsManager.press_position())
+		return
 	if ToolsManager.canvas_press_started() and brush_type == E_BRUSH_TYPE.BRUSH_CLONE \
 			and Input.is_key_pressed(KEY_CTRL) and ToolsManager.current_tool == self and !tool_active:
 		set_clone_source(ToolsManager.current_mouse_position) # Ctrl+click: where to copy from
@@ -323,6 +332,8 @@ func cancel_tool(): # Redo Actions
 func confirm_tool(): # Confirm Actions
 	if tool_active and !_snapped: # (A shape snapped by holding still is already corrected)
 		_correct_geometry()
+	if tool_active and edited_object:
+		_remember_line_end()
 	if tool_active and _has_pixels(edited_object):
 		if _needs_first_dab: # A click without moving: one dot
 			_needs_first_dab = false
@@ -502,7 +513,7 @@ func mouse_moved(event : InputEventMouseMotion):
 		return
 	if _has_pixels(edited_object):
 		var target : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position) # Along a guide: a straight line
-		if ToolsManager.effect_scaling_factor == 0.25: # Shift: smoothed, trailing behind the pen
+		if ToolsManager.effect_scaling_factor == 0.25 and !_painting_line: # Shift: smoothed, trailing behind the pen (not a Shift line)
 			target = last_stroke_pos.lerp(target, 0.05)
 		# Mice (and some platforms) report no pressure at all, which would make an invisible stroke.
 		_raster_line_to(target, event.pressure if event.pressure > 0.0 else 1.0)
@@ -513,7 +524,7 @@ func mouse_moved(event : InputEventMouseMotion):
 	var size_step_theshhold : float = 0.5 if brush_shape != E_BRUSH_SHAPE.BRUSH_TEXTURE else 0.25
 	for i in pt_count:
 		var point : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position - event.relative * lerp_step * i)
-		var draw_pos = last_stroke_pos.lerp(point,0.05) if ToolsManager.effect_scaling_factor == 0.25 else point
+		var draw_pos = last_stroke_pos.lerp(point,0.05) if ToolsManager.effect_scaling_factor == 0.25 and !_painting_line else point
 		if draw_pos.distance_to(last_stroke_pos) < (brushsize * size_step_theshhold): # So we don't draw on the same place
 			return
 		# Mice (and some platforms) report no pressure at all, which would make an invisible stroke.
@@ -559,6 +570,8 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	if adjust_mode != E_ADJUST_MODE.NONE:
 		draw_adjust_preview(image_view)
 		return
+	if ToolsManager.current_tool == self and !tool_active and (_aiming_line or Input.is_key_pressed(KEY_SHIFT)):
+		_draw_line_preview(image_view)
 	if brush_type == E_BRUSH_TYPE.BRUSH_CLONE and clone_source_point != Vector2.INF:
 		# Where it copies from: the source point, or the same offset as the painting
 		var source : Vector2 = clone_source_point
@@ -587,7 +600,7 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 		var strength_radius : float = (brushsize * 0.5 + 0.5) * opacity
 		if strength_radius > canvas_pixels_per_screen_pixel:
 			image_view.draw_arc(circle_center, strength_radius, 0.0, TAU, 48, Color(crosshair_color, 0.6), canvas_pixels_per_screen_pixel)
-		if ToolsManager.effect_scaling_factor == 0.25:
+		if tool_active and ToolsManager.effect_scaling_factor == 0.25: # Smoothing: the pen pulls the stroke
 			image_view.draw_line(last_stroke_pos, mouse_position, Color.RED)
 	# With region set to (0, 0, 0, 0), hides the image.
 	# image_view.region_enabled = drawing
@@ -710,6 +723,7 @@ func get_property_descriptions() -> Dictionary:
 		"tip_angle": "texture tip: how far it's turned, degrees clockwise (on the canvas, whichever way the view is turned)",
 		"ruler_mode": "pencil: show a ruler crosshair",
 		"jaggies_removal": "pencil: smooth the jagged steps of lines (vector layers)",
+		"line_angle_step": "straight lines (Shift+click, Shift+drag): the angle steps Ctrl snaps them to, in degrees",
 		"correct_geometry": "when the stroke ends: Auto snaps to a straight line, an arc or a circle when close to one, else smooths it; Straighten: always a line; Smooth: always a smooth curve",
 		"geometry_tolerance": "how far from a perfect line or circle the drawing may be and still snap to it",
 		"hold_to_snap": "with correct geometry on: hold the pen still for half a second while drawing to snap the stroke right away, then move to turn and resize the shape before letting go",
@@ -975,6 +989,90 @@ func _replace_stroke(points : PackedVector2Array, pressures : PackedFloat32Array
 		current_stroke.size_pressure = sizes
 		current_stroke.color = colors
 		current_stroke.queue_update()
+
+# -----------------------------------------------------------------------
+#    Straight lines: Shift+click from the last stroke's end, Shift+drag
+# -----------------------------------------------------------------------
+
+## Straight lines: holding Ctrl snaps their angle to steps this big (degrees).
+var line_angle_step : float = 15.0
+var _aiming_line := false
+var _painting_line := false
+var _line_press := Vector2.ZERO
+## Where the last stroke ended (canvas pixels), and on which layer: Shift+click continues from it.
+var _line_from := Vector2.INF
+var _line_layer : WeakRef = null
+
+func _remember_line_end() -> void:
+	if _has_pixels(edited_object):
+		_line_from = last_stroke_pos
+	elif current_stroke and !current_stroke.points.is_empty():
+		_line_from = current_stroke.points[-1]
+	else:
+		return
+	_line_layer = weakref(edited_object)
+
+## The last stroke's end, if it was on the layer that would be painted now.
+func _continued_from() -> Vector2:
+	if _line_from == Vector2.INF or _line_layer == null or !ToolsManager.current_project:
+		return Vector2.INF
+	var layer = _line_layer.get_ref()
+	if layer == null or layer != ToolsManager.current_project.layers_container.get_active_layer():
+		return Vector2.INF
+	return _line_from
+
+## The line's start: where the press was if the pointer moved away from it (Shift+drag), else
+## where the last stroke ended (Shift+click), else nowhere (before a press: no line to show).
+func _line_start() -> Vector2:
+	var continued := _continued_from()
+	if _aiming_line:
+		var dragged : bool = _line_press.distance_to(ToolsManager.current_mouse_position) > HOLD_STILL_SCREEN_PIXELS * canvas_pixels_per_screen_pixel
+		return _line_press if dragged or continued == Vector2.INF else continued
+	return continued
+
+## The line's end: the pointer (on a guide near it), its angle snapped with Ctrl.
+func _line_end(start : Vector2) -> Vector2:
+	var end : Vector2 = MTGraph.snap_to_guides(ToolsManager.current_mouse_position)
+	if Input.is_key_pressed(KEY_CTRL) and start != Vector2.INF and line_angle_step > 0.0:
+		var offset := end - start
+		end = start + Vector2.from_angle(snappedf(offset.angle(), deg_to_rad(line_angle_step))) * offset.length()
+	return end
+
+## Every frame while aiming: the release paints the line (Escape drops it).
+func _follow_line() -> void:
+	if _painting_line:
+		return
+	if Input.is_action_just_pressed("cancel"):
+		_aiming_line = false
+		return
+	if Input.is_action_pressed("mouse_left"):
+		return
+	var start := _line_start()
+	var end := _line_end(start)
+	_aiming_line = false
+	if start == Vector2.INF:
+		start = _line_press
+	_painting_line = true
+	await paint_line(start, end)
+	_painting_line = false
+
+## Paints a straight stroke from start to end (canvas pixels) with the brush as it's set, as one
+## stroke (one undo step). Returns when it's in the layer.
+func paint_line(start : Vector2, end : Vector2) -> void:
+	await paint_stroke(PackedVector2Array([start, end]) if start.distance_to(end) >= 0.5 else PackedVector2Array([end]))
+
+func _draw_line_preview(image_view : CanvasItem) -> void:
+	var start := _line_start()
+	if start == Vector2.INF:
+		return
+	var end := _line_end(start)
+	var px := canvas_pixels_per_screen_pixel
+	var color := Color(drawing_color1, 0.4) if brush_type != E_BRUSH_TYPE.BRUSH_ERASE else Color(1, 1, 1, 0.4)
+	image_view.draw_line(start, end, color, maxf(brushsize, px))
+	image_view.draw_circle(start, brushsize * 0.5, color) # Round ends, as the brush paints them
+	image_view.draw_circle(end, brushsize * 0.5, color)
+	image_view.draw_line(start, end, Color(0, 0, 0, 0.6), 2.0 * px)
+	image_view.draw_line(start, end, Color.WHITE, px)
 
 # -----------------------------------------------------------------------
 #      Normal map brush: paints surface directions encoded as colors
