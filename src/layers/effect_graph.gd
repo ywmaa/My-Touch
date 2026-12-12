@@ -203,6 +203,23 @@ const TYPES := {
 			{name = "invert", type = FLOAT, value = 1.0, min = 0.0, max = 1.0, step = 0.01, desc = "how much: 0 unchanged, 1 fully inverted (a negative)"}],
 		outputs = [["color", COLOR]], code = "{o.color} = mix({i.color}, vec3(1.0) - {i.color}, clamp({i.invert}, 0.0, 1.0));",
 		desc = "inverts the colors, like a photo negative (alpha stays): 0 unchanged, 1 fully inverted"},
+	"hue": {label = "Hue", category = "Color", chain = "color", main = "hue",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "hue", type = FLOAT, value = 0.0, min = -180.0, max = 180.0, step = 1.0, desc = "how far the colors turn around the color wheel, in degrees (120: red to green, 180: to the opposite color); grays stay"}],
+		outputs = [["color", COLOR]], code = "{o.color} = hue_shift({i.color}, {i.hue});",
+		desc = "turns the colors around the color wheel (in degrees), keeping their saturation and brightness; with Saturation and Exposure it makes a Hue / Saturation / Value adjustment"},
+	"palette": {label = "Palette", category = "Color", chain = "color", main = "colors",
+		inputs = [{name = "color", type = COLOR, value = "layer"},
+			{name = "colors", type = STRING, value = "#000000 #ffffff", desc = "the palette: colors as hex codes separated by spaces or commas (\"#1a1c2c #5d275d #b13e53 #ef7d57\"), up to 64"},
+			{name = "amount", type = FLOAT, value = 1.0, min = 0.0, max = 1.0, step = 0.01, desc = "how much: 0 unchanged, 1 every color snapped to the palette"}],
+		outputs = [["color", COLOR]], code = "", # Made from the colors (see LayerEffects)
+		desc = "constrains the colors to a palette: each pixel takes the palette color closest to it (pixel art, limited color looks); alpha stays"},
+	"outline": {label = "Outline", category = "Filter", main = "width", reads_picture = true, margin = "width",
+		inputs = [{name = "width", type = FLOAT, value = 2.0, min = 0.0, max = 32.0, step = 0.5, desc = "how thick the outline is, in canvas pixels"},
+			{name = "outline_color", type = COLOR, value = Color(0, 0, 0)},
+			{name = "mode", type = ENUM, value = 0, options = ["Outline and picture", "Outline only"], desc = "the outline around the picture, or the outline alone (the rest transparent)"}],
+		outputs = [["color", COLOR], ["alpha", FLOAT]], code = "", # Made from the mode (see LayerEffects)
+		desc = "an outline around the picture's shape (where it's transparent next to what's drawn), like a sticker's border; it reads the picture itself, so it starts a chain"},
 }
 
 ## The types "Add effect" (Properties panel, layer.effect_add) can put in the chain.
@@ -786,7 +803,8 @@ static func add_to_chain(graph : Dictionary, type : String) -> Array:
 			result = connect_ports(result, start[0], "color", id, "color")
 			result = connect_ports(result, start[0], "alpha", id, "alpha")
 		var alpha := link_into(result, output, "alpha")
-		if alpha.is_empty() or (input >= 0 and alpha[0] == input) or (after_text and alpha[0] == start[0]):
+		# (The output's alpha from the node it took the place of, e.g. a paint layer's Paint node: from it now)
+		if alpha.is_empty() or (input >= 0 and alpha[0] == input) or (!start.is_empty() and alpha[0] == start[0]):
 			result = connect_ports(result, id, "alpha", output, "alpha")
 		return [result, id]
 	var chain : String = TYPES[type].chain

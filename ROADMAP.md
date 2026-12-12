@@ -1002,10 +1002,13 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
 - ⬜ **Move selected pixels:** drag inside a pixel selection to move what's in it (leave
   transparency or color 2 behind), Ctrl+drag copies, or move only the selection outline.
   Also an XOR selection mode next to add / subtract / intersect.
-- ⬜ **Image adjustments** on the active paint layer (or the selection): Hue/Saturation/Value,
-  Curves per channel (R, G, B, A), Constrain to Palette (snap colors to a palette image), Outline
-  (width, color, outline only). Overlaps Phase 9: as nodes they're live and editable; these are
-  the one-shot versions, cheap to add now as commands and an Image menu.
+- ✅ **Image adjustments** (2026-12-13): effect nodes, not one-shot commands (live, editable, on any
+  layer; Add effect or the Node Editor). Already there and kept: Saturation, Exposure (value),
+  Curves (rgb, r, g, b; no alpha curve). New: **Hue** (turns colors around the wheel, degrees),
+  **Palette** (constrains colors to a palette: hex codes, up to 64, with an amount), **Outline**
+  (width, color, outline and picture or outline only; reads the picture, so it starts the chain).
+  Fixed on the way: Add effect on a paint layer (Line Art, Outline) left the output's alpha on the
+  Paint node, so "only the lines / outline" modes showed the shape.
 - ⬜ **Normal map from the silhouette:** a bevel from the shape's edge (width, round / square /
   diamond), a starting normal map for Phase 5 lighting without painting it.
 - ✅ **Image transforms** (2026-12-12): an Image menu and commands. Flip or turn the canvas

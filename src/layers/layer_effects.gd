@@ -380,6 +380,50 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		code = "float {t} = line_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}, {i.strength}); " + \
 			("{o.color} = mix(layer_rgb * layer_a, {i.line_color}, {t}); {o.alpha} = max(layer_a, {t}); {o.color} = {o.alpha} > 0.0001 ? {o.color} / {o.alpha} : vec3(0.0);" if over \
 			else "{o.color} = {i.line_color}; {o.alpha} = {t};")
+	elif node.type == "hue":
+		_add_function(ctx, "vec3 hue_shift(", [
+			"vec3 hue_shift(vec3 c, float degrees) {",
+			"	vec4 k = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);",
+			"	vec4 p = mix(vec4(c.bg, k.wz), vec4(c.gb, k.xy), step(c.b, c.g));",
+			"	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));",
+			"	float d = q.x - min(q.w, q.y);",
+			"	vec3 hsv = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1.0e-10)), d / (q.x + 1.0e-10), q.x);",
+			"	hsv.x = fract(hsv.x + degrees / 360.0);",
+			"	vec3 rgb = clamp(abs(fract(hsv.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);",
+			"	return hsv.z * mix(vec3(1.0), rgb, hsv.y);",
+			"}"])
+	elif node.type == "palette":
+		# The closest palette color, by distance weighted like the eye's sensitivity
+		var prefix := "u%d_palette" % id
+		declarations.append("uniform vec3 %s[%d];" % [prefix, PALETTE_SIZE])
+		declarations.append("uniform int %s_count = 0;" % prefix)
+		uniforms.merge(_palette_uniforms(prefix, str(EffectGraph.value_of(graph, id, "colors"))), true)
+		code = ("vec3 {t}c = {i.color}; vec3 {t}best = {t}c; float {t}d = 1.0e9; " +
+			"for (int {t}i = 0; {t}i < %s_count; {t}i++) { vec3 {t}e = %s[{t}i] - {t}c; float {t}n = dot({t}e * {t}e, vec3(0.3, 0.59, 0.11)); if ({t}n < {t}d) { {t}d = {t}n; {t}best = %s[{t}i]; } } " +
+			"{o.color} = mix({t}c, {t}best, clamp({i.amount}, 0.0, 1.0));") % [prefix, prefix, prefix]
+	elif node.type == "outline":
+		# The most opaque pixel within the width, on rings about two pixels apart: the outline is
+		# where that is drawn and this pixel isn't
+		_add_function(ctx, "float outline_amount(", [
+			"float outline_amount(vec2 uv, vec2 pixel, float width) {",
+			"	float w = clamp(width, 0.0, 32.0);",
+			"	if (w <= 0.0) { return 0.0; }",
+			"	int rings = int(clamp(ceil(w / 2.0), 1.0, 16.0));",
+			"	float found = 0.0;",
+			"	for (int r = 1; r <= rings; r++) {",
+			"		float radius = w * float(r) / float(rings);",
+			"		int steps = int(clamp(ceil(6.2832 * radius / 2.0), 8.0, 64.0));",
+			"		for (int k = 0; k < steps; k++) {",
+			"			float angle = 6.2832 * float(k) / float(steps);",
+			"			found = max(found, textureLod(screen_texture, uv + vec2(cos(angle), sin(angle)) * radius * pixel, 0.0).a);",
+			"		}",
+			"	}",
+			"	return found;",
+			"}"])
+		var only := int(EffectGraph.value_of(graph, id, "mode")) == 1
+		code = "float {t} = outline_amount(SCREEN_UV, SCREEN_PIXEL_SIZE, {i.width}) * (1.0 - layer_a); " + \
+			("{o.color} = {i.outline_color}; {o.alpha} = {t};" if only \
+			else "{o.alpha} = layer_a + {t}; {o.color} = {o.alpha} > 0.0001 ? (layer_rgb * layer_a + {i.outline_color} * {t}) / {o.alpha} : vec3(0.0);")
 	elif node.type == "selection_mask":
 		var prefix := "u%d_mask" % id
 		declarations.append("uniform sampler2D %s : filter_linear, repeat_disable;" % prefix)
@@ -477,6 +521,33 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		var linked := !EffectGraph.link_into(graph, id, margin).is_empty() and EffectGraph.exposed_into(graph, id, margin).is_empty()
 		ctx.max_radius = maxf(ctx.max_radius, 100.0 if linked else float(EffectGraph.value_of(graph, id, margin)))
 	return code
+
+## How many colors a Palette node holds at most.
+const PALETTE_SIZE := 64
+
+## Adds a shader function once (named by [param start], how its first line starts).
+static func _add_function(ctx : Dictionary, start : String, lines : Array) -> void:
+	if !"\n".join(ctx.functions).contains(start):
+		ctx.functions.append("\n".join(lines))
+
+## A Palette node's colors from its text ("#1a1c2c #5d275d ..."): hex codes split by spaces,
+## commas or semicolons; what isn't a color is skipped.
+static func palette_colors(text : String) -> PackedColorArray:
+	var colors := PackedColorArray()
+	for word in text.replace(",", " ").replace(";", " ").replace("\n", " ").split(" ", false):
+		if colors.size() >= PALETTE_SIZE:
+			break
+		if Color.html_is_valid(word):
+			colors.append(Color.html(word))
+	return colors
+
+static func _palette_uniforms(prefix : String, text : String) -> Dictionary:
+	var colors := PackedVector3Array()
+	for color in palette_colors(text):
+		colors.append(Vector3(color.r, color.g, color.b))
+	var count := colors.size()
+	colors.resize(PALETTE_SIZE)
+	return {prefix: colors, prefix + "_count": count}
 
 ## Whether a Blur node blurs other nodes' result (its color or alpha linked from a node other than
 ## Layer Input), not only the layer's picture.
