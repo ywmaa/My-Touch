@@ -20,6 +20,9 @@ var _code := "" # The shader the group has
 ## the picture as it was (set_amount).
 var post := false
 
+## The gradient shapes (see gradient_shape.gdshaderinc), for the shaders made here.
+static var GRADIENT_SHAPE_CODE : String = (load("res://src/layers/shaders/gradient_shape.gdshaderinc") as ShaderInclude).code
+
 func _init(owner_layer : base_layer) -> void:
 	layer = owner_layer
 
@@ -472,14 +475,8 @@ func _node_code(graph : Dictionary, id : int, ctx : Dictionary, in_function : bo
 		for suffix in ["_x", "_y", "_o"]:
 			declarations.append("uniform vec2 %s%s;" % [prefix, suffix])
 		if !"\n".join(ctx.functions).contains("float gradient_factor("):
-			ctx.functions.append("\n".join([
-				"float gradient_factor(vec2 p, vec2 start, vec2 end, int shape) {",
-				"	vec2 dir = end - start;",
-				"	float len_sq = max(dot(dir, dir), 0.000001);",
-				"	float t = shape == 1 ? length(p - start) / sqrt(len_sq) : dot(p - start, dir) / len_sq;",
-				"	return clamp(shape == 2 ? abs(t) : t, 0.0, 1.0);",
-				"}"]))
-		var shape := clampi(int(EffectGraph.value_of(graph, id, "shape")), 0, 2)
+			ctx.functions.append(GRADIENT_SHAPE_CODE)
+		var shape := clampi(int(EffectGraph.value_of(graph, id, "shape")), 0, 4)
 		code = ("vec2 {t}p = %s_x * canvas_pos.x + %s_y * canvas_pos.y + %s_o; {o.factor} = gradient_factor({t}p, {u.start_point}, {u.end_point}, %d); " % [prefix, prefix, prefix, shape]) + \
 			"vec4 {t} = texture({u.ramp}, vec2({o.factor}, 0.5)); {t}.rgb *= {t}.a; vec4 {t}u = vec4({i.color} * {i.alpha}, {i.alpha}); {t}u = %s; {o.mask} = {t}.a; {o.alpha} = {t}u.a; {o.color} = {t}u.a > 0.0001 ? {t}u.rgb / {t}u.a : vec3(0.0);" \
 			% (_composite(graph, id))

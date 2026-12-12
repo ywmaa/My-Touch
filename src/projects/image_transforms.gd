@@ -329,6 +329,8 @@ static func transformed_stroke(stroke : Stroke, transform : Transform2D, interpo
 				var turned := transformed_image(mask, transform, interpolation)
 				var placed := (transform * Rect2(stroke.points[0], Vector2(mask.get_size()))).abs()
 				copy.points = PackedVector2Array([placed.position.round()])
+				if stroke.has_fill_gradient(): # Its ends are in the stroke's space, like the lines' points
+					copy.points.append_array(transform * stroke.points.slice(1, 3))
 				copy.fill_size = turned.get_size()
 				copy.fill_mask_png = turned.save_png_to_buffer()
 	else:

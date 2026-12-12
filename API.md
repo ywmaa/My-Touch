@@ -583,6 +583,25 @@ font.list; layer.set layer=title font="Noto Kufi Arabic" font_weight=700
 
 ### gradient
 
+#### `gradient.draw`
+
+Draws a gradient from one canvas point to another with the gradient tool's settings (gradient.set: shape, color_ramp, opacity, area, area_tolerance): area=New layer makes a gradient layer on top (its ends editable later); Color area / Same color everywhere paints it into the active paint layer inside the color area under the start point, like the bucket (one undo step).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x1` | float | required | canvas x of the start (the first color) |
+| `y1` | float | required | canvas y of the start |
+| `x2` | float | required | canvas x of the end (the last color) |
+| `y2` | float | required | canvas y of the end |
+| `layer` | layer |  | an area gradient: paint on this layer instead of the active one |
+
+Returns: the new gradient layer's name, or the painted layer's
+
+```
+gradient.set shape=Conic area="New layer"; gradient.draw x1=200 y1=150 x2=300 y2=150
+gradient.set area="Color area" area_tolerance=0.1; gradient.draw x1=50 y1=50 x2=150 y2=50
+```
+
 #### `gradient.fade_end`
 
 Gradient Tool: Fade End.
@@ -601,10 +620,11 @@ _accepts other parameters_
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `mode` | enum: Draw / Erase |  | Mode |
-| `shape` | enum: Linear / Radial / Reflected |  | Shape |
-| `opacity` | float (0.0 to 1.0) |  | Opacity |
-| `color_ramp` | gradient |  | Color Ramp |
+| `mode` | enum: Draw / Erase |  | Draw: colors; Erase: makes the layers below see-through along it (a new gradient layer) |
+| `shape` | enum: Linear / Radial / Reflected / Conic / Box |  | Linear: along the line; Radial: circles around the start; Reflected: both ways from the start; Conic: once around the start, from the line's direction; Box: squares around the start, turned with the line |
+| `area` | enum: New layer / Color area / Same color everywhere |  | where it goes: New layer (a gradient layer, editable later by its ends), Color area (painted into the active paint layer inside the connected area of the color under the start, like the bucket) or Same color everywhere (inside every pixel of that color) |
+| `opacity` | float (0.0 to 1.0) |  | how opaque the gradient is at its most opaque stop |
+| `color_ramp` | gradient |  | the colors along the gradient, as text: "0:#000000 0.5:#ff0000 1:#ffffff" |
 
 #### `gradient.switch_color`
 

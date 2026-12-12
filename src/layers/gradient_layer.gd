@@ -8,7 +8,7 @@ class_name gradient_layer
 ## or the Node Editor. The Gradient node's part (GradientDrawing) draws it, covering the canvas.
 
 enum MODE { DRAW, ERASE }
-enum SHAPE { LINEAR, RADIAL, REFLECTED }
+enum SHAPE { LINEAR, RADIAL, REFLECTED, CONIC, BOX } # Only append, saved by index
 
 var node := base_layer.LayerNode.new()
 

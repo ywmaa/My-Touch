@@ -150,7 +150,7 @@ const TYPES := {
 			{name = "ramp", type = GRADIENT, value = "0:#000000 1:#ffffff", desc = "the colors along the gradient, as text: \"0:#000000 0.5:#ff0000 1:#ffffff\" (offset:color stops; first word linear, constant or smooth)"},
 			{name = "start_point", type = VEC2, value = Vector2(0, 0), desc = "where the gradient starts (its first color), in the layer's own pixels"},
 			{name = "end_point", type = VEC2, value = Vector2(100, 0), desc = "where it ends (its last color), in the layer's own pixels"},
-			{name = "shape", type = ENUM, value = 0, options = ["Linear", "Radial", "Reflected"], desc = "linear: along the line; radial: circles around the start; reflected: both ways from the start"},
+			{name = "shape", type = ENUM, value = 0, options = ["Linear", "Radial", "Reflected", "Conic", "Box"], desc = "linear: along the line; radial: circles around the start; reflected: both ways from the start; conic: once around the start, from the line's direction; box: squares around the start, turned with the line"},
 			{name = "draw", type = ENUM, value = 0, options = ["Over the input", "Under the input"], desc = "the gradient over its color input, or under it (what comes in covers it: a gradient layer's children)"}],
 		outputs = [["color", COLOR], ["alpha", FLOAT], ["mask", FLOAT], ["factor", FLOAT]], code = "", # Made from the shape (see LayerEffects)
 		desc = "a gradient drawn over its color and alpha (the layer's picture unless linked): color and alpha are the result, mask the gradient's own alpha, factor where each pixel is along it (0 at the start, 1 at the end; e.g. into a Mix node's factor). A gradient layer is this node with its settings exposed"},

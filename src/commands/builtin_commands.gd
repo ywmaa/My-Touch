@@ -542,6 +542,12 @@ static func register_all(r):
 		MTCommand.param("layer", "layer", "fill on this layer instead of the active one", ""),
 		MTCommand.param("animate", "bool", "play the filling animation", false)],
 		func(a): return await bucket_fill(a)).with_examples(["bucket.fill x=120 y=80 color=#3366ff"])
+	r.register("gradient.draw", "Draws a gradient from one canvas point to another with the gradient tool's settings (gradient.set: shape, color_ramp, opacity, area, area_tolerance): area=New layer makes a gradient layer on top (its ends editable later); Color area / Same color everywhere paints it into the active paint layer inside the color area under the start point, like the bucket (one undo step).",
+		[MTCommand.param("x1", "float", "canvas x of the start (the first color)"), MTCommand.param("y1", "float", "canvas y of the start"),
+		MTCommand.param("x2", "float", "canvas x of the end (the last color)"), MTCommand.param("y2", "float", "canvas y of the end"),
+		MTCommand.param("layer", "layer", "an area gradient: paint on this layer instead of the active one", "")],
+		func(a): return await gradient_draw(a)).with_result("the new gradient layer's name, or the painted layer's") \
+		.with_examples(["gradient.set shape=Conic area=\"New layer\"; gradient.draw x1=200 y1=150 x2=300 y2=150", "gradient.set area=\"Color area\" area_tolerance=0.1; gradient.draw x1=50 y1=50 x2=150 y2=50"])
 
 ## Commands made from the tools and the editor menu (they exist once the editor is ready).
 static func register_automatic(r):
@@ -1405,6 +1411,20 @@ static func bucket_fill(a : Dictionary):
 		return MTCommand.fail("Nothing to fill at %d,%d (outside the canvas, or a fill is running)" % [a.x, a.y])
 	var ok : bool = await bucket.fill_done
 	return ToolsManager.get_paint_layer().name if ok else MTCommand.fail("Nothing was filled")
+
+static func gradient_draw(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var tool = find_tool("gradient")
+	if a.layer != "":
+		var layer := find_layer(a.layer)
+		if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
+		if !ToolsManager.is_paintable(layer): return MTCommand.fail("\"%s\" can't be painted on" % a.layer)
+		_make_active(layer)
+	if Vector2(a.x1, a.y1) == Vector2(a.x2, a.y2):
+		return MTCommand.fail("The start and the end are the same point")
+	await RenderingServer.frame_post_draw # The color area as the canvas shows it now
+	var made : String = await tool.draw_between(Vector2(a.x1, a.y1), Vector2(a.x2, a.y2))
+	return made if made != "" else MTCommand.fail("Nothing was drawn (the start is outside the canvas or the selection)")
 
 static func layout_save(a : Dictionary):
 	var saved_name := MTLayouts.save(a.name)

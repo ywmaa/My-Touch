@@ -986,7 +986,7 @@ func cancel_stroke():
 ## Fills the mask (L8, white where filled) placed at a canvas position with the color, undoable.
 ## With animate, the fill spreads on top first and is merged when the animation ends (or
 ## right away if a stroke starts meanwhile).
-func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
+func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF, gradient := {}):
 	# A moved or rotated layer may not have pixels everywhere on the canvas yet (the mask itself:
 	# its few grow pixels past the canvas edge aren't worth growing for)
 	var holder_area := (_canvas_to_holder() * Transform2D(0.0, Vector2(at)) * Rect2(Vector2.ZERO, mask.get_size())).grow(-0.5)
@@ -995,16 +995,17 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 		_request_growth(needed)
 		while _growing:
 			await RenderingServer.frame_post_draw
+	var action_name := "Gradient Fill" if !gradient.is_empty() else "Bucket Fill"
 	var texture := ImageTexture.create_from_image(mask)
 	# The mask is in canvas pixels: place it in the layer's own pixels
 	var placement := _canvas_to_local() * Transform2D(0.0, Vector2(at))
 	var local_area := placement * Rect2(Vector2.ZERO, mask.get_size()).grow(grow)
 	var rect := Rect2i(local_area.position.floor(), local_area.size.ceil() + Vector2.ONE)
 	if animation_center == Vector2.INF:
-		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect)
+		await _apply_with_undo(action_name, [_fill_node(texture, placement, color, grow, gradient)], rect)
 		return
 	# The animation plays on a copy over the layer, the pixels change when it's done
-	var overlay := _fill_node(texture, placement, color, grow)
+	var overlay := _fill_node(texture, placement, color, grow, gradient)
 	overlay.transform = Transform2D(0.0, Vector2(_origin())) * placement # In the layer's node, not its pixels
 	holder.add_child(overlay)
 	var material := overlay.material as ShaderMaterial
@@ -1025,7 +1026,7 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 		if is_instance_valid(overlay):
 			overlay.visible = false
 			overlay.queue_free()
-		await _apply_with_undo("Bucket Fill", [_fill_node(texture, placement, color, grow)], rect, reading)
+		await _apply_with_undo(action_name, [_fill_node(texture, placement, color, grow, gradient)], rect, reading)
 	_pending_fills.append(finish)
 	var tween := holder.create_tween()
 	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0,
@@ -1035,13 +1036,27 @@ func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animatio
 			_pending_fills.erase(finish)
 			finish.call())
 
-func _fill_node(texture : Texture2D, placement : Transform2D, color : Color, grow : int) -> Sprite2D:
+func _fill_node(texture : Texture2D, placement : Transform2D, color : Color, grow : int, gradient := {}) -> Sprite2D:
 	var fill := _sprite_node(texture, Vector2.ZERO, FILL_SHADER)
 	fill.transform = placement
 	var material := fill.material as ShaderMaterial
 	material.set_shader_parameter("fill_color", color)
 	material.set_shader_parameter("grow", grow)
+	set_fill_gradient(material, gradient)
 	return fill
+
+## Gives a fill's material (bucket_fill.gdshader) a gradient instead of its color: [param gradient]
+## has ramp (a texture), origin (where the mask's top left is in the ends' space), start, end and
+## shape. Empty: the color.
+static func set_fill_gradient(material : ShaderMaterial, gradient : Dictionary) -> void:
+	material.set_shader_parameter("use_ramp", !gradient.is_empty())
+	if gradient.is_empty():
+		return
+	material.set_shader_parameter("ramp", gradient.ramp)
+	material.set_shader_parameter("ramp_origin", gradient.get("origin", Vector2.ZERO))
+	material.set_shader_parameter("ramp_start", gradient.start)
+	material.set_shader_parameter("ramp_end", gradient.end)
+	material.set_shader_parameter("ramp_shape", int(gradient.shape))
 
 func _finish_pending_fills():
 	var fills := _pending_fills.duplicate()

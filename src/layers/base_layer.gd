@@ -1212,10 +1212,10 @@ func set_stroke_pigment(on : bool) -> void:
 	if layer_pixels:
 		layer_pixels.set_stroke_pigment(on)
 
-func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF):
+func apply_fill(mask : Image, at : Vector2i, color : Color, grow : int, animation_center := Vector2.INF, gradient := {}):
 	var found := get_layer_pixels()
 	if found:
-		await found.apply_fill(mask, at, color, grow, animation_center)
+		await found.apply_fill(mask, at, color, grow, animation_center, gradient)
 
 ## Reads only rect of the pixels (premultiplied), with the next frame.
 func read_region(rect : Rect2i) -> Image:

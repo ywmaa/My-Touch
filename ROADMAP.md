@@ -997,8 +997,14 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   stroke still smooths it. Command: `brush.stroke` with two points.
 - ✅ **Shading brush** (done 2026-12-08, see Phase 8 / brushes): paints only inside the color area where the stroke started (connected or
   every matching pixel, with a tolerance): shade inside a flat color without a selection.
-- ⬜ **More gradient types:** conic (around the start point) and bounding box (fits the area);
-  and a gradient limited to a color area, like the bucket (connected or global, tolerance).
+- ✅ **More gradient types** (2026-12-13): Conic (once around the start, from the drag's
+  direction) and Box (squares around the start, turned with the drag; its outline shows while
+  editing), on the Gradient node, gradient layers and the tool. Limited to a color area: the
+  gradient tool's Area setting (New layer / Color area / Same color everywhere, with a tolerance)
+  paints the gradient into the active paint layer inside the color under the start, like the
+  bucket (pixels, or a vector fill stroke keeping its ramp and ends, which follow flips and
+  turns); shown inside the area while dragging; one undo step. Command: `gradient.draw x1 y1 x2 y2`
+  (with `gradient.set shape= area=`).
 - ✅ **Move selected pixels** (2026-12-13): with the selection tool, dragging inside the selection
   moves what's in it on the active paint layer (shown under the pointer while dragging), leaving
   transparency or color 2 behind ("Leave behind"); Ctrl+drag copies; "Drag inside the selection:

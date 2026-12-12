@@ -3,7 +3,7 @@ class_name Stroke
 
 enum TYPE {CIRCLE, LINE, TEXTURE, GRADIANT, FILL} # Only append, saved projects store the index
 enum MODE {DRAW, ERASE}
-enum GRADIENT_SHAPE {LINEAR, RADIAL, REFLECTED}
+enum GRADIENT_SHAPE {LINEAR, RADIAL, REFLECTED, CONIC, BOX} # Only append
 ## Gradients cover the whole layer, the canvas viewport clips them to the canvas size.
 const GRADIENT_EXTENT := 32768.0
 @export var type : TYPE = TYPE.CIRCLE:
@@ -32,6 +32,13 @@ const GRADIENT_EXTENT := 32768.0
 @export var fill_size : Vector2i
 ## Pixels the fill grows by, so it reaches under the soft edges of the lines.
 @export var fill_grow : int = 1
+## Fills with a gradient instead of their color (the gradient tool limited to a color area): its ramp
+## as text (GradientText), its ends at points[1] and points[2] (the stroke's space), its shape
+## gradient_shape. Empty: the color.
+@export var fill_ramp : String = "":
+	set(v):
+		fill_ramp = v
+		_fill_ramp_texture = null
 ## Strokes drawn inside a pixel selection: that selection as an L8 PNG (white = selected), placed
 ## at clip_position in the stroke's space. The stroke only shows inside it, wherever the selection
 ## goes afterwards. Empty: not clipped.
@@ -43,6 +50,7 @@ const GRADIENT_EXTENT := 32768.0
 @export var clip_position : Vector2
 var _fill_texture : ImageTexture
 var _clip_texture : ImageTexture
+var _fill_ramp_texture : GradientTexture1D
 var stroke_node: Node2D = Line2D.new()
 var size_curve: Curve = Curve.new()
 var color_gradiant: Gradient = Gradient.new()
@@ -179,6 +187,26 @@ func set_fill(p_mask: Image, p_position: Vector2, p_color: Color, p_grow: int):
 	_fill_texture = ImageTexture.create_from_image(p_mask)
 	update()
 
+## Makes a fill a gradient: [param ramp] as text (GradientText), its ends in the stroke's space.
+func set_fill_gradient(ramp : String, start : Vector2, end : Vector2, shape : GRADIENT_SHAPE) -> void:
+	if points.is_empty():
+		return
+	points = PackedVector2Array([points[0], start, end])
+	gradient_shape = shape
+	fill_ramp = ramp
+	update()
+
+func has_fill_gradient() -> bool:
+	return fill_ramp != "" and points.size() >= 3
+
+## The texture a ramp text is drawn with (sharp enough for Constant steps).
+static func ramp_texture(ramp : String) -> GradientTexture1D:
+	var texture := GradientTexture1D.new()
+	texture.width = 1024
+	var gradient = GradientText.from_text(ramp)[0]
+	texture.gradient = gradient if gradient is Gradient else GradientText.two_colors(Color.BLACK, Color.WHITE)
+	return texture
+
 ## Clips the stroke by a mask (L8, white = shown) placed at p_position in the stroke's space.
 func set_clip(p_mask: Image, p_position: Vector2):
 	clip_position = p_position
@@ -211,6 +239,12 @@ func update_fill():
 	material.shader = bucket_erase_shader if mode == MODE.ERASE else bucket_fill_shader
 	material.set_shader_parameter("fill_color", color[0] if !color.is_empty() else Color.BLACK)
 	material.set_shader_parameter("grow", fill_grow)
+	var gradient := {}
+	if has_fill_gradient():
+		if _fill_ramp_texture == null:
+			_fill_ramp_texture = ramp_texture(fill_ramp)
+		gradient = {ramp = _fill_ramp_texture, origin = points[0], start = points[1], end = points[2], shape = gradient_shape}
+	LayerPixels.set_fill_gradient(material, gradient)
 
 func update_line2D():
 	if type == TYPE.GRADIANT:
