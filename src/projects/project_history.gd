@@ -62,8 +62,11 @@ func _init(project : Project):
 
 func _notification(what):
 	if what == NOTIFICATION_PREDELETE:
+		# Inline: Godot 4.8 can't call this script's methods while it's being deleted
 		for node in _nodes.values():
-			_free_owned(node)
+			var owned = node.get("owned")
+			if is_instance_valid(owned) and !(owned is RefCounted):
+				owned.free()
 
 var project : Project:
 	get: return _project_ref.get_ref()

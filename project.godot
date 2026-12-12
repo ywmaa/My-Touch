@@ -12,7 +12,7 @@ config_version=5
 
 config/name="My Touch"
 run/main_scene="res://editor.tscn"
-config/features=PackedStringArray("4.7")
+config/features=PackedStringArray("4.8")
 run/low_processor_mode=true
 boot_splash/image="res://iconbanner.png"
 config/icon="res://icon.png"
