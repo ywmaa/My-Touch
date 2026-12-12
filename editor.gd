@@ -102,6 +102,19 @@ const MENU = [
 	{ menu="Edit/Set theme", submenu="set_theme" },
 	{ menu="Edit/Preferences", command="edit_preferences" },
 
+	{ menu="Image/Crop to Selection", command="image_crop_to_selection" },
+	{ menu="Image/-" },
+	{ menu="Image/Flip Canvas Horizontally", command="image_flip_canvas_horizontally" },
+	{ menu="Image/Flip Canvas Vertically", command="image_flip_canvas_vertically" },
+	{ menu="Image/Rotate Canvas 90° Clockwise", command="image_rotate_canvas_clockwise" },
+	{ menu="Image/Rotate Canvas 90° Counterclockwise", command="image_rotate_canvas_counterclockwise" },
+	{ menu="Image/Rotate Canvas 180°", command="image_rotate_canvas_half" },
+	{ menu="Image/-" },
+	{ menu="Image/Flip Layer Horizontally", command="image_flip_layer_horizontally" },
+	{ menu="Image/Flip Layer Vertically", command="image_flip_layer_vertically" },
+	{ menu="Image/Rotate Layer 90° Clockwise", command="image_rotate_layer_clockwise" },
+	{ menu="Image/Rotate Layer 90° Counterclockwise", command="image_rotate_layer_counterclockwise" },
+
 	{ menu="View/Center view", command="view_center", shortcut="C" },
 	{ menu="View/Reset zoom", command="view_reset_zoom", shortcut="Control+0" },
 	{ menu="View/Show rulers", command="toggle_rulers", checked="rulers_shown", shortcut="Control+Shift+R" },
@@ -1405,6 +1418,69 @@ func trim_paint_layer() -> void:
 	var layer = ProjectsManager.current_project.layers_container.get_active_layer() if ProjectsManager.current_project else null
 	if layer is raster_layer:
 		await layer.trim_to_content()
+
+# Image menu: flips and turns of the canvas or the active layer, crop (see ImageTransforms)
+
+func image_crop_to_selection() -> void:
+	var project := ProjectsManager.current_project
+	if project and project.selection.has_selection():
+		ImageTransforms.crop_canvas(project, project.selection.get_bounds())
+
+func image_crop_to_selection_is_disabled() -> bool:
+	return ProjectsManager.current_project == null or !ProjectsManager.current_project.selection.has_selection()
+
+func image_flip_canvas_horizontally() -> void:
+	if ProjectsManager.current_project:
+		ImageTransforms.flip_canvas(ProjectsManager.current_project, false)
+
+func image_flip_canvas_vertically() -> void:
+	if ProjectsManager.current_project:
+		ImageTransforms.flip_canvas(ProjectsManager.current_project, true)
+
+func image_rotate_canvas_clockwise() -> void:
+	if ProjectsManager.current_project:
+		ImageTransforms.rotate_canvas(ProjectsManager.current_project, 90)
+
+func image_rotate_canvas_counterclockwise() -> void:
+	if ProjectsManager.current_project:
+		ImageTransforms.rotate_canvas(ProjectsManager.current_project, -90)
+
+func image_rotate_canvas_half() -> void:
+	if ProjectsManager.current_project:
+		ImageTransforms.rotate_canvas(ProjectsManager.current_project, 180)
+
+## The active layer, for the Image menu's layer items (null: none).
+func _image_menu_layer() -> base_layer:
+	var project := ProjectsManager.current_project
+	return project.layers_container.get_active_layer() if project else null
+
+func image_flip_layer_horizontally() -> void:
+	if _image_menu_layer():
+		ImageTransforms.flip_layer(ProjectsManager.current_project, _image_menu_layer(), false)
+
+func image_flip_layer_horizontally_is_disabled() -> bool:
+	return _image_menu_layer() == null
+
+func image_flip_layer_vertically() -> void:
+	if _image_menu_layer():
+		ImageTransforms.flip_layer(ProjectsManager.current_project, _image_menu_layer(), true)
+
+func image_flip_layer_vertically_is_disabled() -> bool:
+	return _image_menu_layer() == null
+
+func image_rotate_layer_clockwise() -> void:
+	if _image_menu_layer():
+		ImageTransforms.rotate_layer(ProjectsManager.current_project, _image_menu_layer(), 90)
+
+func image_rotate_layer_clockwise_is_disabled() -> bool:
+	return _image_menu_layer() == null
+
+func image_rotate_layer_counterclockwise() -> void:
+	if _image_menu_layer():
+		ImageTransforms.rotate_layer(ProjectsManager.current_project, _image_menu_layer(), -90)
+
+func image_rotate_layer_counterclockwise_is_disabled() -> bool:
+	return _image_menu_layer() == null
 
 func clear_guides() -> void:
 	var project := ProjectsManager.current_project

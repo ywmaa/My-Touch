@@ -985,9 +985,18 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   the one-shot versions, cheap to add now as commands and an Image menu.
 - ⬜ **Normal map from the silhouette:** a bevel from the shape's edge (width, round / square /
   diamond), a starting normal map for Phase 5 lighting without painting it.
-- ⬜ **Image transforms:** rotate a paint layer (or the canvas) 90° either way, flip it
-  horizontally or vertically, crop the canvas to the selection, expand the canvas with a 9-way
-  anchor (ours grows from the top left only), resize with interpolation and percent mode.
+- 🚧 **Image transforms** (2026-12-12): an Image menu and commands. Flip or turn the canvas
+  (90° either way, 180°; `canvas.flip`, `canvas.rotate`) or one layer (around the canvas middle,
+  any angle by command; `layer.flip`, `layer.rotate`); crop to the selection (`canvas.crop`);
+  the canvas size grows or shrinks from any of 9 sides ("Grow from" beside the size fields,
+  `canvas.resize anchor=`). Nothing is redrawn: layers are placed flipped / turned (pixel-exact,
+  sharp), vector brush layers turn their strokes (fill and clip masks too), gradient-only layers
+  their gradient's ends (so they still fill the canvas); guides and the selection follow. Paint
+  layers keep their pixels outside a smaller canvas now (hidden; undo had to read every layer
+  back before). Every step saves with the undo history.
+  - ⬜ Next: resize the image (scale everything) with interpolation and percent mode: paint
+    pixels resampled, not just placed bigger (painting on them should stay sharp).
+  - ⬜ Later: lights don't turn with a flip (light angles, fake-shadow directions stay as set).
 - ⬜ **Palette:** swatches beside the two colors (add the current color, tap to use, drag like
   any color), saved with the app or the project.
 - ⬜ **Tools sharing a shortcut:** pressing it again cycles through them (e.g. the selection

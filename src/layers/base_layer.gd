@@ -1219,7 +1219,26 @@ func trim_to_content() -> Rect2i:
 	var found := get_layer_pixels()
 	return await found.trim_to_content() if found else get_pixel_area()
 
+## Where the pixels are now (their viewport's area), in the layer's own space.
+func pinned_pixel_area() -> Rect2i:
+	if pixel_rect.has_area():
+		return pixel_rect
+	var found := get_layer_pixels()
+	return Rect2i(Vector2i.ZERO, found.pixels.size) if found else Rect2i()
+
+## Pixels following the canvas stay where they are from now on (before the canvas shrinks or
+## everything on it moves: nothing is cut off). Undo: follow_canvas_if.
+func pin_pixels() -> void:
+	if !pixel_rect.has_area():
+		pixel_rect = pinned_pixel_area()
+
+## The pixels follow the canvas again, if they're still where pin_pixels left them (not grown since).
+func follow_canvas_if(area : Rect2i) -> void:
+	if pixel_rect == area:
+		pixel_rect = Rect2i()
+
 ## Puts back every pixel saved before a canvas size change, once the frame's other changes are done.
+## (Canvas size changes pin the pixels now; kept for undo histories saved before that.)
 func restore_all_pixels_later(image : Image):
 	var found := get_layer_pixels()
 	if found:

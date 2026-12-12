@@ -112,13 +112,22 @@ func on_menu_about_to_popup(menu_def, object, menu_name : String, menu : PopupMe
 	var mode = ""
 	if object.has_method("get_current_mode"):
 		mode = object.get_current_mode()
+	# Items are only disabled while the menu is open: a disabled item ignores its shortcut, and
+	# the menu is only rebuilt when it opens (Ctrl+Z would stay off after opening Edit once)
+	if !menu.has_meta("mt_enables_on_hide"):
+		menu.set_meta("mt_enables_on_hide", true)
+		menu.popup_hide.connect(_enable_all_items.bind(menu))
 	for i in menu_def.size():
-		if menu_def[i].menu != menu_name:
+		# This menu's own items (not its submenus')
+		var item_path : String = menu_def[i].menu
+		if !item_path.begins_with(menu_name) or item_path.find("/", menu_name.length()) != -1:
 			continue
 		if menu_def[i].has("submenu"):
 			pass
 		elif menu_def[i].has("command"):
 			var item : int = menu.get_item_index(i)
+			if item < 0: # Not shown here (e.g. a desktop-only item)
+				continue
 			var command = menu_def[i].command+"_is_disabled"
 			if object.has_method(command):
 				var is_disabled = object.call(command)
@@ -132,3 +141,7 @@ func on_menu_about_to_popup(menu_def, object, menu_name : String, menu : PopupMe
 					parameters.append(menu_def[i].command_parameter)
 				if object.has_method(command):
 					menu.set_item_checked(item, object.callv(command, parameters))
+
+func _enable_all_items(menu : PopupMenu) -> void:
+	for item in menu.item_count:
+		menu.set_item_disabled(item, false)

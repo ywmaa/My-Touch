@@ -421,7 +421,14 @@ static func run_ops(ops : Array) -> void:
 			"call":
 				target.callv(op[2], op[3])
 			"set":
-				target.set(op[2], op[3])
+				target.set(op[2], _typed_like(target.get(op[2]), op[3]))
+
+## [param value] typed like the property's [param current] value: saved lists come back untyped,
+## and a typed list property (a layer's strokes) silently refuses an untyped one.
+static func _typed_like(current, value):
+	if value is Array and current is Array and current.is_typed() and !value.is_typed():
+		return Array(value, current.get_typed_builtin(), current.get_typed_class_name(), current.get_typed_script())
+	return value
 
 ## The steps to save: the ones around the current position, up to `max_steps`, and never past
 ## one that can't be saved (the history would have a gap). Then the branches hanging from them,

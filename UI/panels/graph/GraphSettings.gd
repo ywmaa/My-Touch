@@ -30,7 +30,7 @@ func _process(_delta):
 
 
 func value_changed(value):
-	project.set_canvas_size_with_undo(Vector2(%CanvasX.value, %CanvasY.value))
+	project.set_canvas_size_with_undo(Vector2(%CanvasX.value, %CanvasY.value), %CanvasAnchor.selected)
 
 	if get_viewport().msaa_2d != %AntiAliasing.selected:
 		get_viewport().msaa_2d = %AntiAliasing.selected

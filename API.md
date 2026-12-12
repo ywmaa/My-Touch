@@ -308,20 +308,71 @@ Bucket Tool: Switch Color.
 
 ### canvas
 
+#### `canvas.crop`
+
+Crops the canvas to a rectangle: by default the selection's bounds. The rectangle may reach past the canvas to grow it. Paint layers keep their pixels outside (hidden). One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `x` | int | 0 | left edge in canvas pixels |
+| `y` | int | 0 | top edge in canvas pixels |
+| `width` | int (0 to 16384) | 0 | width (0: the selection's bounds, all four values) |
+| `height` | int (0 to 16384) | 0 | height (0: the selection's bounds, all four values) |
+
+Returns: the new size [width, height]
+
+```
+selection.rect x=100 y=50 width=400 height=300; canvas.crop
+canvas.crop x=-20 y=-20 width=840 height=540
+```
+
+#### `canvas.flip`
+
+Flips the whole canvas left to right (or top to bottom): every layer, the guides and the selection. Nothing is redrawn, so nothing is lost. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `vertical` | bool | false | true: top to bottom |
+
+Returns: true
+
+```
+canvas.flip
+canvas.flip vertical=true
+```
+
 #### `canvas.resize`
 
-Changes the canvas size. Layers keep their size and place (from the top left corner); paint layers lose what falls outside a smaller canvas until undone. One undo step.
+Changes the canvas size, growing or shrinking from the anchor side (top_left: the top left corner stays; center: evenly on every side). Everything on the canvas keeps its size; paint layers keep their pixels outside a smaller canvas (hidden, layer.trim drops them). Guides and the selection follow. One undo step.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `width` | int (0 to 16384) | 0 | canvas width in pixels (0: keep) |
 | `height` | int (0 to 16384) | 0 | canvas height in pixels (0: keep) |
+| `anchor` | enum: top_left / top / top_right / left / center / right / bottom_left / bottom / bottom_right | top_left | the side or corner that stays where it is |
 
 Returns: the new size [width, height]
 
 ```
 canvas.resize width=1024 height=1024
 canvas.resize height=600
+canvas.resize width=1200 height=1200 anchor=center
+```
+
+#### `canvas.rotate`
+
+Turns the whole canvas by a quarter or half turn (width and height swap for a quarter turn): every layer, the guides and the selection. Nothing is redrawn. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `degrees` | int | 90 | 90 (clockwise), -90 or 270 (counterclockwise), or 180 |
+
+Returns: the new size [width, height]
+
+```
+canvas.rotate
+canvas.rotate degrees=-90
+canvas.rotate degrees=180
 ```
 
 #### `canvas.snapshot`
@@ -676,6 +727,22 @@ Removes a node from a layer's effect graph (undoable); what went through it carr
 layer.effect_remove layer=sky effect=blur
 ```
 
+#### `layer.flip`
+
+Flips a layer (and its children) across the canvas, left to right or top to bottom. The layer is placed mirrored (its scale), nothing is redrawn; vector brush layers flip their strokes. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the layer's name (empty: the active one) |
+| `vertical` | bool | false | true: top to bottom |
+
+Returns: the layer's name
+
+```
+layer.flip layer=tree
+layer.flip vertical=true
+```
+
 #### `layer.get`
 
 A layer's properties (as in the inspector) with their values.
@@ -874,6 +941,23 @@ Moves a layer in the layers tree (undoable): into another layer (as its child: i
 ```
 layer.move layer=hat into=character
 layer.move layer=hat index=0
+```
+
+#### `layer.rotate`
+
+Turns a layer (and its children) around the middle of the canvas. Quarter turns stay pixel-exact; vector brush layers turn their strokes. One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `layer` | layer |  | the layer's name (empty: the active one) |
+| `degrees` | float (-360.0 to 360.0) | 90.0 | the turn, clockwise (negative: counterclockwise) |
+
+Returns: the layer's name
+
+```
+layer.rotate layer=tree
+layer.rotate degrees=-90
+layer.rotate degrees=15
 ```
 
 #### `layer.select`
@@ -1086,6 +1170,66 @@ _opens a dialog_
 #### `menu.fullscreen`
 
 Menu View > Fullscreen.
+
+_opens a dialog_
+
+#### `menu.image_crop_to_selection`
+
+Menu Image > Crop to Selection.
+
+_opens a dialog_
+
+#### `menu.image_flip_canvas_horizontally`
+
+Menu Image > Flip Canvas Horizontally.
+
+_opens a dialog_
+
+#### `menu.image_flip_canvas_vertically`
+
+Menu Image > Flip Canvas Vertically.
+
+_opens a dialog_
+
+#### `menu.image_flip_layer_horizontally`
+
+Menu Image > Flip Layer Horizontally.
+
+_opens a dialog_
+
+#### `menu.image_flip_layer_vertically`
+
+Menu Image > Flip Layer Vertically.
+
+_opens a dialog_
+
+#### `menu.image_rotate_canvas_clockwise`
+
+Menu Image > Rotate Canvas 90° Clockwise.
+
+_opens a dialog_
+
+#### `menu.image_rotate_canvas_counterclockwise`
+
+Menu Image > Rotate Canvas 90° Counterclockwise.
+
+_opens a dialog_
+
+#### `menu.image_rotate_canvas_half`
+
+Menu Image > Rotate Canvas 180°.
+
+_opens a dialog_
+
+#### `menu.image_rotate_layer_clockwise`
+
+Menu Image > Rotate Layer 90° Clockwise.
+
+_opens a dialog_
+
+#### `menu.image_rotate_layer_counterclockwise`
+
+Menu Image > Rotate Layer 90° Counterclockwise.
 
 _opens a dialog_
 

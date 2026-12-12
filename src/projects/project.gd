@@ -36,24 +36,12 @@ var _history_to_restore := false
 ## Changes folded into single undo steps (scripts): they still count as work, e.g. for drafts.
 var grouped_changes : int = 0
 
-## Changes the canvas size as an undo step. Quick changes in a row (dragging a size field) merge
-## into one. Paint layers lose the pixels outside a smaller canvas, so undo puts them all back.
-func set_canvas_size_with_undo(new_size : Vector2) -> void:
+## Changes the canvas size as an undo step, growing or shrinking from [param anchor]
+## (ImageTransforms.ANCHOR: the top left stays by default). Quick changes in a row (dragging a size
+## field) merge into one. Paint layers keep the pixels outside a smaller canvas.
+func set_canvas_size_with_undo(new_size : Vector2, anchor := 0) -> void:
 	new_size = new_size.round().max(Vector2.ONE)
-	if new_size == canvas_size:
-		return
-	var saved := {}
-	for layer in _all_layers(layers_container.layers):
-		if layer.layer_pixels: # (Made: they hold something)
-			saved[layer] = layer.get_image()
-	history.create_action("Canvas Size", UndoRedo.MERGE_ENDS)
-	history.add_do_property(self, "canvas_size", new_size)
-	history.add_undo_property(self, "canvas_size", canvas_size)
-	for layer in saved:
-		# Deferred: after the size is back, whatever order the undo calls run in
-		history.add_undo_method(layer.restore_all_pixels_later.bind(saved[layer]))
-	history.commit_action()
-	need_save = true
+	ImageTransforms.resize_canvas(self, new_size, ImageTransforms.anchor_offset(canvas_size, new_size, anchor))
 
 ## How many changes the history holds, counting each step of a grouped script.
 ## While an action is open (a tool dragging) UndoRedo won't count: the last count stands.

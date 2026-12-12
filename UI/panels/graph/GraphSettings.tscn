@@ -76,6 +76,39 @@ min_value = 2.0
 max_value = 10000.0
 step = 1.0
 
+[node name="GrowFrom" type="HBoxContainer" parent="ScrollContainer/Graph Settings"]
+layout_mode = 2
+tooltip_text = "Which side of the canvas stays put when its size changes (Center: it grows or shrinks evenly on every side)"
+
+[node name="Label" type="Label" parent="ScrollContainer/Graph Settings/GrowFrom"]
+layout_mode = 2
+mouse_filter = 1
+text = "Grow from : "
+
+[node name="CanvasAnchor" type="OptionButton" parent="ScrollContainer/Graph Settings/GrowFrom"]
+unique_name_in_owner = true
+layout_mode = 2
+item_count = 9
+selected = 0
+popup/item_0/text = "Top left"
+popup/item_0/id = 0
+popup/item_1/text = "Top"
+popup/item_1/id = 1
+popup/item_2/text = "Top right"
+popup/item_2/id = 2
+popup/item_3/text = "Left"
+popup/item_3/id = 3
+popup/item_4/text = "Center"
+popup/item_4/id = 4
+popup/item_5/text = "Right"
+popup/item_5/id = 5
+popup/item_6/text = "Bottom left"
+popup/item_6/id = 6
+popup/item_7/text = "Bottom"
+popup/item_7/id = 7
+popup/item_8/text = "Bottom right"
+popup/item_8/id = 8
+
 [node name="Space4" type="Control" parent="ScrollContainer/Graph Settings"]
 layout_mode = 2
 

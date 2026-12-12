@@ -1055,9 +1055,10 @@ func _finish_pending_fills():
 func process():
 	if !is_instance_valid(holder):
 		return
-	# Sharp pixels when only moved by whole pixels, smooth when rotated or scaled
+	# Sharp pixels when only moved by whole pixels, flipped or turned by quarter turns (Image >
+	# Flip / Rotate), smooth when turned otherwise or scaled
 	var transform := holder.transform
-	var exact := transform.x == Vector2.RIGHT and transform.y == Vector2.DOWN and transform.origin == transform.origin.round()
+	var exact := _is_unit_axis(transform.x) and _is_unit_axis(transform.y) and transform.origin.is_equal_approx(transform.origin.round())
 	display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if exact else CanvasItem.TEXTURE_FILTER_LINEAR
 	_flush_dabs()
 	var canvas_size := get_canvas_size()
@@ -1069,6 +1070,10 @@ func process():
 	# redoing a stroke and a canvas size change at once)
 	elif pixels.size != canvas_size and !_stroke_active and _pending_draws == 0 and !_growing:
 		_resize_pixels(canvas_size)
+
+## Points along an axis, one pixel long (either way).
+static func _is_unit_axis(axis : Vector2) -> bool:
+	return axis.is_equal_approx(axis.round()) and absf(axis.round().x) + absf(axis.round().y) == 1.0
 
 ## Draws a batch of dabs in one go.
 class _DabBatch extends Node2D:

@@ -95,11 +95,26 @@ static func register_all(r):
 		.with_examples(["tutorial.open id=phone"])
 
 	# --- canvas
-	r.register("canvas.resize", "Changes the canvas size. Layers keep their size and place (from the top left corner); paint layers lose what falls outside a smaller canvas until undone. One undo step.",
+	r.register("canvas.resize", "Changes the canvas size, growing or shrinking from the anchor side (top_left: the top left corner stays; center: evenly on every side). Everything on the canvas keeps its size; paint layers keep their pixels outside a smaller canvas (hidden, layer.trim drops them). Guides and the selection follow. One undo step.",
 		[MTCommand.param("width", "int", "canvas width in pixels (0: keep)", 0, {"min": 0, "max": 16384}),
-		MTCommand.param("height", "int", "canvas height in pixels (0: keep)", 0, {"min": 0, "max": 16384})],
+		MTCommand.param("height", "int", "canvas height in pixels (0: keep)", 0, {"min": 0, "max": 16384}),
+		MTCommand.param("anchor", "enum", "the side or corner that stays where it is", "top_left", {"options": ImageTransforms.ANCHOR_NAMES})],
 		func(a): return canvas_resize(a)).with_result("the new size [width, height]") \
-		.with_examples(["canvas.resize width=1024 height=1024", "canvas.resize height=600"])
+		.with_examples(["canvas.resize width=1024 height=1024", "canvas.resize height=600", "canvas.resize width=1200 height=1200 anchor=center"])
+	r.register("canvas.crop", "Crops the canvas to a rectangle: by default the selection's bounds. The rectangle may reach past the canvas to grow it. Paint layers keep their pixels outside (hidden). One undo step.",
+		[MTCommand.param("x", "int", "left edge in canvas pixels", 0),
+		MTCommand.param("y", "int", "top edge in canvas pixels", 0),
+		MTCommand.param("width", "int", "width (0: the selection's bounds, all four values)", 0, {"min": 0, "max": 16384}),
+		MTCommand.param("height", "int", "height (0: the selection's bounds, all four values)", 0, {"min": 0, "max": 16384})],
+		func(a): return canvas_crop(a)).with_result("the new size [width, height]") \
+		.with_examples(["selection.rect x=100 y=50 width=400 height=300; canvas.crop", "canvas.crop x=-20 y=-20 width=840 height=540"])
+	r.register("canvas.flip", "Flips the whole canvas left to right (or top to bottom): every layer, the guides and the selection. Nothing is redrawn, so nothing is lost. One undo step.",
+		[MTCommand.param("vertical", "bool", "true: top to bottom", false)],
+		func(a): return canvas_flip(a)).with_result("true").with_examples(["canvas.flip", "canvas.flip vertical=true"])
+	r.register("canvas.rotate", "Turns the whole canvas by a quarter or half turn (width and height swap for a quarter turn): every layer, the guides and the selection. Nothing is redrawn. One undo step.",
+		[MTCommand.param("degrees", "int", "90 (clockwise), -90 or 270 (counterclockwise), or 180", 90)],
+		func(a): return canvas_rotate(a)).with_result("the new size [width, height]") \
+		.with_examples(["canvas.rotate", "canvas.rotate degrees=-90", "canvas.rotate degrees=180"])
 	r.register("view.painting_mode", "Turns painting mode on or off: only the canvas, a short toolbar (Draw, Erase, undo / redo, layers, drawer, colors) and brush size / strength sliders. Same as View > Painting mode; remembered for the next start.",
 		[MTCommand.param("on", "bool", "true: painting mode, false: back to the panels", true)],
 		func(a): mt_globals.main_window.set_painting_mode(a.on); return ToolsManager.painting_mode) \
@@ -175,6 +190,16 @@ static func register_all(r):
 	r.register("layer.convert_to_raster", "Turns a layer (e.g. a vector brush layer) into a paint (RASTER) layer with the same look, name and place. Undoable.",
 		[MTCommand.param("layer", "layer", "the layer's name")], func(a): return await layer_convert(a)) \
 		.with_examples(["layer.convert_to_raster layer=sketch"])
+	r.register("layer.flip", "Flips a layer (and its children) across the canvas, left to right or top to bottom. The layer is placed mirrored (its scale), nothing is redrawn; vector brush layers flip their strokes. One undo step.",
+		[MTCommand.param("layer", "layer", "the layer's name (empty: the active one)", ""),
+		MTCommand.param("vertical", "bool", "true: top to bottom", false)],
+		func(a): return layer_flip(a)).with_result("the layer's name") \
+		.with_examples(["layer.flip layer=tree", "layer.flip vertical=true"])
+	r.register("layer.rotate", "Turns a layer (and its children) around the middle of the canvas. Quarter turns stay pixel-exact; vector brush layers turn their strokes. One undo step.",
+		[MTCommand.param("layer", "layer", "the layer's name (empty: the active one)", ""),
+		MTCommand.param("degrees", "float", "the turn, clockwise (negative: counterclockwise)", 90.0, {"min": -360.0, "max": 360.0})],
+		func(a): return layer_rotate(a)).with_result("the layer's name") \
+		.with_examples(["layer.rotate layer=tree", "layer.rotate degrees=-90", "layer.rotate degrees=15"])
 	r.register("layer.trim", "Shrinks a paint (RASTER) layer's pixels to what's painted. They grow when painted past the edge and otherwise never shrink; never smaller than the canvas. Nothing visible changes.",
 		[MTCommand.param("layer", "layer", "the layer's name (empty: the active one)", "")], func(a): return await layer_trim(a)) \
 		.with_result("the pixels' area in the layer's own space: [x, y, width, height]") \
@@ -1692,5 +1717,49 @@ static func canvas_resize(a : Dictionary):
 	if _needs_project(): return _needs_project()
 	var project := ToolsManager.current_project
 	var size := Vector2(a.width if a.width > 0 else project.canvas_size.x, a.height if a.height > 0 else project.canvas_size.y)
-	project.set_canvas_size_with_undo(size)
+	project.set_canvas_size_with_undo(size, a.anchor)
 	return [project.canvas_size.x, project.canvas_size.y]
+
+static func canvas_crop(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var rect := Rect2i(a.x, a.y, a.width, a.height)
+	if a.width == 0 or a.height == 0:
+		rect = project.selection.get_bounds()
+		if !rect.has_area():
+			return MTCommand.fail("Nothing selected: select an area first, or give x, y, width and height")
+	ImageTransforms.crop_canvas(project, rect)
+	return [project.canvas_size.x, project.canvas_size.y]
+
+static func canvas_flip(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	ImageTransforms.flip_canvas(ToolsManager.current_project, a.vertical)
+	return true
+
+static func canvas_rotate(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var degrees : int = posmod(a.degrees, 360)
+	if !(degrees in [90, 180, 270]):
+		return MTCommand.fail("degrees must be 90, -90 (270) or 180")
+	var project := ToolsManager.current_project
+	ImageTransforms.rotate_canvas(project, -90 if degrees == 270 else degrees)
+	return [project.canvas_size.x, project.canvas_size.y]
+
+## The layer named in a["layer"], or the active one; a failure when there's none.
+static func _layer_or_active(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
+	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer if a.layer != "" else "No active layer")
+	return layer
+
+static func layer_flip(a : Dictionary):
+	var layer = _layer_or_active(a)
+	if !(layer is base_layer): return layer
+	ImageTransforms.flip_layer(ToolsManager.current_project, layer, a.vertical)
+	return layer.name
+
+static func layer_rotate(a : Dictionary):
+	var layer = _layer_or_active(a)
+	if !(layer is base_layer): return layer
+	ImageTransforms.rotate_layer(ToolsManager.current_project, layer, a.degrees)
+	return layer.name
