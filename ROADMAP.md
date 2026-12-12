@@ -1034,8 +1034,13 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
     their content and children inside (exact for the same factor both ways). One undo step,
     saved with the history.
   - ⬜ Later: lights don't turn with a flip (light angles, fake-shadow directions stay as set).
-- ⬜ **Palette:** swatches beside the two colors (add the current color, tap to use, drag like
-  any color), saved with the app or the project.
+- ✅ **Palette** (2026-12-13): a Palette panel (Window menu; a tab beside Tool Settings in the
+  Photoshop-like and Clip Studio Paint-like layouts) rather than squeezed into the toolbar beside
+  the two colors. The app's palette (kept with the settings) or the project's own (saved with it,
+  undoable). Click a swatch for color 1; right-click / hold for color 2, move, remove; + adds color
+  1; drop any color on the panel to add it; swatches drag like any color; hover + Ctrl+C / Delete.
+  "Effect" adds a Palette node with these colors to the active layer. Commands: `palette.list`,
+  `palette.add`, `palette.remove`, `palette.set`, `palette.use` (scope=app|project).
 - ⬜ **Tools sharing a shortcut:** pressing it again cycles through them (e.g. the selection
   shapes, or brush / pencil).
 

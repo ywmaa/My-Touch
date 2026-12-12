@@ -1,7 +1,7 @@
 extends Panel
 class_name window_manager
 
-@export_enum("Layers Panel", "Properties", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server", "Node Editor", "History")\
+@export_enum("Layers Panel", "Properties", "Graph", "Tool Settings", "Project Settings", "Reference Panel", "Content Browser", "Shading Reference", "Live Server", "Node Editor", "History", "Palette")\
 var init_window : int = 0
 
 
@@ -18,6 +18,7 @@ const WINDOWS := [
 	{scene=preload("res://UI/widgets/live_server/live_server_status.tscn"),name="Live Server"},
 	{scene=preload("res://UI/panels/node_graph/node_graph_panel.tscn"),name="Node Editor"},
 	{scene=preload("res://UI/panels/history/history_panel.tscn"),name="History"},
+	{scene=preload("res://UI/panels/palette/palette_panel.tscn"),name="Palette"},
 ]
 var windows : Array = WINDOWS
 

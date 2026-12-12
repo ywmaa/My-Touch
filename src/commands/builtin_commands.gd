@@ -407,6 +407,25 @@ static func register_all(r):
 	r.register("guide.list", "The guides: [{vertical, position}].", [],
 		func(_a): return ToolsManager.current_project.guides if ToolsManager.current_project else MTCommand.fail("No project open"))
 
+	# --- palettes
+	var scope_param := MTCommand.param("scope", "enum", "which palette: the app's (the same in every project) or the current project's (saved with it, undoable)", "app", {"options": MTPalette.SCOPE_NAMES})
+	r.register("palette.list", "The colors of a palette (the Palette panel's swatches), as hex codes.", [scope_param],
+		func(a): return palette_list(a)).with_result("[\"#rrggbb\", ...]").with_examples(["palette.list", "palette.list scope=project"])
+	r.register("palette.add", "Adds a color at the end of a palette.",
+		[MTCommand.param("color", "color", "the color"), scope_param],
+		func(a): return palette_change(a, func(): return MTPalette.add(a.scope, a.color))).with_result("the palette's colors") \
+		.with_examples(["palette.add color=#ef7d57", "palette.add color=#1a1c2c scope=project"])
+	r.register("palette.remove", "Removes a color from a palette by its place (0 is the first).",
+		[MTCommand.param("index", "int", "the color's place, from 0"), scope_param],
+		func(a): return palette_change(a, func(): return MTPalette.remove(a.scope, a.index))).with_result("the palette's colors")
+	r.register("palette.set", "Replaces a palette's colors (empty text empties it).",
+		[MTCommand.param("colors", "string", "hex codes separated by spaces or commas: \"#1a1c2c #5d275d #b13e53\"", ""), scope_param],
+		func(a): return palette_change(a, func(): return MTPalette.set_colors(a.scope, MTPalette.from_text(a.colors), "Set Palette"))).with_result("the palette's colors") \
+		.with_examples(["palette.set colors=\"#1a1c2c #5d275d #b13e53 #ef7d57 #ffcd75\"", "palette.set colors=\"\" scope=project"])
+	r.register("palette.use", "Makes a palette color the brush's (current tool's) color 1 or 2, like clicking a swatch.",
+		[MTCommand.param("index", "int", "the color's place, from 0"), MTCommand.param("second", "bool", "set color 2 instead of color 1", false), scope_param],
+		func(a): return palette_use(a)).with_result("the color").with_examples(["palette.use index=0", "palette.use index=3 second=true"])
+
 	# --- tools
 	r.register("tool.select", "Makes a tool the current one in the app.",
 		[MTCommand.param("tool", "string", "the tool id (see api.describe tools)")],
@@ -1489,6 +1508,32 @@ static func selection_wand(a : Dictionary):
 	if !await tool.magic_wand(Vector2(a.x, a.y), a.mode):
 		return MTCommand.fail("Nothing to select at %d,%d" % [a.x, a.y])
 	return _selection_state(ToolsManager.current_project.selection)
+
+static func _palette_needs(a : Dictionary):
+	if a.scope == MTPalette.SCOPE.PROJECT and _needs_project(): return _needs_project()
+	return null
+
+static func palette_list(a : Dictionary):
+	if _palette_needs(a): return _palette_needs(a)
+	return Array(MTPalette.to_text(MTPalette.colors(a.scope)).split(" ", false))
+
+static func palette_change(a : Dictionary, change : Callable):
+	if _palette_needs(a): return _palette_needs(a)
+	if !change.call():
+		return MTCommand.fail("No color at %d (see palette.list)" % a.get("index", -1))
+	return palette_list(a)
+
+static func palette_use(a : Dictionary):
+	if _palette_needs(a): return _palette_needs(a)
+	var colors := MTPalette.colors(a.scope)
+	if a.index < 0 or a.index >= colors.size():
+		return MTCommand.fail("No color at %d: the palette has %d (see palette.list)" % [a.index, colors.size()])
+	var tool : ToolBase = ToolsManager.current_tool if ToolsManager.current_tool and "drawing_color1" in ToolsManager.current_tool else ToolsManager.last_color_tool
+	if tool == null:
+		return MTCommand.fail("No tool with colors yet (tool.select tool=brush)")
+	tool.set("drawing_color2" if a.second else "drawing_color1", colors[a.index])
+	tool.changed.emit()
+	return "#" + colors[a.index].to_html(colors[a.index].a < 1.0)
 
 static func selection_move(a : Dictionary):
 	if _needs_project(): return _needs_project()

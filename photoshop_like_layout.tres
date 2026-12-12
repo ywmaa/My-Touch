@@ -13,7 +13,7 @@ current_tab = 0
 [sub_resource type="Resource" id="Resource_settings"]
 resource_name = "Tabs"
 script = ExtResource("1_panel")
-names = PackedStringArray("Tool Settings", "Project Settings")
+names = PackedStringArray("Tool Settings", "Palette", "Project Settings")
 current_tab = 0
 
 [sub_resource type="Resource" id="Resource_inspector"]

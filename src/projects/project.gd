@@ -15,6 +15,8 @@ class_name Project
 @export var reference_view : Dictionary = {}
 ## Colors picked from the reference images, newest first.
 @export var reference_colors : Array = []
+## The project's own palette (MTPalette, the Palette panel).
+@export var palette : PackedColorArray = PackedColorArray()
 ## The color ramp last sampled from a reference image (Reference Panel's gradient strip).
 @export var reference_gradient : Gradient
 @export var canvas_size : Vector2:

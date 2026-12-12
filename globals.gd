@@ -77,6 +77,8 @@ const DEFAULT_CONFIG = {
 	show_node_timings = true,
 	show_transform_axes = true, # The red and green axis lines while moving or scaling a layer
 	show_light_gizmos = true, # Light layers' symbols and handles over the canvas
+	palette = "", # The app palette (MTPalette), as hex codes
+	palette_scope = 0, # Which palette the Palette panel shows (MTPalette.SCOPE)
 }
 
 

@@ -1399,6 +1399,83 @@ Menu View > Reset zoom.
 
 _opens a dialog_
 
+### palette
+
+#### `palette.add`
+
+Adds a color at the end of a palette.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `color` | color | required | the color |
+| `scope` | enum: app / project | app | which palette: the app's (the same in every project) or the current project's (saved with it, undoable) |
+
+Returns: the palette's colors
+
+```
+palette.add color=#ef7d57
+palette.add color=#1a1c2c scope=project
+```
+
+#### `palette.list`
+
+The colors of a palette (the Palette panel's swatches), as hex codes.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `scope` | enum: app / project | app | which palette: the app's (the same in every project) or the current project's (saved with it, undoable) |
+
+Returns: ["#rrggbb", ...]
+
+```
+palette.list
+palette.list scope=project
+```
+
+#### `palette.remove`
+
+Removes a color from a palette by its place (0 is the first).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | the color's place, from 0 |
+| `scope` | enum: app / project | app | which palette: the app's (the same in every project) or the current project's (saved with it, undoable) |
+
+Returns: the palette's colors
+
+#### `palette.set`
+
+Replaces a palette's colors (empty text empties it).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `colors` | string |  | hex codes separated by spaces or commas: "#1a1c2c #5d275d #b13e53" |
+| `scope` | enum: app / project | app | which palette: the app's (the same in every project) or the current project's (saved with it, undoable) |
+
+Returns: the palette's colors
+
+```
+palette.set colors="#1a1c2c #5d275d #b13e53 #ef7d57 #ffcd75"
+palette.set colors="" scope=project
+```
+
+#### `palette.use`
+
+Makes a palette color the brush's (current tool's) color 1 or 2, like clicking a swatch.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `index` | int | required | the color's place, from 0 |
+| `second` | bool | false | set color 2 instead of color 1 |
+| `scope` | enum: app / project | app | which palette: the app's (the same in every project) or the current project's (saved with it, undoable) |
+
+Returns: the color
+
+```
+palette.use index=0
+palette.use index=3 second=true
+```
+
 ### project
 
 #### `project.delete`
