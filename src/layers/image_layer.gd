@@ -157,7 +157,7 @@ func get_inspector_properties() -> Array:
 
 func get_property_descriptions() -> Dictionary:
 	var descriptions := _effect_descriptions() # (image_path among them)
-	descriptions.merge({"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION}, true)
+	descriptions.merge({"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION, "bevel_width": BEVEL_WIDTH_DESCRIPTION, "bevel_shape": BEVEL_SHAPE_DESCRIPTION}, true)
 	return descriptions
 
 ## The image casts the fake shadow (see base_layer.update_shadow).

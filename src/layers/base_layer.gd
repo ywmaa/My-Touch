@@ -631,7 +631,9 @@ const GIMBAL_RADIUS := 60.0
 #    (paint and image layers: see supports_normal_map)
 # -----------------------------------------------------------------------
 
-const NORMAL_MAP_KIND_DESCRIPTION := "how the normal map layer is read: Colors are surface directions (a normal map), Brightness is height (a height map: paint white for high, its slopes shade)"
+const NORMAL_MAP_KIND_DESCRIPTION := "how the normal map layer is read: Colors are surface directions (a normal map), Brightness is height (a height map: paint white for high, its slopes shade), Bevel from the shape makes a rounded bevel along the edge of its shape (this layer's own shape when no normal map layer is picked: no painting needed)"
+const BEVEL_WIDTH_DESCRIPTION := "Bevel from the shape: how far in from the edge the bevel reaches, in pixels (1 to 64)"
+const BEVEL_SHAPE_DESCRIPTION := "Bevel from the shape: how its corners turn: round, square (sharp corners) or diamond (cut corners)"
 const HEIGHT_STRENGTH_DESCRIPTION := "with a height map: how steep its slopes look"
 const NORMAL_MAP_DESCRIPTION := "another paint layer (painted with the normal map brush) or image layer (an imported normal map) whose colors are this layer's surface directions: light layers shade it. It's placed where that layer is on the canvas; usually hide it"
 
@@ -645,14 +647,30 @@ const NORMAL_MAP_DESCRIPTION := "another paint layer (painted with the normal ma
 		emit_changed()
 
 ## How the normal map layer is read. Only append: saved projects store the index.
-enum E_NORMAL_KIND { COLORS, HEIGHT }
+enum E_NORMAL_KIND { COLORS, HEIGHT, BEVEL }
 ## COLORS: a normal map (painted with the normal map brush, or an imported one); HEIGHT: a height
 ## map, its brightness is how high the surface is (paint white for high), its slopes shade.
 @export var normal_map_kind : E_NORMAL_KIND = E_NORMAL_KIND.COLORS:
 	set(v):
 		normal_map_kind = v
+		_follow_normal_map_source()
 		_apply_normal_map()
 		emit_changed()
+## Bevel from the shape: how far in from the edge it reaches (the source's pixels).
+@export var bevel_width : float = 8.0:
+	set(v):
+		bevel_width = v
+		_apply_normal_map()
+		emit_changed()
+## Bevel from the shape: how its corners turn. Only append: saved projects store the index.
+enum E_BEVEL_SHAPE { ROUND, SQUARE, DIAMOND }
+@export var bevel_shape : E_BEVEL_SHAPE = E_BEVEL_SHAPE.ROUND:
+	set(v):
+		bevel_shape = v
+		_apply_normal_map()
+		emit_changed()
+## The bevel's normals, made when first needed.
+var _bevel : BevelNormals
 ## How steep a height map's slopes look.
 @export var height_strength : float = 8.0:
 	set(v):
@@ -698,7 +716,10 @@ func _apply_normal_map():
 func _normal_map_choices() -> Array:
 	return _pixel_layer_choices()
 
+## The layer whose pixels give the normals: the picked one, or for a bevel without one this layer.
 func _normal_map_source() -> base_layer:
+	if normal_map_kind == E_NORMAL_KIND.BEVEL and normal_map_layer == "":
+		return self if supports_normal_map() and get_normal_source_texture() else null
 	return _pixel_layer_named(normal_map_layer)
 
 ## The names of the other layers with pixels (paint and image layers), for picking one.
@@ -724,9 +745,10 @@ func _follow_normal_map_source() -> void:
 	if tree == null:
 		return
 	var following := tree.process_frame.is_connected(_apply_normal_map)
-	if normal_map_layer != "" and !following:
+	var wanted := normal_map_layer != "" or normal_map_kind == E_NORMAL_KIND.BEVEL
+	if wanted and !following:
 		tree.process_frame.connect(_apply_normal_map)
-	elif normal_map_layer == "" and following:
+	elif !wanted and following:
 		tree.process_frame.disconnect(_apply_normal_map)
 
 ## Gives a shader using normal_from_layer.gdshaderinc the source layer's pixels (null: none),
@@ -736,8 +758,14 @@ func _set_normal_uniforms(material : ShaderMaterial, source : base_layer) -> voi
 	if source == null:
 		material.set_shader_parameter("normal_texture", null)
 		return
-	material.set_shader_parameter("normal_texture", source.get_normal_source_texture())
-	material.set_shader_parameter("normal_premultiplied", source.normal_source_premultiplied())
+	if normal_map_kind == E_NORMAL_KIND.BEVEL:
+		if _bevel == null:
+			_bevel = BevelNormals.new()
+		material.set_shader_parameter("normal_texture", _bevel.texture_for(source, bevel_width, bevel_shape))
+		material.set_shader_parameter("normal_premultiplied", false) # Opaque, straight normals
+	else:
+		material.set_shader_parameter("normal_texture", source.get_normal_source_texture())
+		material.set_shader_parameter("normal_premultiplied", source.normal_source_premultiplied())
 	material.set_shader_parameter("normal_from_height", normal_map_kind == E_NORMAL_KIND.HEIGHT)
 	material.set_shader_parameter("height_strength", height_strength)
 	var to_source := source.uv_to_canvas().affine_inverse() * uv_to_canvas()
@@ -747,14 +775,16 @@ func _set_normal_uniforms(material : ShaderMaterial, source : base_layer) -> voi
 
 func _normal_inspector_properties(view : Array) -> void:
 	var choices := _normal_map_choices()
-	if choices.is_empty() and normal_map_layer == "":
-		return
 	view[0].append("Lighting")
-	view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"
-	if normal_map_layer != "":
-		view[1]["normal_map_kind,Colors (normal map),Brightness (height map)"] = "Lighting"
-		if normal_map_kind == E_NORMAL_KIND.HEIGHT:
-			view[1]["height_strength:minvalue:0.5:maxvalue:64.0:step:0.5"] = "Lighting"
+	if !choices.is_empty() or normal_map_layer != "":
+		view[1]["normal_map," + ",".join(["(none)"] + choices.map(func(n): return n.replace(",", " ")))] = "Lighting"
+	# (A bevel needs no normal map layer: from this layer's own shape)
+	view[1]["normal_map_kind,Colors (normal map),Brightness (height map),Bevel from the shape"] = "Lighting"
+	if normal_map_kind == E_NORMAL_KIND.HEIGHT:
+		view[1]["height_strength:minvalue:0.5:maxvalue:64.0:step:0.5"] = "Lighting"
+	elif normal_map_kind == E_NORMAL_KIND.BEVEL:
+		view[1]["bevel_width:minvalue:1.0:maxvalue:64.0:step:1.0"] = "Lighting"
+		view[1]["bevel_shape,Round,Square,Diamond"] = "Lighting"
 
 # -----------------------------------------------------------------------
 #        Effects: a node graph on the layer's picture (Phase 9)

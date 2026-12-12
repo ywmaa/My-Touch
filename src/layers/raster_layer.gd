@@ -158,7 +158,7 @@ func get_inspector_properties() -> Array:
 	return view
 
 func get_property_descriptions() -> Dictionary:
-	return {"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION}
+	return {"normal_map": NORMAL_MAP_DESCRIPTION, "normal_map_kind": NORMAL_MAP_KIND_DESCRIPTION, "height_strength": HEIGHT_STRENGTH_DESCRIPTION, "bevel_width": BEVEL_WIDTH_DESCRIPTION, "bevel_shape": BEVEL_SHAPE_DESCRIPTION}
 
 ## The pixels themselves (a live texture: the layers list follows painting). None without its
 ## Paint node: the pixels don't show then (a plain layer).

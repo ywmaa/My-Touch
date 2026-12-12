@@ -365,7 +365,7 @@ func _state(canvas_size : Vector2, cards : Array) -> Array:
 			(card[1][0] as Texture2D).get_rid(), layer.receive_shadows, layer.cast_shadow, layer.get_shape_signature()])
 		var normals : base_layer = layer._normal_map_source() if layer.supports_normal_map() else null
 		if normals:
-			state.append_array([normals.get_instance_id(), normals.uv_to_canvas(), layer.normal_map_kind, layer.height_strength])
+			state.append_array([normals.get_instance_id(), normals.uv_to_canvas(), layer.normal_map_kind, layer.height_strength, layer.bevel_width, layer.bevel_shape])
 	return state
 
 ## Leaves the canvas (removed, project closed): its viewport stops and leaves too.

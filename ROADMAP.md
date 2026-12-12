@@ -1014,8 +1014,12 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   (width, color, outline and picture or outline only; reads the picture, so it starts the chain).
   Fixed on the way: Add effect on a paint layer (Line Art, Outline) left the output's alpha on the
   Paint node, so "only the lines / outline" modes showed the shape.
-- ⬜ **Normal map from the silhouette:** a bevel from the shape's edge (width, round / square /
-  diamond), a starting normal map for Phase 5 lighting without painting it.
+- ✅ **Normal map from the silhouette** (2026-12-13): a third normal map kind, "Bevel from the
+  shape" (Lighting > Normal map), a bevel from the edge of the layer's own picture (or the
+  Normal map layer's): width (1-64 px) and shape (round, square, diamond). A starting normal map
+  for lighting without painting it; it follows repainting. Two GPU passes: the distance to the
+  edge (searched in rings, refined between pixels), then the slopes of the heights.
+  Settings: `layer.set normal_map_kind=bevel bevel_width= bevel_shape=`.
 - ✅ **Image transforms** (2026-12-12): an Image menu and commands. Flip or turn the canvas
   (90° either way, 180°; `canvas.flip`, `canvas.rotate`) or one layer (around the canvas middle,
   any angle by command; `layer.flip`, `layer.rotate`); crop to the selection (`canvas.crop`);
