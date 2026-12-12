@@ -71,7 +71,7 @@ const MENU = [
 	{ menu="File/Save", command="save_project", shortcut="Control+S" },
 	{ menu="File/Save as...", command="save_project_as", shortcut="Control+Shift+S" },
 	{ menu="File/Save all...", command="save_all_projects", config="project_tabs" }, # Only with several projects open
-	{ menu="File/Pack project...", command="pack_project" }, # One zip with the project's data, to move or share it
+	{ menu="File/Pack Project as ZIP...", command="pack_project" }, # One zip with the project's data, to move or share it
 	{ menu="File/Auto Save", command="toggle_auto_save", checked="auto_save_on" }, # Preferences' "Save every change"
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },

@@ -1271,7 +1271,7 @@ _opens a dialog_
 
 #### `menu.pack_project`
 
-Menu File > Pack project....
+Menu File > Pack Project as ZIP....
 
 _opens a dialog_
 

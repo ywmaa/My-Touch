@@ -434,7 +434,7 @@ Backlog:
     To add if needed: a scale or size option.
   - ✅ **Pack the project into a zip**: saves it, then puts the project file and its data folder
     (paint layers, images, reference images, history pictures) in one zip, to move or share it:
-    `project.pack path=...zip` and File > Pack project... (the web downloads it). Opening the
+    `project.pack path=...zip` and File > Pack Project as ZIP... (the web downloads it). Opening the
     zip (File > Open, `project.open`) unpacks it next to it (into the projects folder on phones
     and the web). Projects in folders shared through the Android picker, which can't be listed,
     are packed from the files they use.
