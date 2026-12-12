@@ -8,8 +8,9 @@ class_name PixelSelection
 ## into the mask with a blend per mode, then read back once, so the CPU (fills) and the shaders
 ## (paint layers, marching ants) share one mask. Every change is one undo step.
 
-enum MODE { REPLACE, ADD, SUBTRACT, INTERSECT }
-const MODE_NAMES := ["replace", "add", "subtract", "intersect"]
+## XOR: selected where exactly one of the two is (the overlap becomes unselected).
+enum MODE { REPLACE, ADD, SUBTRACT, INTERSECT, XOR } # Only append (tool settings save the index)
+const MODE_NAMES := ["replace", "add", "subtract", "intersect", "xor"]
 
 signal changed
 
@@ -43,6 +44,16 @@ func get_alpha_bytes() -> PackedByteArray:
 ## The area holding selected pixels (empty without a selection).
 func get_bounds() -> Rect2i:
 	return image.get_used_rect() if image else Rect2i()
+
+## [param mask] moved by [param offset] pixels on a canvas the same size (what goes off it is lost),
+## or null when nothing of it is left.
+static func moved_image(mask : Image, offset : Vector2i) -> Image:
+	if mask == null:
+		return null
+	var moved := Image.create(mask.get_width(), mask.get_height(), false, mask.get_format())
+	var used := mask.get_used_rect()
+	moved.blit_rect(mask, used, used.position + offset)
+	return moved if moved.get_used_rect().has_area() else null
 
 ## Sets the mask as is (undo/redo, loading). null clears the selection.
 func set_image(new_image : Image):
@@ -89,6 +100,11 @@ func invert():
 	var inverted := await _render([_sprite(texture, Vector2.ZERO, INVERT_SHADER)])
 	_commit(inverted, "Invert Selection")
 
+## Moves the selection (not the pixels in it) by [param offset] canvas pixels.
+func move(offset : Vector2i):
+	if image != null and offset != Vector2i.ZERO:
+		_commit(moved_image(image, offset), "Move Selection")
+
 ## A polygon in canvas pixels (rectangle, ellipse, lasso).
 func select_polygon(points : PackedVector2Array, mode : MODE, action_name := "Select"):
 	if points.size() < 3:
@@ -132,6 +148,11 @@ func _merge(shape_nodes : Array, mode : MODE, action_name : String):
 		_commit(shape, action_name)
 		return
 	var shape_texture := ImageTexture.create_from_image(shape)
+	if mode == MODE.XOR:
+		var xor := _sprite(shape_texture, Vector2.ZERO, XOR_SHADER)
+		(xor.material as ShaderMaterial).set_shader_parameter("current", texture)
+		_commit(await _render([xor]), action_name)
+		return
 	var combine_shader : Shader = [null, ADD_SHADER, SUBTRACT_SHADER, INTERSECT_SHADER][mode]
 	var merged := await _render([_sprite(texture, Vector2.ZERO, COPY_SHADER), _sprite(shape_texture, Vector2.ZERO, combine_shader)])
 	_commit(merged, action_name)
@@ -192,6 +213,11 @@ static var ADD_SHADER := _shader("blend_mix", "vec4(1.0, 1.0, 1.0, texture(TEXTU
 static var SUBTRACT_SHADER := _shader("blend_mul", "vec4(1.0 - texture(TEXTURE, UV).a)")
 static var INTERSECT_SHADER := _shader("blend_mul", "vec4(texture(TEXTURE, UV).a)")
 static var INVERT_SHADER := _shader("blend_disabled", "vec4(1.0 - texture(TEXTURE, UV).a)")
+## The shape (TEXTURE) and the current mask, both canvas-sized: one or the other, not both.
+static var XOR_SHADER : Shader = (func():
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item;\nrender_mode blend_disabled;\nuniform sampler2D current : filter_nearest;\nvoid fragment() { float s = texture(TEXTURE, UV).a; float c = texture(current, UV).a; float x = s + c - 2.0 * s * c; COLOR = vec4(vec3(x), x); }\n"
+	return shader).call()
 
 static func _shader(blend : String, color : String) -> Shader:
 	var shader := Shader.new()

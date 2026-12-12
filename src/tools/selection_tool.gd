@@ -5,6 +5,8 @@ extends ToolBase
 ## intersects. A click without dragging selects nothing. Painting and fills then only change the
 ## selected pixels. The shapes can also be painted straight away (Shape becomes): filled, bordered
 ## or erased on the paint layer, inside the current selection. This is the app's shape tool.
+## Dragging inside the selection moves what's in it on the active paint layer (Ctrl+drag copies),
+## or only the selection (Drag inside the selection: Move outline).
 
 enum E_SHAPE { RECTANGLE, ELLIPSE, TRIANGLE, DIAMOND, HEXAGON, LASSO, MAGIC_WAND }
 var shape : E_SHAPE = E_SHAPE.RECTANGLE
@@ -14,6 +16,13 @@ var shape_becomes : E_BECOMES = E_BECOMES.SELECTION
 ## Border and Fill and border: how wide the border is, inside the shape.
 var border_width : float = 4.0
 var mode : PixelSelection.MODE = PixelSelection.MODE.REPLACE
+## What dragging inside the selection moves: the selected pixels of the active paint layer, or
+## only the selection.
+enum E_DRAG_INSIDE { PIXELS, OUTLINE }
+var drag_inside : E_DRAG_INSIDE = E_DRAG_INSIDE.PIXELS
+## What moved pixels leave behind: transparency, or color 2.
+enum E_LEAVE { TRANSPARENCY, COLOR_2 }
+var leave_behind : E_LEAVE = E_LEAVE.TRANSPARENCY
 ## Magic wand: how different a color can be and still be selected.
 var tolerance : float = 0.1
 ## Magic wand: only the connected area, or every matching pixel.
@@ -37,6 +46,9 @@ var _start : Vector2
 var _end : Vector2
 var _lasso : PackedVector2Array = []
 var _busy : bool = false
+## Dragging the selection (or its pixels) rather than drawing a new one.
+var _moving : bool = false
+var _move_preview : Node2D # The pixels being moved, shown at the drag
 
 func _init():
 	tool_name = "Selection Tool"
@@ -69,7 +81,11 @@ func get_inspector_properties():
 		if shape_becomes in [E_BECOMES.BORDER, E_BECOMES.FILL_AND_BORDER]:
 			PropertiesToShow["border_width:minvalue:1:maxvalue:200:step:1"] = "Settings"
 	if !_paints():
-		PropertiesToShow["mode,Replace,Add,Subtract,Intersect"] = "Settings"
+		PropertiesToShow["mode,Replace,Add,Subtract,Intersect,XOR"] = "Settings"
+	if shape != E_SHAPE.MAGIC_WAND and !_paints():
+		PropertiesToShow["drag_inside,Move pixels,Move outline"] = "Settings"
+		if drag_inside == E_DRAG_INSIDE.PIXELS:
+			PropertiesToShow["leave_behind,Transparency,Color 2"] = "Settings"
 	if shape == E_SHAPE.MAGIC_WAND:
 		PropertiesToShow["tolerance:minvalue:0.0:maxvalue:1.0:step:0.01"] = "Settings"
 		PropertiesToShow["contiguous"] = "Settings"
@@ -88,7 +104,9 @@ func get_property_descriptions() -> Dictionary:
 		"shape": "how to select: drag a shape (rectangle, ellipse, triangle, diamond, hexagon), draw around (lasso), or click a color area (magic wand)",
 		"shape_becomes": "what a drawn shape becomes: a selection, or paint on the paint layer right away: filled with color 1, a border in color 1, filled with color 2 and bordered with color 1, or erased (inside the current selection, one undo step)",
 		"border_width": "Border and Fill and border: the border's width in pixels, inside the shape",
-		"mode": "how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect)",
+		"mode": "how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect; XOR: the overlap becomes unselected)",
+		"drag_inside": "what dragging inside the selection moves: the selected pixels of the active paint layer (Ctrl+drag copies them), or only the selection",
+		"leave_behind": "what moved pixels leave behind: transparency, or color 2",
 		"tolerance": "magic wand: how different a color can be and still be selected (0 exact, 1 everything)",
 		"contiguous": "magic wand: only the connected area (off: every matching pixel)",
 		"as_selection": "what Convert to Selection Layer makes: a copy of what the canvas shows inside the selection (it can't be painted on, it's non-destructive), only the boundary (for the Node Editor's Selection Mask node), or a layer that cuts a hole in the layers below",
@@ -145,12 +163,64 @@ func shortcut_pressed():
 		_end = at
 		_lasso = PackedVector2Array([at])
 		tool_active = true
+		_moving = !_paints() and _mode() == mode and _inside_selection(at)
+		if _moving and drag_inside == E_DRAG_INSIDE.PIXELS and _move_layer():
+			_move_preview = _move_layer().layer_pixels.selected_pixels_preview()
 	elif tool_active:
 		_end = at
+		if _moving:
+			if is_instance_valid(_move_preview):
+				_move_preview.position = _move_offset()
+			if !Input.is_action_pressed("mouse_left"):
+				_finish_move()
+			return
 		if shape == E_SHAPE.LASSO and (_lasso.is_empty() or _lasso[-1].distance_to(at) >= 2.0):
 			_lasso.append(at)
 		if !Input.is_action_pressed("mouse_left"):
 			_finish()
+
+## Whether a canvas position is selected (half or more).
+func _inside_selection(at : Vector2) -> bool:
+	var selection := _selection()
+	if !selection.has_selection():
+		return false
+	var pixel := Vector2i(at.floor())
+	if pixel.x < 0 or pixel.y < 0 or pixel.x >= selection.image.get_width() or pixel.y >= selection.image.get_height():
+		return false
+	return selection.image.get_pixelv(pixel).a >= 0.5
+
+## The layer whose pixels a drag inside the selection moves: the active one, when it has pixels.
+func _move_layer() -> base_layer:
+	var layer : base_layer = ToolsManager.current_project.layers_container.get_active_layer()
+	return layer if layer and layer.has_pixels() and layer.get_layer_pixels() else null
+
+## The drag so far, in whole canvas pixels.
+func _move_offset() -> Vector2:
+	return (_end - _start).round()
+
+func _end_move_preview() -> void:
+	if is_instance_valid(_move_preview):
+		_move_preview.queue_free()
+	_move_preview = null
+
+func _finish_move() -> void:
+	tool_active = false
+	_moving = false
+	var offset := _move_offset()
+	if offset == Vector2.ZERO:
+		_end_move_preview()
+		if _start.distance_to(_end) < 2.0: # A click inside: selects nothing, like elsewhere
+			_selection().select_none()
+		return
+	_busy = true
+	var layer := _move_layer()
+	if drag_inside == E_DRAG_INSIDE.PIXELS and layer:
+		var leave := ToolsManager.current_color2 if leave_behind == E_LEAVE.COLOR_2 else Color(0, 0, 0, 0)
+		await layer.move_selected(offset, Input.is_key_pressed(KEY_CTRL), leave)
+	else:
+		_selection().move(Vector2i(offset))
+	_end_move_preview()
+	_busy = false
 
 func _finish():
 	tool_active = false
@@ -288,6 +358,8 @@ func magic_wand(at : Vector2, selection_mode : PixelSelection.MODE) -> bool:
 
 func cancel_tool():
 	tool_active = false
+	_moving = false
+	_end_move_preview()
 	super.cancel_tool()
 
 func mouse_pressed(_event : InputEventMouseButton, _image : base_layer):
@@ -306,6 +378,15 @@ func draw_preview(image_view : CanvasItem, mouse_position : Vector2i):
 	var px : float = 1.0 / screen_scale if screen_scale > 0.0 else 1.0
 	if !tool_active:
 		draw_crosshair(image_view, mouse_position, 6, Color.WHITE)
+		return
+	if _moving:
+		# The moved pixels show under the drag; the selection's box shows where it lands
+		if is_instance_valid(_move_preview) and _move_preview.get_parent() == null:
+			image_view.add_child.call_deferred(_move_preview)
+		var box := Rect2(_selection().get_bounds())
+		box.position += _move_offset()
+		image_view.draw_rect(box, Color.BLACK, false, 2.0 * px)
+		image_view.draw_rect(box, Color.WHITE, false, px)
 		return
 	var outline := PackedVector2Array()
 	if shape == E_SHAPE.LASSO:

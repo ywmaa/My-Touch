@@ -329,8 +329,9 @@ var _undo_busy := false
 ## (a merge that needs the pixels under it, like Pigment mixing, gets them from there). The copies
 ## stay on the GPU until the merge is drawn, then are read back (without waiting, see
 ## _finish_region_read): sending the area back up as an image held up the end of big strokes.
+## also(history) adds more changes to the same undo step (already done: it isn't run).
 func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before_copy : SubViewport = null,
-		prepare := Callable()) -> void:
+		prepare := Callable(), also := Callable()) -> void:
 	var origin := _origin()
 	while _resizing:
 		await RenderingServer.frame_post_draw
@@ -362,7 +363,7 @@ func _apply_with_undo(action_name : String, nodes : Array, rect : Rect2i, before
 	var before := await _finish_region_read(before_copy) # (Drawn once, so it still holds the area as it was)
 	var after := await _finish_region_read(after_copy)
 	_undo_busy = false
-	_record_pixels_change(action_name, before, after, rect)
+	_record_pixels_change(action_name, before, after, rect, also)
 
 static func _drop_copy(copy : SubViewport) -> SubViewport:
 	if copy:
@@ -370,7 +371,7 @@ static func _drop_copy(copy : SubViewport) -> SubViewport:
 	return null
 
 ## One undo step putting back [param before] / [param after] (the area rect of the pixels).
-func _record_pixels_change(action_name : String, before : Image, after : Image, rect : Rect2i) -> void:
+func _record_pixels_change(action_name : String, before : Image, after : Image, rect : Rect2i, also := Callable()) -> void:
 	_shape_changed() # The shape may have grown or shrunk
 	var owner_layer := layer
 	if !owner_layer or !parent_project or !parent_project.undo_redo:
@@ -379,6 +380,8 @@ func _record_pixels_change(action_name : String, before : Image, after : Image, 
 	history.create_action(action_name)
 	history.add_do_method(owner_layer.write_region.bind(after, rect.position + _origin()))
 	history.add_undo_method(owner_layer.write_region.bind(before, rect.position + _origin()))
+	if also.is_valid():
+		also.call(history)
 	history.commit_action(false) # Already drawn
 	ProjectsManager.send_changed_signal()
 
@@ -1234,6 +1237,115 @@ func apply_masks(entries : Array, action_name : String) -> void:
 	await _apply_with_undo(action_name, nodes, Rect2i(local_area.position.floor(), local_area.size.ceil() + Vector2.ONE))
 
 static var _ERASE_MASK_SHADER := PixelSelection._shader("blend_mul", "vec4(1.0 - texture(TEXTURE, UV).r)")
+
+# -----------------------------------------------------------------------
+#               Moving the selected pixels (the selection tool)
+# -----------------------------------------------------------------------
+
+## Draws pixels of this layer (a copy of an area: TEXTURE, from src_origin in the pixels) kept
+## only where the selection was (in canvas pixels): what a move takes along.
+static var _SELECTED_PART_SHADER : Shader = (func():
+	var shader := Shader.new()
+	shader.code = """shader_type canvas_item;
+render_mode blend_premul_alpha;
+uniform sampler2D selection : filter_linear, repeat_disable;
+uniform vec2 canvas_size;
+uniform vec2 src_origin;
+uniform vec2 to_canvas_x;
+uniform vec2 to_canvas_y;
+uniform vec2 to_canvas_origin;
+varying vec2 at;
+void vertex() { at = VERTEX + src_origin; }
+void fragment() {
+	vec2 canvas = to_canvas_x * at.x + to_canvas_y * at.y + to_canvas_origin;
+	COLOR = texture(TEXTURE, UV) * texture(selection, canvas / canvas_size).a;
+}
+"""
+	return shader).call()
+
+## The selected pixels' area in the pixels (not the layer's own space), cut to them.
+func _selected_area(selection : PixelSelection) -> Rect2i:
+	var bounds := _canvas_to_local() * Rect2(selection.get_bounds())
+	var area := Rect2i(bounds.position.floor(), bounds.size.ceil() + Vector2.ONE)
+	return area.intersection(Rect2i(Vector2i.ZERO, pixels.size))
+
+func _selected_part_node(texture : Texture2D, mask : Texture2D, src : Rect2i) -> Sprite2D:
+	var node := _sprite_node(texture, Vector2(src.position), _SELECTED_PART_SHADER)
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var material := node.material as ShaderMaterial
+	var to_canvas := _canvas_to_local().affine_inverse()
+	material.set_shader_parameter("selection", mask)
+	material.set_shader_parameter("canvas_size", Vector2(get_canvas_size()))
+	material.set_shader_parameter("src_origin", Vector2(src.position))
+	material.set_shader_parameter("to_canvas_x", to_canvas.x)
+	material.set_shader_parameter("to_canvas_y", to_canvas.y)
+	material.set_shader_parameter("to_canvas_origin", to_canvas.origin)
+	return node
+
+## A picture of the selected pixels in canvas pixels, to drag around while moving them (move the
+## returned node by the drag; free it when done). null without a selection or pixels there.
+func selected_pixels_preview() -> Node2D:
+	var selection : PixelSelection = parent_project.selection if parent_project else null
+	if selection == null or !selection.has_selection():
+		return null
+	var area := _selected_area(selection)
+	if area.size.x <= 0 or area.size.y <= 0:
+		return null
+	var copy := _start_copy(pixels.get_texture(), area)
+	var mask := ImageTexture.create_from_image(selection.image) # (The selection changes when the move ends)
+	var part := _selected_part_node(copy.get_texture(), mask, area)
+	part.transform = _canvas_to_local().affine_inverse() * Transform2D(0.0, Vector2(area.position))
+	var holder_node := Node2D.new() # Moved by the drag
+	holder_node.add_child(part)
+	holder_node.tree_exited.connect(func(): if is_instance_valid(copy): copy.queue_free())
+	return holder_node
+
+## Moves the selected pixels by [param offset] (canvas pixels), or copies them ([param copy]),
+## leaving transparency behind or [param leave] (when its alpha isn't 0). The selection moves
+## with them, in the same undo step. Returns false without a selection.
+func move_selected(offset : Vector2, copy : bool, leave := Color(0, 0, 0, 0)) -> bool:
+	var selection : PixelSelection = parent_project.selection if parent_project else null
+	if selection == null or !selection.has_selection():
+		return false
+	_finish_pending_fills()
+	var project := parent_project
+	var old_image := selection.image
+	var moved := PixelSelection.moved_image(old_image, Vector2i(offset.round()))
+	var mask := ImageTexture.create_from_image(old_image) # The selection as it was, for the nodes
+	# Where it lands may be past the pixels (a moved or rotated layer, or off the edge)
+	var target := (_canvas_to_holder() * Rect2(Vector2(selection.get_bounds().position) + offset, Vector2(selection.get_bounds().size))).grow(-0.5)
+	var needed := Rect2i(target.position.floor(), target.size.ceil())
+	if !get_pixel_area().encloses(needed):
+		_request_growth(needed)
+		while _growing:
+			await RenderingServer.frame_post_draw
+	var source := _selected_area(selection)
+	var local_offset := _canvas_to_local().basis_xform(offset)
+	var area := Rect2(source).merge(Rect2(Vector2(source.position) + local_offset, Vector2(source.size)))
+	var rect := Rect2i(area.position.floor(), area.size.ceil() + Vector2.ONE)
+	var nodes : Array = []
+	if !copy:
+		var behind := _sprite_node(mask, Vector2.ZERO, _CLEAR_SELECTED_SHADER if leave.a <= 0.0 else _FILL_SELECTED_SHADER)
+		behind.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		behind.transform = _canvas_to_local()
+		(behind.material as ShaderMaterial).set_shader_parameter("fill_color", leave)
+		nodes.append(behind)
+	var part := _selected_part_node(null, mask, source)
+	nodes.append(part)
+	# The part reads the area as it was before anything is drawn (the copy _apply_with_undo makes;
+	# area_now is where it is now in the pixels, which may have grown meanwhile)
+	var prepare := func(before : Texture2D, area_now : Rect2i):
+		part.texture = before
+		var material := part.material as ShaderMaterial
+		material.set_shader_parameter("src_origin", Vector2(area_now.position))
+		material.set_shader_parameter("to_canvas_origin", _canvas_to_local().affine_inverse().origin)
+		part.position = Vector2(area_now.position) + local_offset
+	var also := func(history : ProjectHistory):
+		history.add_do_method(project.set_selection_image.bind(moved))
+		history.add_undo_method(project.set_selection_image.bind(old_image))
+	project.set_selection_image(moved) # Shown at once; the pixels follow when drawn
+	await _apply_with_undo("Copy Selected Pixels" if copy else "Move Selected Pixels", nodes, rect, null, prepare, also)
+	return true
 
 ## Where the pixel and stroke viewports live: inside the canvas render viewport (next to the
 ## canvas, which strips its own children on rerender). Godot renders child viewports before their

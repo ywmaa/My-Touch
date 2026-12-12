@@ -1237,6 +1237,12 @@ func follow_canvas_if(area : Rect2i) -> void:
 	if pixel_rect == area:
 		pixel_rect = Rect2i()
 
+## Moves (or copies) the selected pixels by [param offset] canvas pixels, the selection with them
+## (see LayerPixels.move_selected). False without a selection or pixels.
+func move_selected(offset : Vector2, copy : bool, leave := Color(0, 0, 0, 0)) -> bool:
+	var found := get_layer_pixels()
+	return await found.move_selected(offset, copy, leave) if found else false
+
 ## The pixels once nothing is drawing into them (loaded first if needed), or null without pixels.
 func read_pixels_when_ready() -> Image:
 	var found := get_layer_pixels()

@@ -999,9 +999,14 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   every matching pixel, with a tolerance): shade inside a flat color without a selection.
 - ⬜ **More gradient types:** conic (around the start point) and bounding box (fits the area);
   and a gradient limited to a color area, like the bucket (connected or global, tolerance).
-- ⬜ **Move selected pixels:** drag inside a pixel selection to move what's in it (leave
-  transparency or color 2 behind), Ctrl+drag copies, or move only the selection outline.
-  Also an XOR selection mode next to add / subtract / intersect.
+- ✅ **Move selected pixels** (2026-12-13): with the selection tool, dragging inside the selection
+  moves what's in it on the active paint layer (shown under the pointer while dragging), leaving
+  transparency or color 2 behind ("Leave behind"); Ctrl+drag copies; "Drag inside the selection:
+  Move outline" moves only the selection. The selection moves with the pixels, one undo step
+  (saved with the history); moved or turned layers too, and pixels dragged past the canvas edge
+  are kept (the pixels grow). Command: `selection.move dx= dy= copy= leave= what=`. XOR is a
+  selection mode now (the overlap becomes unselected, `mode=xor`).
+  - Later: the original pixels stay visible under the drag until it ends.
 - ✅ **Image adjustments** (2026-12-13): effect nodes, not one-shot commands (live, editable, on any
   layer; Add effect or the Node Editor). Already there and kept: Saturation, Exposure (value),
   Curves (rgb, r, g, b; no alpha curve). New: **Hue** (turns colors around the wheel, degrees),

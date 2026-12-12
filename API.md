@@ -1671,7 +1671,7 @@ Selects an ellipse inside a rectangle.
 | `y` | float | required | top |
 | `width` | float | required | width |
 | `height` | float | required | height |
-| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+| `mode` | enum: replace / add / subtract / intersect / xor | replace | how it combines with the current selection |
 
 #### `selection.erase`
 
@@ -1704,6 +1704,25 @@ Whether pixels are selected, and their bounds.
 
 Selects what isn't selected.
 
+#### `selection.move`
+
+Moves the selected pixels of the active paint layer (or the given one) by dx, dy canvas pixels, the selection with them, as one undo step: as dragging inside the selection with the selection tool. copy=true leaves them where they were too (Ctrl+drag); otherwise they leave transparency or color 2 behind. what=outline moves only the selection.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `dx` | float | required | how far right (negative: left), canvas pixels |
+| `dy` | float | required | how far down (negative: up) |
+| `what` | enum: pixels / outline | pixels | the selected pixels and the selection, or only the selection |
+| `copy` | bool | false | copy the pixels (they stay where they were too) |
+| `leave` | enum: transparency / color_2 | transparency | what moved pixels leave behind: transparency, or the current color 2 |
+| `layer` | layer |  | this paint layer instead of the active one |
+
+```
+selection.rect x=10 y=10 width=50 height=50; selection.move dx=100 dy=0
+selection.move dx=0 dy=-20 copy=true
+selection.move dx=40 dy=40 what=outline
+```
+
 #### `selection.none`
 
 Selects nothing (tools work everywhere again).
@@ -1715,7 +1734,7 @@ Selects the inside of a polygon (lasso).
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `points` | points | required | the polygon corners, canvas pixels |
-| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+| `mode` | enum: replace / add / subtract / intersect / xor | replace | how it combines with the current selection |
 
 ```
 selection.polygon points="10,10 200,30 120,180"
@@ -1731,7 +1750,7 @@ Selects a rectangle of pixels. Painting and fills then only change selected pixe
 | `y` | float | required | top |
 | `width` | float | required | width |
 | `height` | float | required | height |
-| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+| `mode` | enum: replace / add / subtract / intersect / xor | replace | how it combines with the current selection |
 
 ```
 selection.rect x=10 y=10 width=200 height=100
@@ -1748,7 +1767,9 @@ _accepts other parameters_
 |---|---|---|---|
 | `shape` | enum: Rectangle / Ellipse / Triangle / Diamond / Hexagon / Lasso / Magic wand |  | how to select: drag a shape (rectangle, ellipse, triangle, diamond, hexagon), draw around (lasso), or click a color area (magic wand) |
 | `shape_becomes` | enum: Selection / Fill / Border / Fill and border / Erase |  | what a drawn shape becomes: a selection, or paint on the paint layer right away: filled with color 1, a border in color 1, filled with color 2 and bordered with color 1, or erased (inside the current selection, one undo step) |
-| `mode` | enum: Replace / Add / Subtract / Intersect |  | how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect) |
+| `mode` | enum: Replace / Add / Subtract / Intersect / XOR |  | how a new selection combines with the current one (Shift: add, Alt: subtract, Shift+Alt: intersect; XOR: the overlap becomes unselected) |
+| `drag_inside` | enum: Move pixels / Move outline |  | what dragging inside the selection moves: the selected pixels of the active paint layer (Ctrl+drag copies them), or only the selection |
+| `leave_behind` | enum: Transparency / Color 2 |  | what moved pixels leave behind: transparency, or color 2 |
 | `as_selection` | enum: Copy of the canvas / Boundary only / Cut a hole |  | what Convert to Selection Layer makes: a copy of what the canvas shows inside the selection (it can't be painted on, it's non-destructive), only the boundary (for the Node Editor's Selection Mask node), or a layer that cuts a hole in the layers below |
 | `as_paint` | enum: Copy merged canvas / Copy active layer / Cut from active layer / Fill with color |  | what Convert to Paint Layer puts in the new paint layer: what the canvas shows inside the selection, the active layer's pixels there (cut: also erased from it), or the selection filled with the current color |
 
@@ -1795,7 +1816,7 @@ Selects the color area under a point (magic wand), as the canvas shows it.
 | `y` | float | required | canvas y |
 | `tolerance` | float (0.0 to 1.0) | 0.1 | how different a color can be (0 exact, 1 everything) |
 | `contiguous` | bool | true | only the connected area |
-| `mode` | enum: replace / add / subtract / intersect | replace | how it combines with the current selection |
+| `mode` | enum: replace / add / subtract / intersect / xor | replace | how it combines with the current selection |
 
 ### selection_layer
 

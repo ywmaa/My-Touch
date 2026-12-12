@@ -301,6 +301,14 @@ static func register_all(r):
 	r.register("selection.info", "Whether pixels are selected, and their bounds.", [], func(_a): return await selection_op(func(_s): pass))
 	r.register("selection.clear_pixels", "Erases the selected pixels of the active paint layer (or the given one).",
 		[MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")], func(a): return await selection_paint(a, false, Color.WHITE))
+	r.register("selection.move", "Moves the selected pixels of the active paint layer (or the given one) by dx, dy canvas pixels, the selection with them, as one undo step: as dragging inside the selection with the selection tool. copy=true leaves them where they were too (Ctrl+drag); otherwise they leave transparency or color 2 behind. what=outline moves only the selection.",
+		[MTCommand.param("dx", "float", "how far right (negative: left), canvas pixels"), MTCommand.param("dy", "float", "how far down (negative: up)"),
+		MTCommand.param("what", "enum", "the selected pixels and the selection, or only the selection", "pixels", {"options": ["pixels", "outline"]}),
+		MTCommand.param("copy", "bool", "copy the pixels (they stay where they were too)", false),
+		MTCommand.param("leave", "enum", "what moved pixels leave behind: transparency, or the current color 2", "transparency", {"options": ["transparency", "color_2"]}),
+		MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
+		func(a): return await selection_move(a)) \
+		.with_examples(["selection.rect x=10 y=10 width=50 height=50; selection.move dx=100 dy=0", "selection.move dx=0 dy=-20 copy=true", "selection.move dx=40 dy=40 what=outline"])
 	r.register("selection.fill", "Fills the selection with a color on the active paint layer (or the given one).",
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
@@ -1481,6 +1489,21 @@ static func selection_wand(a : Dictionary):
 	if !await tool.magic_wand(Vector2(a.x, a.y), a.mode):
 		return MTCommand.fail("Nothing to select at %d,%d" % [a.x, a.y])
 	return _selection_state(ToolsManager.current_project.selection)
+
+static func selection_move(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var selection := ToolsManager.current_project.selection
+	if !selection.has_selection():
+		return MTCommand.fail("Nothing is selected (selection.rect, selection.wand...)")
+	var offset := Vector2(a.dx, a.dy).round()
+	if a.what == 1:
+		selection.move(Vector2i(offset))
+		return _selection_state(selection)
+	var layer : base_layer = find_layer(a.layer) if a.layer != "" else ToolsManager.current_project.layers_container.get_active_layer()
+	if layer == null or !layer.has_pixels():
+		return MTCommand.fail("Needs a layer with pixels: a paint (RASTER) layer or one with a Paint node (layer.add type=RASTER, or layer.select); what=outline moves only the selection")
+	await layer.move_selected(offset, a.copy, ToolsManager.current_color2 if a.leave == 1 else Color(0, 0, 0, 0))
+	return _selection_state(selection)
 
 static func selection_paint(a : Dictionary, fill : bool, color : Color):
 	if _needs_project(): return _needs_project()
