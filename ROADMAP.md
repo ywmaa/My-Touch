@@ -1008,7 +1008,7 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   the one-shot versions, cheap to add now as commands and an Image menu.
 - ⬜ **Normal map from the silhouette:** a bevel from the shape's edge (width, round / square /
   diamond), a starting normal map for Phase 5 lighting without painting it.
-- 🚧 **Image transforms** (2026-12-12): an Image menu and commands. Flip or turn the canvas
+- ✅ **Image transforms** (2026-12-12): an Image menu and commands. Flip or turn the canvas
   (90° either way, 180°; `canvas.flip`, `canvas.rotate`) or one layer (around the canvas middle,
   any angle by command; `layer.flip`, `layer.rotate`); crop to the selection (`canvas.crop`);
   the canvas size grows or shrinks from any of 9 sides ("Grow from" beside the size fields,
@@ -1017,8 +1017,14 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   their gradient's ends (so they still fill the canvas); guides and the selection follow. Paint
   layers keep their pixels outside a smaller canvas now (hidden; undo had to read every layer
   back before). Every step saves with the undo history.
-  - ⬜ Next: resize the image (scale everything) with interpolation and percent mode: paint
-    pixels resampled, not just placed bigger (painting on them should stay sharp).
+  - ✅ Scale Image (2026-12-12, Image > Scale Image..., `canvas.scale`): a width / height or a
+    percent (proportions kept unless unticked) and the resampling (nearest for pixel art,
+    bilinear, cubic, lanczos). Paint pixels are resampled to the new size (painting on them stays
+    pixel to pixel; grown pixels outside the canvas scale too), vector strokes scale their
+    points, widths and fill / clip masks, other layers are placed bigger or smaller, guides and
+    the selection follow. Layers with pixels, strokes or children keep their own scale and scale
+    their content and children inside (exact for the same factor both ways). One undo step,
+    saved with the history.
   - ⬜ Later: lights don't turn with a flip (light angles, fake-shadow directions stay as set).
 - ⬜ **Palette:** swatches beside the two colors (add the current color, tap to use, drag like
   any color), saved with the app or the project.

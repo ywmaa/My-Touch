@@ -101,6 +101,13 @@ static func register_all(r):
 		MTCommand.param("anchor", "enum", "the side or corner that stays where it is", "top_left", {"options": ImageTransforms.ANCHOR_NAMES})],
 		func(a): return canvas_resize(a)).with_result("the new size [width, height]") \
 		.with_examples(["canvas.resize width=1024 height=1024", "canvas.resize height=600", "canvas.resize width=1200 height=1200 anchor=center"])
+	r.register("canvas.scale", "Scales the whole image to a new size: paint pixels are resampled (so painting on them stays pixel to pixel), vector strokes scale with their widths and fills, other layers are placed bigger or smaller; guides and the selection follow. Give a percent, or a width and/or height (one alone keeps the proportions). One undo step.",
+		[MTCommand.param("width", "int", "new width in pixels (0: from the height, keeping the proportions)", 0, {"min": 0, "max": 16384}),
+		MTCommand.param("height", "int", "new height in pixels (0: from the width, keeping the proportions)", 0, {"min": 0, "max": 16384}),
+		MTCommand.param("percent", "float", "scale both sides by this percent instead (0: use width / height)", 0.0, {"min": 0.0, "max": 10000.0}),
+		MTCommand.param("interpolation", "enum", "how pixels are resampled: nearest keeps hard pixel edges (pixel art), bilinear / cubic / lanczos are smoother (lanczos: sharpest when shrinking)", "bilinear", {"options": ImageTransforms.INTERPOLATION_NAMES})],
+		func(a): return await canvas_scale(a)).with_result("the new size [width, height]") \
+		.with_examples(["canvas.scale percent=50", "canvas.scale width=1920", "canvas.scale percent=400 interpolation=nearest"])
 	r.register("canvas.crop", "Crops the canvas to a rectangle: by default the selection's bounds. The rectangle may reach past the canvas to grow it. Paint layers keep their pixels outside (hidden). One undo step.",
 		[MTCommand.param("x", "int", "left edge in canvas pixels", 0),
 		MTCommand.param("y", "int", "top edge in canvas pixels", 0),
@@ -1718,6 +1725,27 @@ static func canvas_resize(a : Dictionary):
 	var project := ToolsManager.current_project
 	var size := Vector2(a.width if a.width > 0 else project.canvas_size.x, a.height if a.height > 0 else project.canvas_size.y)
 	project.set_canvas_size_with_undo(size, a.anchor)
+	return [project.canvas_size.x, project.canvas_size.y]
+
+static func canvas_scale(a : Dictionary):
+	if _needs_project(): return _needs_project()
+	var project := ToolsManager.current_project
+	var old := project.canvas_size
+	var size : Vector2
+	if a.percent > 0.0:
+		size = old * a.percent / 100.0
+	elif a.width > 0 and a.height > 0:
+		size = Vector2(a.width, a.height)
+	elif a.width > 0:
+		size = Vector2(a.width, a.width * old.y / old.x)
+	elif a.height > 0:
+		size = Vector2(a.height * old.x / old.y, a.height)
+	else:
+		return MTCommand.fail("Give a percent, or a width and/or height")
+	size = size.round()
+	if size.x < 1 or size.y < 1 or size.x > 16384 or size.y > 16384:
+		return MTCommand.fail("The new size %dx%d is out of range (1 to 16384 per side)" % [size.x, size.y])
+	await ImageTransforms.scale_image(project, size, ImageTransforms.INTERPOLATIONS[a.interpolation])
 	return [project.canvas_size.x, project.canvas_size.y]
 
 static func canvas_crop(a : Dictionary):

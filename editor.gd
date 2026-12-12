@@ -102,6 +102,7 @@ const MENU = [
 	{ menu="Edit/Set theme", submenu="set_theme" },
 	{ menu="Edit/Preferences", command="edit_preferences" },
 
+	{ menu="Image/Scale Image...", command="image_scale" },
 	{ menu="Image/Crop to Selection", command="image_crop_to_selection" },
 	{ menu="Image/-" },
 	{ menu="Image/Flip Canvas Horizontally", command="image_flip_canvas_horizontally" },
@@ -1419,7 +1420,20 @@ func trim_paint_layer() -> void:
 	if layer is raster_layer:
 		await layer.trim_to_content()
 
-# Image menu: flips and turns of the canvas or the active layer, crop (see ImageTransforms)
+# Image menu: scaling, flips and turns of the canvas or the active layer, crop (see ImageTransforms)
+
+func image_scale() -> void:
+	var project := ProjectsManager.current_project
+	if project == null:
+		return
+	var dialog := preload("res://UI/windows/scale_image_dialog/scale_image_dialog.gd").new()
+	add_child(dialog)
+	var result : Dictionary = await dialog.ask(project.canvas_size)
+	if result.ok and is_instance_valid(project):
+		await ImageTransforms.scale_image(project, result.size, result.interpolation)
+
+func image_scale_is_disabled() -> bool:
+	return ProjectsManager.current_project == null
 
 func image_crop_to_selection() -> void:
 	var project := ProjectsManager.current_project

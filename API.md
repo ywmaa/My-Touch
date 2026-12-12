@@ -375,6 +375,25 @@ canvas.rotate degrees=-90
 canvas.rotate degrees=180
 ```
 
+#### `canvas.scale`
+
+Scales the whole image to a new size: paint pixels are resampled (so painting on them stays pixel to pixel), vector strokes scale with their widths and fills, other layers are placed bigger or smaller; guides and the selection follow. Give a percent, or a width and/or height (one alone keeps the proportions). One undo step.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `width` | int (0 to 16384) | 0 | new width in pixels (0: from the height, keeping the proportions) |
+| `height` | int (0 to 16384) | 0 | new height in pixels (0: from the width, keeping the proportions) |
+| `percent` | float (0.0 to 10000.0) | 0.0 | scale both sides by this percent instead (0: use width / height) |
+| `interpolation` | enum: nearest / bilinear / cubic / lanczos | bilinear | how pixels are resampled: nearest keeps hard pixel edges (pixel art), bilinear / cubic / lanczos are smoother (lanczos: sharpest when shrinking) |
+
+Returns: the new size [width, height]
+
+```
+canvas.scale percent=50
+canvas.scale width=1920
+canvas.scale percent=400 interpolation=nearest
+```
+
 #### `canvas.snapshot`
 
 A picture of the canvas (or of one paint layer) so you can see the result. Returned as base64 PNG, or saved to path.
@@ -1230,6 +1249,12 @@ _opens a dialog_
 #### `menu.image_rotate_layer_counterclockwise`
 
 Menu Image > Rotate Layer 90° Counterclockwise.
+
+_opens a dialog_
+
+#### `menu.image_scale`
+
+Menu Image > Scale Image....
 
 _opens a dialog_
 

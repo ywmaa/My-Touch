@@ -1109,6 +1109,30 @@ func restore_all_pixels(image : Image):
 		_resize_pixels(get_canvas_size())
 	write_region(image, _origin()) # The whole pixels, as they were
 
+## Nothing is drawing into, moving or reading the pixels (and they're loaded): get_image gives
+## them as they are.
+func is_idle() -> bool:
+	return _loaded and pixels.is_inside_tree() and _pending_draws == 0 and !_growing and !_resizing \
+		and !_undo_busy and !_stroke_active and !_ending
+
+## The pixels once they're settled (see is_idle).
+func read_when_ready() -> Image:
+	while !is_idle():
+		await RenderingServer.frame_post_draw
+	return get_image()
+
+## Replaces every pixel with [param image], covering [param area] of the layer's own space (empty:
+## the canvas, following it; then the image is the canvas size). Image > Scale Image and its undo.
+func replace_all(image : Image, area : Rect2i) -> void:
+	while _growing or _resizing or _pending_draws > 0:
+		await RenderingServer.frame_post_draw
+	pixel_rect = area
+	pixels.size = image.get_size()
+	pixels.render_target_clear_mode = SubViewport.CLEAR_MODE_ONCE # A resized viewport holds garbage
+	display.position = Vector2(_origin())
+	await _draw_once([_copy_node(image, Vector2i.ZERO)])
+	_shape_changed()
+
 ## Keeps the pixels when the canvas is resized (a resized viewport loses its content).
 func _resize_pixels(canvas_size : Vector2i):
 	var image := get_image()

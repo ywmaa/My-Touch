@@ -1237,6 +1237,18 @@ func follow_canvas_if(area : Rect2i) -> void:
 	if pixel_rect == area:
 		pixel_rect = Rect2i()
 
+## The pixels once nothing is drawing into them (loaded first if needed), or null without pixels.
+func read_pixels_when_ready() -> Image:
+	var found := get_layer_pixels()
+	return await found.read_when_ready() if found else null
+
+## Replaces all the pixels (see LayerPixels.replace_all): Image > Scale Image, saved with the undo
+## history.
+func replace_pixels(image : Image, area : Rect2i) -> void:
+	var found := get_layer_pixels()
+	if found and image:
+		found.replace_all(image, area)
+
 ## Puts back every pixel saved before a canvas size change, once the frame's other changes are done.
 ## (Canvas size changes pin the pixels now; kept for undo histories saved before that.)
 func restore_all_pixels_later(image : Image):
