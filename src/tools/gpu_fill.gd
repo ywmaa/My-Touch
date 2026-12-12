@@ -1,0 +1,159 @@
+extends Node
+class_name GpuFill
+
+## The flood fill (bucket, the Shading brush's color area, the magic wand) on the GPU: the same
+## mask as ImageFillTools.fill_mask, in a few frames instead of up to a second on a phone. Canvas
+## shaders only (no compute), so it works on every renderer, the Web's too.
+##
+## Every pass draws the whole canvas-sized viewport, reading the pass before it through a
+## BackBufferCopy, so many passes run in one frame in one render target; the viewport is never
+## cleared, so the next frame goes on from there.
+##
+## "Every matching pixel" is one pass. "Connected" goes by rounds: spread along the rows, then
+## along the columns, each in about log2(size) passes (every pixel learns whether a filled pixel
+## is reachable through matching pixels within 1, 2, 4... pixels), so the rounds needed follow the
+## area's turns, not its size. After each frame a small viewport tells whether the last round
+## added anything; when not, the mask is read back once.
+
+const SHADER : Shader = preload("res://src/tools/shaders/gpu_fill.gdshader")
+enum {MATCH, SEED, INIT, STEP, FINAL, COPY, REDUCE}
+## Passes drawn per frame (each a full-canvas draw and a copy).
+const PASSES_PER_FRAME := 64
+## The "anything added" check shrinks the canvas by this much per side.
+const REDUCE_BLOCK := 16
+## Gives up after this many frames (a maze of single pixels): the CPU fill takes over.
+const MAX_FRAMES := 600
+
+var _size : Vector2i
+var _viewport : SubViewport
+var _passes : Array[CanvasItem] = []
+var _reduce : SubViewport
+
+## The color area under [param start] in [param canvas] (as ImageFillTools.fill_mask: tolerance
+## 0..1, alpha counted, transparent matches transparent), only where [param allowed] isn't black
+## (its red channel: a selection texture, or an L8 picture). {mask: L8 image cropped to the filled
+## area, rect}; an empty mask when nothing is filled. Takes a few frames.
+static func fill_mask(canvas : Texture2D, start : Vector2i, tolerance : float, contiguous : bool,
+		allowed : Texture2D = null) -> Dictionary:
+	var size := Vector2i(canvas.get_size())
+	if start.x < 0 or start.y < 0 or start.x >= size.x or start.y >= size.y:
+		return {"mask": Image.new(), "rect": Rect2i()}
+	var runner := GpuFill.new()
+	runner._setup(canvas, start, tolerance, allowed, size)
+	(Engine.get_main_loop() as SceneTree).root.add_child(runner)
+	var result : Dictionary = await runner._run(contiguous)
+	runner.queue_free()
+	if result.is_empty(): # Gave up: the CPU fill, slower but sure
+		var selected := PackedByteArray()
+		if allowed:
+			var bytes := allowed.get_image()
+			bytes.convert(Image.FORMAT_R8)
+			selected = bytes.get_data()
+		result = ImageFillTools.fill_mask(canvas.get_image(), start, tolerance, contiguous, selected)
+	return result
+
+func _setup(canvas : Texture2D, start : Vector2i, tolerance : float, allowed : Texture2D, size : Vector2i) -> void:
+	_size = size
+	name = "GpuFill"
+	_reduce = _make_viewport(Vector2i((Vector2(size) / REDUCE_BLOCK).ceil()))
+	_reduce.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	add_child(_reduce)
+	_viewport = _make_viewport(size)
+	_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER # Goes on from the last frame
+	_reduce.add_child(_viewport) # Inside: drawn first in a frame
+	var reduce_rect := _rect(_reduce.size)
+	_set_all(reduce_rect, {"mode": REDUCE, "source": _viewport.get_texture(), "source_size": size,
+		"block": REDUCE_BLOCK, "size": _reduce.size})
+	_reduce.add_child(reduce_rect)
+	for i in PASSES_PER_FRAME:
+		var copy := BackBufferCopy.new()
+		copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+		_viewport.add_child(copy)
+		var pass_rect := _rect(size)
+		_set_all(pass_rect, {"canvas": canvas, "allowed": allowed, "use_allowed": allowed != null,
+			"size": size, "start": start, "exact": tolerance <= 0.0,
+			"max_distance": int(tolerance * 3.0 * 255.0 * 255.0)})
+		_viewport.add_child(pass_rect)
+		_passes.append(pass_rect)
+
+static func _make_viewport(size : Vector2i) -> SubViewport:
+	var viewport := SubViewport.new()
+	viewport.size = size.max(Vector2i.ONE)
+	viewport.transparent_bg = true
+	viewport.disable_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	return viewport
+
+static func _rect(size : Vector2i) -> ColorRect:
+	var rect := ColorRect.new()
+	rect.size = Vector2(size)
+	rect.material = ShaderMaterial.new()
+	rect.material.shader = SHADER
+	return rect
+
+static func _set_all(item : CanvasItem, values : Dictionary) -> void:
+	for key in values:
+		(item.material as ShaderMaterial).set_shader_parameter(key, values[key])
+
+## The passes of one round: spread along the rows, then the columns.
+func _round() -> Array:
+	var passes : Array = []
+	for axis in 2:
+		passes.append({"mode": INIT, "axis": axis, "new_round": axis == 0})
+		var step := 1
+		while step < _size[axis]:
+			passes.append({"mode": STEP, "axis": axis, "step": step})
+			step *= 2
+		passes.append({"mode": FINAL, "axis": axis})
+	return passes
+
+func _run(contiguous : bool) -> Dictionary:
+	var first : Array = [{"mode": MATCH}]
+	if !contiguous:
+		await _draw_frame(first, false)
+	else:
+		first.append({"mode": SEED})
+		var round_passes := _round()
+		var frames := 0
+		while true:
+			var passes : Array = first.duplicate()
+			first = []
+			while passes.size() + round_passes.size() <= PASSES_PER_FRAME or passes.size() <= 2:
+				passes.append_array(round_passes)
+			var added : bool = await _draw_frame(passes, true)
+			frames += 1
+			if !added:
+				break
+			if frames >= MAX_FRAMES:
+				return {} # The caller falls back to the CPU
+	var image := _viewport.get_texture().get_image()
+	var rect := image.get_used_rect() # Alpha: filled
+	if !rect.has_area():
+		return {"mask": Image.new(), "rect": Rect2i()}
+	var region := image.get_region(rect)
+	region.convert(Image.FORMAT_R8)
+	var mask := Image.create_from_data(rect.size.x, rect.size.y, false, Image.FORMAT_L8, region.get_data())
+	return {"mask": mask, "rect": rect}
+
+## Draws these passes in one frame; with [param check], whether the last round added anything.
+func _draw_frame(passes : Array, check : bool) -> bool:
+	for i in _passes.size():
+		var item := _passes[i]
+		var copy := _viewport.get_child(item.get_index() - 1) as CanvasItem
+		item.visible = i < passes.size()
+		copy.visible = item.visible
+		if item.visible:
+			_set_all(item, {"mode": passes[i].mode, "axis": passes[i].get("axis", 0),
+				"step": passes[i].get("step", 1), "new_round": passes[i].get("new_round", false)})
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if check:
+		_reduce.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	if !check:
+		return false
+	return _reduce.get_texture().get_image().get_used_rect().has_area()
+
+## One byte per pixel (0: never filled, e.g. the bucket's selection with guide walls) as a texture.
+static func texture_from_bytes(bytes : PackedByteArray, size : Vector2i) -> Texture2D:
+	return ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_L8, bytes))

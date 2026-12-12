@@ -1122,22 +1122,16 @@ func _normal_dab_color(at : Vector2) -> Color:
 # -----------------------------------------------------------------------
 
 ## Works out the color area under [param at] (as the canvas shows it, inside the pixel selection)
-## off the main thread, then limits the stroke to it: on a paint layer through its stroke mask
-## ([param token]: the layer's stroke_token), on a vector layer as the stroke's clip.
+## on the GPU (a few frames), then limits the stroke to it: on a paint layer through its stroke
+## mask ([param token]: the layer's stroke_token), on a vector layer as the stroke's clip.
 func _start_shading_area(at : Vector2, layer, token : int, stroke : Stroke) -> void:
-	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
-	var start := Vector2i(at.floor())
-	var selected := ToolsManager.current_project.selection.get_alpha_bytes()
-	var p_tolerance := shading_tolerance
+	var canvas : Texture2D = mt_globals.main_window.app_render.get_texture()
 	var contiguous := shading_area == E_SHADING_AREA.CONTIGUOUS
-	var task := [-1]
-	task[0] = WorkerThreadPool.add_task(func():
-		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous, selected)
-		_shading_area_ready.call_deferred(result, layer, token, stroke, task)
-	, false, "Shading area")
+	var result : Dictionary = await GpuFill.fill_mask(canvas, Vector2i(at.floor()), shading_tolerance, contiguous,
+		ToolsManager.current_project.selection.texture)
+	_shading_area_ready(result, layer, token, stroke)
 
-func _shading_area_ready(result : Dictionary, layer, token : int, stroke : Stroke, task : Array) -> void:
-	WorkerThreadPool.wait_for_task_completion(task[0])
+func _shading_area_ready(result : Dictionary, layer, token : int, stroke : Stroke) -> void:
 	var mask : Image = result.mask
 	var at : Vector2i = result.rect.position
 	if _has_pixels(layer):

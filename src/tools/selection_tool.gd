@@ -273,30 +273,18 @@ static func _shape_node(points : PackedVector2Array) -> Polygon2D:
 
 ## Selects the color area under a canvas position (as the canvas shows it).
 func magic_wand(at : Vector2, selection_mode : PixelSelection.MODE) -> bool:
-	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	var canvas : Texture2D = mt_globals.main_window.app_render.get_texture()
 	var start := Vector2i(at.floor())
-	if is_out_of_bounds(start, canvas_image.get_size()):
+	if is_out_of_bounds(start, Vector2i(canvas.get_size())):
 		return false
 	_busy = true
 	BusyIndicator.begin(self, "Selecting")
-	# Big areas take a moment: off the main thread
-	var done := _WandDone.new()
-	var p_tolerance := tolerance
-	var p_contiguous := contiguous
-	var task := WorkerThreadPool.add_task(func():
-		done.emit_result.call_deferred(ImageFillTools.fill_mask(canvas_image, start, p_tolerance, p_contiguous)))
-	var result : Dictionary = await done.finished
-	WorkerThreadPool.wait_for_task_completion(task)
+	var result : Dictionary = await GpuFill.fill_mask(canvas, start, tolerance, contiguous) # A few frames
 	if !result.mask.is_empty():
 		await _selection().select_mask(result.mask, result.rect.position, selection_mode)
 	_busy = false
 	BusyIndicator.end(self)
 	return !result.mask.is_empty()
-
-class _WandDone extends RefCounted:
-	signal finished(result : Dictionary)
-	func emit_result(result : Dictionary):
-		finished.emit(result)
 
 func cancel_tool():
 	tool_active = false

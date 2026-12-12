@@ -70,9 +70,10 @@ signal fill_done(filled : bool)
 func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -> bool:
 	if !ToolsManager.current_project:
 		return false
-	var canvas_image : Image = mt_globals.main_window.app_render.get_texture().get_image()
+	var canvas : Texture2D = mt_globals.main_window.app_render.get_texture()
+	var size := Vector2i(canvas.get_size())
 	var start := Vector2i(canvas_position.floor())
-	if is_out_of_bounds(start, canvas_image.get_size()):
+	if is_out_of_bounds(start, size):
 		return false
 	if filling:
 		return false
@@ -80,19 +81,19 @@ func fill_with_color(canvas_position : Vector2, color : Color, animate = null) -
 	# Shift flips the mode, like other paint apps
 	var contiguous : bool = (fill_mode == E_FILL_MODE.CONTIGUOUS) != Input.is_key_pressed(KEY_SHIFT)
 	var project := ToolsManager.current_project
-	var p_grow := grow
-	var p_tolerance := tolerance
-	var selected := project.selection.get_alpha_bytes() # Fills stay inside the pixel selection
-	if guides_as_walls:
-		selected = _with_guide_walls(selected, canvas_image.get_size(), project)
-	# Big areas take a moment, compute them off the main thread so the app doesn't freeze
+	var allowed : Texture2D = project.selection.texture # Fills stay inside the pixel selection
+	if guides_as_walls and !project.guides.is_empty() and mt_globals.get_config("show_guides"):
+		allowed = GpuFill.texture_from_bytes(_with_guide_walls(project.selection.get_alpha_bytes(), size, project), size)
 	filling = true
 	BusyIndicator.begin(self, "Filling")
-	fill_task = WorkerThreadPool.add_task(func():
-		var result : Dictionary = ImageFillTools.fill_mask(canvas_image, start, p_tolerance, contiguous, selected)
-		_finish_fill.call_deferred(result, project, start, color, p_grow, p_animate)
-	, false, "Bucket Fill")
+	_fill_on_gpu(canvas, start, tolerance, contiguous, allowed, project, color, grow, p_animate)
 	return true
+
+## Works out the area on the GPU (a few frames), then fills it.
+func _fill_on_gpu(canvas : Texture2D, start : Vector2i, p_tolerance : float, contiguous : bool, allowed : Texture2D,
+		project : Project, color : Color, p_grow : int, p_animate : bool) -> void:
+	var result : Dictionary = await GpuFill.fill_mask(canvas, start, p_tolerance, contiguous, allowed)
+	_finish_fill(result, project, start, color, p_grow, p_animate)
 
 ## The selection bytes (one per canvas pixel, 0 = never filled) with the guides' pixel rows and
 ## columns closed. Without a selection, everything else is open. The fill's grow then covers
@@ -120,11 +121,9 @@ static func _close_row(bytes : PackedByteArray, row : int, width : int) -> void:
 
 ## Set while a fill is being computed, further clicks are ignored until it's done.
 var filling : bool = false
-var fill_task : int = -1
 
 func _finish_fill(result : Dictionary, project : Project, start : Vector2i, color : Color, p_grow : int, p_animate : bool):
 	filling = false
-	WorkerThreadPool.wait_for_task_completion(fill_task) # Already finishing, frees the task
 	var mask : Image = result.mask
 	if mask.is_empty() or project != ToolsManager.current_project:
 		BusyIndicator.end(self)

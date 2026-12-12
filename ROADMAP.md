@@ -41,7 +41,7 @@ Constraints that shape every phase:
     156 px band) and didn't follow rotation.
   - Found and fixed: the Android build lacked the INTERNET permission, so the live server's local
     port could never open.
-- ⬜ **GPU flood fill** (chosen 2026-12-12 over a C++ GDExtension: no native build per
+- ✅ **GPU flood fill** (done 2026-12-12; chosen over a C++ GDExtension: no native build per
   platform, works on the Web): `ImageFillTools.fill_mask` (1.0-1.2 s on the phone for a big
   region) done with canvas shaders between SubViewports, no compute shaders. For the bucket
   (paint and vector layers), the brush's fill strokes and the magic wand (its mask goes straight
@@ -55,6 +55,13 @@ Constraints that shape every phase:
   - One readback of the finished mask stays (vector fill strokes keep a PNG, the wand a CPU
     selection image); paint layers could take the mask without it.
   - The CPU fill stays as the fallback; a test checks both give the same mask.
+  - Done as `GpuFill` (`src/tools/gpu_fill.gd`): all passes in one canvas-sized viewport, each
+    reading the one before through a BackBufferCopy (64 per frame, ~2 rounds at 1080p), so the
+    memory is one render target, not one per pass. 288 generated cases (up to 1920x1080, both
+    modes, tolerance, selection walls, a spiral corridor) give exactly the CPU's mask. Desktop:
+    a big tolerant area 168 ms on the CPU, 43 ms here; small areas now take the 2-5 frames
+    (~30-80 ms) instead of a few ms, still off the click like before.
+  - ⬜ Measure on the phone (it wasn't connected): the 1.0-1.2 s case should drop to a few frames.
 
 ## Phase 2: raster paint layers (GPU brush engine)
 
