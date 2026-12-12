@@ -1,14 +1,19 @@
 class_name StartWindow
 extends PopupPanel
 
-## The start window (also File > Projects...), like Blender's: the artwork on top with the app's
+## The start window (also File > Projects...), like Blender's: the artworks on top with the app's
 ## name and version, below it New canvas / Open file, the drafts and recent projects, and the
 ## built-in examples when there's room. A click opens a project; right-click (a long press on
 ## phones) a draft or project for Open / Save as / Delete draft, or Remove from list / Delete project. Always in the middle of the
 ## window and as big as fits (up to MAX_SIZE), following it when it's resized or turned. Goes
 ## away when a project is opened (here or any other way) or on a click outside it.
 
-const ARTWORK := preload("res://UI/windows/start_screen/My-Touch_Artwork.png")
+## The artworks shown side by side on top: the picture, its artist's credit, and the part of the
+## file to show (empty: all of it; the first is a screenshot of the app around the painting).
+const ARTWORKS := [
+	[preload("res://UI/windows/start_screen/My-Touch_Artwork.png"), "Artwork by Artist Somaiya", Rect2(44, 52, 602, 332)],
+	[preload("res://UI/windows/start_screen/My-Touch_Artwork2.jpg"), "Artwork by Artist Rokaya", Rect2()],
+]
 const MAX_SIZE := Vector2(900, 780)
 ## The part of the window it may take at most.
 const MAX_SHARE := 0.92
@@ -20,7 +25,7 @@ const NARROW := 600.0
 const EXAMPLES_MIN_HEIGHT := 620.0
 
 var _columns : BoxContainer
-var _artwork : TextureRect
+var _artwork : Control
 var _projects : ItemList
 var _examples_box : VBoxContainer
 var _examples : ItemList
@@ -43,13 +48,15 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 0)
 	add_child(root)
 
-	# The artwork, covering its band, with the name and version over its lower left corner
-	_artwork = TextureRect.new()
-	_artwork.texture = ARTWORK
-	_artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_artwork.clip_contents = true
+	# The artworks side by side, covering their band, with the name and version over its lower left corner
+	_artwork = Control.new()
 	root.add_child(_artwork)
+	var pictures := HBoxContainer.new()
+	pictures.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pictures.add_theme_constant_override("separation", 0)
+	_artwork.add_child(pictures)
+	for artwork in ARTWORKS:
+		pictures.add_child(_artwork_picture(artwork[0], artwork[1], artwork[2]))
 	var shade := ColorRect.new() # Keeps the name readable on any part of the picture
 	shade.color = Color(0, 0, 0, 0.45)
 	shade.anchor_top = 1.0
@@ -86,17 +93,6 @@ func _ready() -> void:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.custom_minimum_size.x = 60
 	header.add_child(title)
-	var credit := Label.new() # In the picture's top right corner: the name gets the whole width
-	credit.text = "Artwork by Artist Somaiya"
-	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
-	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
-	credit.add_theme_font_size_override("font_size", 13)
-	credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	credit.offset_left = -8
-	credit.offset_right = -8
-	credit.offset_top = 6
-	_artwork.add_child(credit)
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -326,3 +322,29 @@ func _delete_project(path : String) -> void:
 			add_child(note)
 			note.popup_centered()
 		refresh()
+
+## One artwork covering its part of the band, its artist's credit in its top right corner.
+func _artwork_picture(texture : Texture2D, credit_text : String, region : Rect2) -> TextureRect:
+	var picture := TextureRect.new()
+	if region.has_area():
+		var part := AtlasTexture.new()
+		part.atlas = texture
+		part.region = region
+		texture = part
+	picture.texture = texture
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.clip_contents = true
+	picture.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var credit := Label.new()
+	credit.text = credit_text
+	credit.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	credit.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	credit.add_theme_font_size_override("font_size", 13)
+	credit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	credit.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	credit.offset_left = -8
+	credit.offset_right = -8
+	credit.offset_top = 6
+	picture.add_child(credit)
+	return picture
