@@ -48,20 +48,24 @@ Constraints that shape every phase:
   into the selection's GPU merge).
   - "Every matching pixel": one pass (color distance within the tolerance, alpha included,
     transparent matches transparent, inside the selection).
-  - "Connected": a match pass, then each pixel's run of matching pixels left / right / up /
-    down (~11 doubling passes each way), then fill passes that flood whole runs at a time:
-    their count follows the region's turns, not its size. Many passes per frame; done when a
-    1-pixel reduction of "anything changed" reads back as no.
+  - "Connected": a match pass, then each pixel's run start left/right and up/down (pointer
+    jumping, ~11 passes per axis, kept as a 16-bit coordinate in two colour channels), then
+    rounds where each run's first pixel walks its run and fills the whole run if any of it
+    touches the fill: the round count follows the region's turns, not its size. Done when a
+    reduction of "anything added" reads back as empty.
   - One readback of the finished mask stays (vector fill strokes keep a PNG, the wand a CPU
     selection image); paint layers could take the mask without it.
   - The CPU fill stays as the fallback; a test checks both give the same mask.
-  - Done as `GpuFill` (`src/tools/gpu_fill.gd`): all passes in one canvas-sized viewport, each
-    reading the one before through a BackBufferCopy (64 per frame, ~2 rounds at 1080p), so the
-    memory is one render target, not one per pass. 288 generated cases (up to 1920x1080, both
-    modes, tolerance, selection walls, a spiral corridor) give exactly the CPU's mask. Desktop:
-    a big tolerant area 168 ms on the CPU, 43 ms here; small areas now take the 2-5 frames
-    (~30-80 ms) instead of a few ms, still off the click like before.
-  - ⬜ Measure on the phone (it wasn't connected): the 1.0-1.2 s case should drop to a few frames.
+  - Done as `GpuFill` (`src/tools/gpu_fill.gd`): each pass reads the one before through a
+    BackBufferCopy in one canvas-sized viewport (one render target, not one per pass). The
+    viewports are kept 30 s after a fill for the next one, and the rounds per frame grow
+    2, 4, 8 so small fills end in a couple of frames. 288 generated cases (up to 1920x1080,
+    both modes, tolerance, selection walls, a spiral corridor) give exactly the CPU's mask,
+    also under the Compatibility renderer.
+  - ✅ Measured on the phone (2026-12-12, Mali-G610, 1920x1080, whole command incl. the
+    stroke/selection): bucket big area 1.25 s → 0.46 s, wand 1.1 s → 0.40 s, small area
+    0.69 s → 0.26 s, "every matching pixel" 0.89 s → 0.24 s. A pass costs ~2.5 ms there; the
+    first fill after start pays ~0.25 s more for shader compilation.
 
 ## Phase 2: raster paint layers (GPU brush engine)
 
