@@ -41,8 +41,20 @@ Constraints that shape every phase:
     156 px band) and didn't follow rotation.
   - Found and fixed: the Android build lacked the INTERNET permission, so the live server's local
     port could never open.
-- ⬜ Only if profiling shows it: move `ImageFillTools.fill_mask` to a C++ GDExtension
-  (~20-50x faster). Costs a native build for each platform, the Web one being the hardest.
+- ⬜ **GPU flood fill** (chosen 2026-12-12 over a C++ GDExtension: no native build per
+  platform, works on the Web): `ImageFillTools.fill_mask` (1.0-1.2 s on the phone for a big
+  region) done with canvas shaders between SubViewports, no compute shaders. For the bucket
+  (paint and vector layers), the brush's fill strokes and the magic wand (its mask goes straight
+  into the selection's GPU merge).
+  - "Every matching pixel": one pass (color distance within the tolerance, alpha included,
+    transparent matches transparent, inside the selection).
+  - "Connected": a match pass, then each pixel's run of matching pixels left / right / up /
+    down (~11 doubling passes each way), then fill passes that flood whole runs at a time:
+    their count follows the region's turns, not its size. Many passes per frame; done when a
+    1-pixel reduction of "anything changed" reads back as no.
+  - One readback of the finished mask stays (vector fill strokes keep a PNG, the wand a CPU
+    selection image); paint layers could take the mask without it.
+  - The CPU fill stays as the fallback; a test checks both give the same mask.
 
 ## Phase 2: raster paint layers (GPU brush engine)
 
