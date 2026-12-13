@@ -258,6 +258,12 @@ const FAKE_SHADOW_SHADER : Shader = preload("res://src/layers/shaders/fake_shado
 	set(v):
 		shadow_offset = v
 		update_shadow()
+## The turn (or flip) the fake shadow is drawn in, for layers whose node doesn't turn when the
+## image does (vector brush layers: their strokes turn): the shadow turns with the picture.
+@export var shadow_frame : Transform2D = Transform2D.IDENTITY:
+	set(v):
+		shadow_frame = v
+		update_shadow()
 ## Blur, in pixels.
 @export var shadow_softness : float = 4.0:
 	set(v):
@@ -371,15 +377,35 @@ func update_shadow():
 	var sprite_transform := sprite.transform if sprite != parent else Transform2D.IDENTITY
 	# The base line in the parent's space (the texture may sit anywhere in it, e.g. ShapeSnapshot)
 	var base := Vector2(0.0, (sprite_transform * Vector2(0.0, top_left.y + _shadow_bounds.end.y)).y)
+	# The height above the base line at each texture UV (0 at the base, 1 at the top), for the fade
+	var base_v := float(_shadow_bounds.end.y) / texture_size.y
+	var span_v := maxf(base_v - float(_shadow_bounds.position.y) / texture_size.y, 0.0001)
+	var height_row := Vector3(0.0, -1.0 / span_v, base_v / span_v)
 	var ground := _shadow_ground_transform()
-	_shadow_sprite.transform = Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * sprite_transform
+	if shadow_frame == Transform2D.IDENTITY:
+		_shadow_sprite.transform = Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * sprite_transform
+	else:
+		# Laid as if the picture weren't turned, then turned with it: the base line is the shape's
+		# lowest point there
+		var unturned := shadow_frame.affine_inverse() * sprite_transform
+		var shape := Rect2(top_left + Vector2(_shadow_bounds.position), Vector2(_shadow_bounds.size))
+		var lowest := -INF
+		var highest := INF
+		for corner in [shape.position, Vector2(shape.end.x, shape.position.y), Vector2(shape.position.x, shape.end.y), shape.end]:
+			lowest = maxf(lowest, (unturned * corner).y)
+			highest = minf(highest, (unturned * corner).y)
+		# Unturned y at a UV: through the texture's pixels (top_left + uv * size)
+		var span := maxf(lowest - highest, 0.0001)
+		var at_origin := (unturned * top_left).y
+		height_row = Vector3(-unturned.x.y * texture_size.x, -unturned.y.y * texture_size.y, lowest - at_origin) / span
+		base = Vector2(0.0, lowest)
+		_shadow_sprite.transform = shadow_frame * Transform2D(0.0, base + shadow_offset) * ground * Transform2D(0.0, -base) * unturned
 	var material := _shadow_sprite.material as ShaderMaterial
 	material.set_shader_parameter("shadow_color", shadow_color)
 	material.set_shader_parameter("softness", shadow_softness)
 	material.set_shader_parameter("fade", shadow_fade)
 	material.set_shader_parameter("softness_growth", 1.0 if shadow_effect == E_SHADOW_EFFECT.THREE_D else 0.0)
-	material.set_shader_parameter("base_uv_y", float(_shadow_bounds.end.y) / texture_size.y)
-	material.set_shader_parameter("top_uv_y", float(_shadow_bounds.position.y) / texture_size.y)
+	material.set_shader_parameter("height_row", height_row)
 
 func _shadow_inspector_properties(view : Array) -> void:
 	if !supports_fake_shadow():
@@ -433,6 +459,7 @@ func _update_occluders(source : Array) -> void:
 		if is_instance_valid(_occluders):
 			_occluders.queue_free()
 		_occluders = null
+		_follow_occluder_mirroring(false)
 		return
 	var texture : Texture2D = source[0]
 	var sprite : Sprite2D = source[1]
@@ -441,6 +468,7 @@ func _update_occluders(source : Array) -> void:
 		_occluders = Node2D.new()
 		_occluders.set_meta(HELPER_META, true)
 		_occluders_dirty = true
+		_follow_occluder_mirroring(true)
 	if _occluders.get_parent() != parent:
 		if _occluders.get_parent():
 			_occluders.get_parent().remove_child(_occluders)
@@ -454,6 +482,7 @@ func _update_occluders(source : Array) -> void:
 	_occluders_dirty = false
 	for child in _occluders.get_children():
 		child.queue_free()
+	_occluders_mirrored = _occluders.is_inside_tree() and _occluders.get_global_transform().determinant() < 0.0
 	var image := texture.get_image()
 	if image == null or image.is_empty():
 		return
@@ -467,10 +496,45 @@ func _update_occluders(source : Array) -> void:
 			var occluder := LightOccluder2D.new()
 			var polygon := OccluderPolygon2D.new()
 			polygon.polygon = outline
-			polygon.cull_mode = culling[0]
+			polygon.cull_mode = _mirrored_cull(culling[0]) if _occluders_mirrored and culling[1] == OCCLUDERS_FOR_DIRECTIONAL_LIGHTS else culling[0]
 			occluder.occluder = polygon
 			occluder.occluder_light_mask = culling[1]
 			_occluders.add_child(occluder)
+
+## Whether the occluders are mirrored on the canvas (a flipped layer or group): for directional
+## lights their far side is the other winding then.
+var _occluders_mirrored := false
+
+func _follow_occluder_mirroring(on : bool) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree and on != tree.process_frame.is_connected(_check_occluder_mirroring):
+		if on:
+			tree.process_frame.connect(_check_occluder_mirroring)
+		else:
+			tree.process_frame.disconnect(_check_occluder_mirroring)
+
+## Every frame while there are occluders (a flip can come from any parent): swaps their culling
+## when they become mirrored or stop being, so the shape stays lit.
+func _check_occluder_mirroring() -> void:
+	if !is_instance_valid(_occluders):
+		_follow_occluder_mirroring(false)
+		return
+	if !_occluders.is_inside_tree():
+		return
+	var mirrored := _occluders.get_global_transform().determinant() < 0.0
+	if mirrored == _occluders_mirrored:
+		return
+	_occluders_mirrored = mirrored
+	for occluder in _occluders.get_children():
+		# (Point lights see the winding on the canvas already, directional lights the occluder's own)
+		if occluder is LightOccluder2D and occluder.occluder and occluder.occluder_light_mask == OCCLUDERS_FOR_DIRECTIONAL_LIGHTS:
+			occluder.occluder.cull_mode = _mirrored_cull(occluder.occluder.cull_mode)
+
+static func _mirrored_cull(mode : OccluderPolygon2D.CullMode) -> OccluderPolygon2D.CullMode:
+	match mode:
+		OccluderPolygon2D.CULL_CLOCKWISE: return OccluderPolygon2D.CULL_COUNTER_CLOCKWISE
+		OccluderPolygon2D.CULL_COUNTER_CLOCKWISE: return OccluderPolygon2D.CULL_CLOCKWISE
+	return mode
 
 # -----------------------------------------------------------------------
 #   3D shadow effect: the shadow a real light casts on the ground, with the

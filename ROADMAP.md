@@ -1043,7 +1043,13 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
     the selection follow. Layers with pixels, strokes or children keep their own scale and scale
     their content and children inside (exact for the same factor both ways). One undo step,
     saved with the history.
-  - ⬜ Later: lights don't turn with a flip (light angles, fake-shadow directions stay as set).
+  - ✅ Lights and shadows turn with the picture (2026-12-13): a flip or turn of the canvas or a
+    layer looks like the picture flipped or turned. 3D light layers turn their directional angle;
+    vector brush layers (their strokes turn, not their node) keep the turn their fake shadow is
+    laid in (`shadow_frame`, saved), its fade too; shapes mirrored by a flip keep themselves lit
+    by 2D directional lights (their occluders' culling swaps, also under a flipped group). Checked
+    for fake 2D / 3D shadows on raster and vector layers, 2D directional and spot lights, 3D
+    directional and point lights, each flipped and turned, and undone.
 - ✅ **Palette** (2026-12-13): a Palette panel (Window menu; a tab beside Tool Settings in the
   Photoshop-like and Clip Studio Paint-like layouts) rather than squeezed into the toolbar beside
   the two colors. The app's palette (kept with the settings) or the project's own (saved with it,

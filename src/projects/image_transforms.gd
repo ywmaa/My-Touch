@@ -175,7 +175,20 @@ static func _add_change_in(project : Project, layer : base_layer, local : Transf
 			turned.append(transformed_stroke(stroke, local))
 		history.add_do_property(layer, "strokes", turned)
 		history.add_undo_property(layer, "strokes", layer.strokes.duplicate())
+		# Its node doesn't turn, so its fake shadow is told to
+		var frame := Transform2D(local.x, local.y, Vector2.ZERO) * layer.shadow_frame
+		frame = Transform2D(frame.x.normalized(), frame.y.normalized(), Vector2.ZERO) # (Turns and flips, not sizes)
+		if !frame.is_equal_approx(layer.shadow_frame):
+			history.add_do_property(layer, "shadow_frame", frame)
+			history.add_undo_property(layer, "shadow_frame", layer.shadow_frame)
 		return
+	if layer is light_3d_layer and layer.light_kind == light_3d_layer.E_KIND.DIRECTIONAL:
+		# A setting, not its node's turn: where the light comes from turns with the picture
+		var toward := local.basis_xform(Vector2.from_angle(deg_to_rad(layer.light_angle)))
+		var angle := snappedf(fposmod(rad_to_deg(toward.angle()), 360.0), 0.0001)
+		if !is_equal_approx(angle, layer.light_angle):
+			history.add_do_property(layer, "light_angle", angle)
+			history.add_undo_property(layer, "light_angle", layer.light_angle)
 	var own := Transform2D(deg_to_rad(layer.rotation), layer.scale, 0.0, layer.position)
 	if _only_gradient(layer):
 		# Its gradient fills the canvas from its own space: the gradient's ends turn instead

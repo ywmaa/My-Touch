@@ -6,8 +6,9 @@ shader_type canvas_item;
 uniform vec4 shadow_color : source_color = vec4(0.0, 0.0, 0.0, 0.6);
 uniform float softness = 4.0; // Blur, in texture pixels
 uniform float fade = 0.5; // 0: same darkness all along, 1: gone at the top of the shape
-uniform float base_uv_y = 1.0; // The base line, as a texture V coordinate
-uniform float top_uv_y = 0.0; // The top of the shape
+// The height above the base line at a UV: dot(height_row, vec3(UV, 1.0)), 0 at the base, 1 at the
+// top of the shape (the shape may be turned in the texture: see base_layer.shadow_frame)
+uniform vec3 height_row = vec3(0.0, -1.0, 1.0);
 uniform float softness_growth = 0.0; // 3D: sharp where the shape touches the ground, softer farther away
 
 // 3D: upright layers standing in the shadow's way (receivers, see received_shadows.gd). Caster
@@ -68,7 +69,7 @@ float blocked(vec2 uv, vec2 position) {
 }
 
 void fragment() {
-	float height = clamp((base_uv_y - UV.y) / max(base_uv_y - top_uv_y, 0.0001), 0.0, 1.0);
+	float height = clamp(dot(height_row, vec3(UV, 1.0)), 0.0, 1.0);
 	float blur = softness * mix(1.0, 0.15 + 2.0 * height, softness_growth);
 	vec2 reach = TEXTURE_PIXEL_SIZE * max(blur, 0.0) * 0.5;
 	float alpha = 0.0;
