@@ -1684,7 +1684,7 @@ func get_empty_choice_label(property : String) -> String:
 static func choices_of(kind : String, project : Project) -> Array:
 	match kind:
 		"fonts": return TextSource.system_fonts()
-		"images": return image_layer.project_images(project)
+		"images": return ImageFiles.project_images(project)
 	return []
 
 static func empty_choice_label(kind : String) -> String:

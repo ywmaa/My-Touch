@@ -1,7 +1,7 @@
 extends LayerDrawing
 class_name ImageDrawing
 
-## An Image node's picture: its file (image_layer.texture_for, shared) shown by a sprite centered on
+## An Image node's picture: its file (ImageFiles.texture_for, shared) shown by a sprite centered on
 ## the layer's origin plus the node's offset. While drawn by the layer it takes the layer's material
 ## (an image layer's normal map, see base_layer.drawing_material).
 
@@ -21,7 +21,7 @@ func update(graph : Dictionary, own : bool) -> void:
 	var path := str(EffectGraph.value_of(graph, id, "image"))
 	if path != _path and layer:
 		_path = path
-		texture = image_layer.texture_for(layer.parent_project, path)
+		texture = ImageFiles.texture_for(layer.parent_project, path)
 		sprite.texture = texture
 		layer.shadow_content_changed.call_deferred()
 		layer.emit_changed()

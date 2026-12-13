@@ -35,7 +35,7 @@ func new_project(canvas_size: Vector2 = Vector2(mt_globals.default_width,mt_glob
 	if add_default_layer: # An image layer showing the app icon
 		var texture : Texture2D = load(default_icon)
 		texture.get_image().save_png(new_project.project_folder_abs_path + "/" + default_icon.get_file())
-		image_layer.new().init(new_project.layers_container.get_unused_layer_name(), default_icon.get_file(), new_project)
+		object_layer.create(base_layer.LAYER_TYPE.IMAGE, new_project.layers_container.get_unused_layer_name(), new_project, null, {image_path = default_icon.get_file()})
 	# The brushes aren't copied into the project: they're the app's (BrushLibrary)
 	current_project = new_project
 
@@ -47,8 +47,7 @@ func new_project_from_image(path: String) -> bool:
 	var file_name := MTStorage.image_file_name(path)
 	new_project(Vector2(image.get_size()), false, MTStorage.sanitize_file_name(file_name.get_basename()))
 	MTStorage.copy_file(path, current_project.project_folder_abs_path + "/" + file_name)
-	var layer := image_layer.new()
-	layer.init(file_name.get_basename(), file_name, current_project)
+	var layer := object_layer.create(base_layer.LAYER_TYPE.IMAGE, file_name.get_basename(), current_project, null, {image_path = file_name})
 	layer.position = current_project.canvas_size / 2 # Sprites are centered
 	return true
 
@@ -87,8 +86,7 @@ func on_import_image_clipboard():
 		return
 	var new_image_path : String = current_project.project_folder_abs_path + "/" + current_project.layers_container.get_unused_layer_name() + ".png"
 	DisplayServer.clipboard_get_image().save_png(new_image_path)
-	var layer := image_layer.new()
-	layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	var layer := object_layer.create(base_layer.LAYER_TYPE.IMAGE, current_project.layers_container.get_unused_layer_name(), current_project, null, {image_path = new_image_path.get_file()})
 	current_project.layers_container.record_added_layer(layer, "Paste Image")
 
 
@@ -99,8 +97,7 @@ func on_import_image_file(path:String):
 	#var new_layer : base_layer = base_layer.new()
 	var new_image_path : String = current_project.project_folder_abs_path + "/" + MTStorage.image_file_name(path)
 	MTStorage.copy_file(path, new_image_path) # Copy Image to Project Folder
-	var layer := image_layer.new()
-	layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project)
+	var layer := object_layer.create(base_layer.LAYER_TYPE.IMAGE, current_project.layers_container.get_unused_layer_name(), current_project, null, {image_path = new_image_path.get_file()})
 	current_project.layers_container.record_added_layer(layer, "Import Image")
 	#new_layer.init(current_project.layers_container.get_unused_layer_name(), new_image_path.get_file(), current_project, base_layer.layer_type.image)
 

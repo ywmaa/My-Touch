@@ -48,10 +48,12 @@ func _on_Add_pressed():
 		return
 	var container : layers_manager = project.layers_container
 	var selected : base_layer = container.get_active_layer()
-	var layer_script : Script = raster_layer
-	if selected and selected.get_script() in [raster_layer, paint_layer, gradient_layer, light_layer, text_layer, post_process_layer, object_layer]:
-		layer_script = selected.get_script()
-	var layer : base_layer = layer_script.new()
+	# A layer of the active one's kind (a paint layer when it has none to make more of)
+	var layer : base_layer = object_layer.new(base_layer.LAYER_TYPE.RASTER)
+	if selected is object_layer and selected.type != base_layer.LAYER_TYPE.IMAGE:
+		layer = object_layer.new(selected.type)
+	elif selected is light_layer or selected is post_process_layer:
+		layer = selected.get_script().new()
 	layer.init(container.get_unused_layer_name(), project)
 	if selected:
 		var siblings : Array = container.find_parent_array(selected)

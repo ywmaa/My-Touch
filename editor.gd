@@ -364,15 +364,11 @@ func _add_layer_from_menu(id: int):
 		3: #project layer
 			if !ProjectsManager.current_project:
 				return
-			#var new_paint_layer = paint_layer.new()
-			#new_paint_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(),"", ProjectsManager.current_project,base_layer.layer_type.brush)
-			paint_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+			object_layer.new(base_layer.LAYER_TYPE.BRUSH).init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		5: #text layer
 			if !ProjectsManager.current_project:
 				return
-			text_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
-			#var new_text_layer = text_layer.new()
-			#new_text_layer.init(ProjectsManager.current_project.layers_container.get_unused_layer_name(),ProjectsManager.default_icon, ProjectsManager.current_project, base_layer.layer_type.text)
+			object_layer.new(base_layer.LAYER_TYPE.TEXT).init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		6: #selection layer
 			if !ProjectsManager.current_project:
 				return
@@ -383,7 +379,7 @@ func _add_layer_from_menu(id: int):
 		7: #gradient layer
 			if !ProjectsManager.current_project:
 				return
-			gradient_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+			object_layer.new(base_layer.LAYER_TYPE.GRADIENT).init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		12: # Layer Object: no kind, its nodes make it
 			if !ProjectsManager.current_project:
 				return
@@ -399,7 +395,7 @@ func _add_layer_from_menu(id: int):
 		8: # paint layer (pixels)
 			if !ProjectsManager.current_project:
 				return
-			raster_layer.new().init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
+			object_layer.new(base_layer.LAYER_TYPE.RASTER).init(ProjectsManager.current_project.layers_container.get_unused_layer_name(), ProjectsManager.current_project)
 		10: # post-process layer (effects on what's below)
 			if !ProjectsManager.current_project:
 				return
@@ -1417,7 +1413,7 @@ func is_fullscreen() -> bool:
 ## the edge, see raster_layer.trim_to_content).
 func trim_paint_layer() -> void:
 	var layer = ProjectsManager.current_project.layers_container.get_active_layer() if ProjectsManager.current_project else null
-	if layer is raster_layer:
+	if layer is base_layer and layer.type == base_layer.LAYER_TYPE.RASTER:
 		await layer.trim_to_content()
 
 # Image menu: scaling, flips and turns of the canvas or the active layer, crop (see ImageTransforms)

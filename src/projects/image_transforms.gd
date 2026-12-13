@@ -169,7 +169,7 @@ static func add_layer_change(project : Project, layer : base_layer, transform : 
 ## add_layer_change with the transform already in the space the layer is placed in.
 static func _add_change_in(project : Project, layer : base_layer, local : Transform2D, flip := FLIP.NONE) -> void:
 	var history := project.history
-	if layer is paint_layer: # Its strokes are in canvas pixels: it doesn't move, they do
+	if layer.type == base_layer.LAYER_TYPE.BRUSH: # Its strokes are in canvas pixels: it doesn't move, they do
 		var turned : Array[Stroke] = []
 		for stroke in layer.strokes:
 			turned.append(transformed_stroke(stroke, local))
@@ -237,7 +237,7 @@ static func _add_layer_scale(project : Project, layer : base_layer, scaling : Tr
 	var own := Transform2D(deg_to_rad(layer.rotation), layer.scale, 0.0, Vector2.ZERO)
 	var inside := own.affine_inverse() * scaling * own
 	inside.origin = Vector2.ZERO
-	if layer is paint_layer:
+	if layer.type == base_layer.LAYER_TYPE.BRUSH:
 		inside = scaling # Its strokes are in canvas pixels, it doesn't move
 	elif !layer.position.is_zero_approx():
 		history.add_do_property(layer, "position", scaling * layer.position)

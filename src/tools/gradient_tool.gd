@@ -128,8 +128,8 @@ func get_layer_ramp() -> Gradient:
 	return GradientText.with_alpha_scaled(color_ramp, opacity)
 
 func _apply_settings_to(layer: base_layer):
-	if layer is gradient_layer: # (Erasing is a gradient layer's)
-		(layer as gradient_layer).mode = gradient_layer.MODE.ERASE if mode == E_MODE.ERASE else gradient_layer.MODE.DRAW
+	if layer.type == base_layer.LAYER_TYPE.GRADIENT and layer is object_layer: # (Erasing is a gradient layer's)
+		layer.mode = object_layer.MODE.ERASE if mode == E_MODE.ERASE else object_layer.MODE.DRAW
 	_put(layer, "shape", shape)
 	_put(layer, "ramp", get_layer_ramp())
 
@@ -175,7 +175,7 @@ static func _put(layer : base_layer, setting : String, value) -> void:
 
 ## Whether the layer's gradient erases (gradient layers can).
 static func _erases(layer : base_layer) -> bool:
-	return layer is gradient_layer and (layer as gradient_layer).mode == gradient_layer.MODE.ERASE
+	return layer is object_layer and layer.type == base_layer.LAYER_TYPE.GRADIENT and layer.mode == object_layer.MODE.ERASE
 
 
 ## Shift+D again: the next shape (linear, radial, reflected, conic, box).
@@ -254,7 +254,7 @@ func _begin_drag(pos: Vector2):
 			return
 	# Otherwise create a new gradient layer, on top
 	var project := ToolsManager.current_project
-	edited_layer = gradient_layer.new()
+	edited_layer = object_layer.new(base_layer.LAYER_TYPE.GRADIENT)
 	edited_layer.name = _unused_gradient_name()
 	edited_layer.parent_project = project
 	edited_layer.ensure_template()
@@ -566,7 +566,7 @@ func draw_between(from : Vector2, to : Vector2) -> String:
 		var painted : bool = await area_done
 		return ToolsManager.get_paint_layer().name if painted else ""
 	var project := ToolsManager.current_project
-	edited_layer = gradient_layer.new()
+	edited_layer = object_layer.new(base_layer.LAYER_TYPE.GRADIENT)
 	edited_layer.name = _unused_gradient_name()
 	edited_layer.parent_project = project
 	edited_layer.ensure_template()

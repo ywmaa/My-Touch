@@ -386,7 +386,7 @@ func select_or_create_paint_layer():
 			return
 	if !ProjectsManager.current_project:
 		return
-	var new_layer := raster_layer.new()
+	var new_layer := object_layer.new(base_layer.LAYER_TYPE.RASTER)
 	new_layer.init(container.get_unused_layer_name(), ProjectsManager.current_project)
 	_select_only(container, new_layer)
 

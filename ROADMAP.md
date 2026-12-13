@@ -164,7 +164,7 @@ Design:
   changes the active layer, Alt (or the "Apply to all selected" toggle, for touch) changes every
   selected layer, buttons run on each. Inspector edits are undoable now (a slider drag is one
   step).
-- ✅ **Depth (Z) for layers + "Use depth" toggle** (decided, done: Layer Inspector "Depth" group,
+- ✅ **Depth (Z) for layers + "Use depth" toggle** (done: Layer Inspector "Depth" group,
   `layer.set use_depth=true depth=5`, `base_layer.get_height()` for phase 5): one `depth` value per layer that
   is a **real 3D height**, used by both the drawing order and the 3D effects.
   - Depth off: layers draw in tree order, and the 3D effects treat the layer as lying on the
@@ -191,14 +191,14 @@ Design:
 - ✅ **Reparent from the inspector:** "Parent" row at the top of the Layer Inspector, a popup
   with the layers tree (the layer itself and its children can't be picked, "(none)" is the top
   level), undoable, Alt/the toggle moves all selected layers.
-- ✅ **Quick actions, as Blender's context menus** (requested 2026-12-09): a right click on the canvas
+- ✅ **Quick actions, as Blender's context menus**: a right click on the canvas
   while the tool isn't busy (and isn't using right clicks itself), Ctrl+A anywhere, or a right
   click (a long press on touch screens) on a tool's toolbar button opens the tool's menu: its
   presets (picking one from the toolbar also switches to that tool), then its actions. Actions are
   the buttons of its settings by default (Select All / None / Invert / Erase...); the Selection
   tool lists Convert to Selection Layer and Convert to Paint Layer with each kind in a submenu.
   Tools add their own with `get_quick_actions()`. Long presses on the canvas still pick colors.
-- ✅ **Built-in brush presets** (requested 2026-12-09): **Default** (every preset setting back to how a
+- ✅ **Built-in brush presets**: **Default** (every preset setting back to how a
   new brush starts) and **Wet Paint** (pigment mixing on, wetness 0.8; only those change). Listed first in the brush tools' presets (not in the eraser's), can't
   be deleted; a saved preset with the same name replaces it.
 
@@ -256,7 +256,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   light layers shade it, unpainted parts are flat. Image layers too, and the normal map can be an
   image layer: import a normal map image, hide it, pick it. The map is placed where its layer is
   on the canvas (moved, rotated, scaled, grown paint layers line up), followed every frame.
-- ✅ **Real 3D shadows on a backdrop** (requested 2026-12-09, done 2026-12-09): a third option next
+- ✅ **Real 3D shadows on a backdrop** (done 2026-12-09): a third option next
   to the 2D light shadows and the fake 2D / 3D shadow effects. A **3D Light layer** (Add Layer menu,
   `layer.add type=LIGHT_3D`) lights the layers below it as flat cards standing in front of a
   **backdrop** that covers the canvas (a paper diorama). A layer is a card when its shadow mode
@@ -272,7 +272,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   - A flat card can't shadow itself: in the shadow pass the cards stand 3 px farther back
     (`IN_SHADOW_PASS`), else the coarse shadow map draws rings on cards that cast and receive.
   - Works in Compatibility (the Web) too; soft point-light shadows are hard-edged there.
-  - ✅ Normal and height maps (requested 2026-12-09): a card with one (Lighting: Normal map) is
+  - ✅ Normal and height maps: a card with one (Lighting: Normal map) is
     shaded by the 3D light as 2D lights shade it: slopes turned away darken, those facing the
     light brighten (the light's Highlight color); flat parts stay as they are.
   - Limits: shadows only (no 3D shading of the cards); cards are the layers' flat pictures, so
@@ -281,7 +281,7 @@ Every layer gets an **Effect type**: 2D or 3D.
     ~3-4 ms once (worst frame ~20 ms vs ~17 ms); average frame times don't change, and painting
     isn't slowed (it renders again only when a stroke is merged).
 
-- ✅ **Light gizmos on the canvas** (requested 2026-12-09), as in game engines and Blender: every
+- ✅ **Light gizmos on the canvas**, as in game engines and Blender: every
   visible light layer shows a symbol (a bulb, a sun for directional lights, a cone for spots,
   "3D" for the 3D light); drag it to move the light, a click selects it. The selected lights show
   handles: a point light's range ring and height pole, a spot's direction and length and its
@@ -308,7 +308,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   read the screen, so the button says so there.
   Done: "Pick from screen" button in the Color Picker tool, Shift+I, the full-screen capture with
   a loupe (`UI/windows/screen_color_picker/`), `color.pick_screen x= y=`, and the message where
-  it's not allowed. Tried by the user on Linux (2026-12-09): it works.
+  it's not allowed.
   Wayland: the compositor's own picker runs instead, when installed: `niri msg --json
   pick-color`, `hyprpicker`, or `slurp` + `grim` (wlroots), in a background thread. The desktop
   portal's PickColor answers on the caller's own D-Bus connection, which a shell command can't
@@ -341,7 +341,7 @@ Every layer gets an **Effect type**: 2D or 3D.
   small swap arrow to call the tool's `switch_color`. Each circle is also a drag source/drop
   target for the color dragging above. Hidden for tools without colors.
 
-- ✅ **Text layer settings** (requested 2026-12-05): **Color**, **Font** and **Font size** are
+- ✅ **Text layer settings**: **Color**, **Font** and **Font size** are
   ordinary inspector settings (and `layer.set color=... font_size=...`). BBCode in the text
   (`[color=...]`, `[font_size=...]`) still changes parts of it. Older projects keep their look
   (white, 16 px).
@@ -358,10 +358,11 @@ Foundation:
   result. The GUI, the CLI, script files and the live server all call the same entries, so
   nothing is exposed in one place and missing from another. Tools register their actions
   (e.g. `brush.stroke`, `bucket.fill`), menus register theirs (`project.export_png`).
-- ⬜ **Planned layer types and addons register commands too:** addons, the procedural node
-  graph and the custom shader layer will add commands to the same registry (e.g. create a node,
-  set a shader uniform, compile a shader layer), so agents and scripts can use them as soon as
-  they exist.
+- ✅ **Planned layer types and addons register commands too** (a standing rule, 2026-12-13):
+  whatever adds features registers its commands in the same registry, so agents and scripts can
+  use them as soon as they exist. The node graph does (`layer.graph_*`); every layer kind gets its
+  settings commands from its inspector properties. Addons and the custom shader layer (e.g. set a
+  shader uniform, compile a shader layer) follow it when they're built.
 - ✅ **Undo:** every command goes through UndoRedo like a GUI action. A chained call or script
   can be one undo step.
   - ✅ Scripts (`script.run`, `--run`, `--run-file`, chained calls) are one undo step per project
@@ -452,7 +453,7 @@ Backlog:
   for a drawn frame fails after 10 s in --headless runs ("needs the GPU, run with a display")
   instead of hanging forever; commands that don't draw (project, layers, settings, api) work.
 
-- ✅ **Render and pack commands** (requested 2026-12-05):
+- ✅ **Render and pack commands**:
   - ✅ Render the image: `project.export_png path=...` already saves the whole canvas as a PNG.
     To add if needed: a scale or size option.
   - ✅ **Pack the project into a zip**: saves it, then puts the project file and its data folder
@@ -571,7 +572,7 @@ Projects and history:
   for Remove from list or Delete project... (confirmed; on desktop the file and its data folder go
   to the system trash). Drafts already had Delete draft. A hint under the list says so. Commands:
   `project.delete`, `project.forget`. Files reached through Android's picker can only be forgotten.
-- ✅ **Editing vector strokes** (requested 2026-12-08, all four parts done 2026-12-08):
+- ✅ **Editing vector strokes** (all four parts done 2026-12-08):
   - ✅ Part 1, select and change (2026-12-08): the Stroke Edit tool (N). Click a stroke (Shift:
     add/remove), box over empty space, A / Alt+A all / none. Drag to move; the box's corners
     scale, its knob turns (Ctrl snaps); G / R / S with the pointer as with layers (X / Y lock).
@@ -626,7 +627,7 @@ Painting mode (View menu):
   color follows it live, the tool settings refresh when it closes).
 
 Touch:
-- ✅ **Gestures** (on the canvas view; used on a device by the user 2026-12-09: they work): two-finger tap = undo, three-finger tap = redo; holding one finger still picks
+- ✅ **Gestures** (on the canvas view): two-finger tap = undo, three-finger tap = redo; holding one finger still picks
   the color under it (shown while picking, and it becomes the current color; drag to pick
   elsewhere); one finger that starts moving before the hold paints as usual; a quick pinch
   outwards fits the whole canvas in view and resets the rotation, while normal pinching zooms
@@ -729,7 +730,7 @@ Canvas:
   with the Layers Panel. Layouts saved with the old name (saved layouts, project layouts, the
   last layout) still find it.
 
-## Phase 9: post-processing and nodes (requested 2026-12-05)
+## Phase 9: post-processing and nodes
 
 - ✅ **Post-processing: color correction per layer or for the whole canvas.**
   - ✅ **Effects on a layer** (2026-12-06): Exposure, Contrast, Saturation, Gamma and Blur, added
@@ -946,7 +947,7 @@ Canvas:
     it (brushes, fills and selection fill/clear pick or make another paint layer; the Gradient
     tool makes a new gradient). Adding the node back (Add > Input > Paint) makes it that kind
     again, its pixels or settings kept. `layer.list` marks such layers `plain`.
-  - ✅ **Layer Object: any node on any layer** (stage 2, requested 2026-12-09, done 2026-12-11). Layers become one
+  - ✅ **Layer Object: any node on any layer** (stage 2, done 2026-12-11). Layers become one
     kind of object whose abilities come from their nodes: a Paint node added to any layer brings
     pixels with it (paintable), a Text node makes it a text layer, with nothing left it's a plain
     "Layer Object"; the layer kinds in Add Layer become ready-made graphs. Needs the kinds' data
@@ -969,19 +970,24 @@ Canvas:
       its strokes, see Closing.)
     - ✅ Step 3c: the selection layer is a template: a Saved Selection node shows its copied
       picture and cuts its hole (only selection layers have one; Cut a hole stays the layer's
-      mode, decided 2026-12-09). Without the node it shows nothing, its boundary still works.
+      mode). Without the node it shows nothing, its boundary still works.
     - ✅ Closing (2026-12-11): a layer drawing several of its nodes (paint with text over it)
       casts its shadow from a drawing of them together; a rewired Brush Strokes node shows a
       drawing of its strokes (ShapeSnapshot, updated a few times a second while they change).
-    - ⬜ Later: the kinds' classes reduced to their ready-made graphs (one layer class).
+    - ✅ One layer class (2026-12-13): paint, vector brush, gradient, text and image layers are all
+      `object_layer` with a kind (`object_layer.KINDS`: the ready-made node, its group name, its
+      settings and the old property names), made by `object_layer.create(kind, ...)`. The old
+      class files stay as three-line shims, so projects saved before load as before (checked
+      pixel for pixel); new saves name only `object_layer.gd`. Image file helpers moved to
+      `ImageFiles`. Light, 3D light, post-process and selection layers keep their own classes.
 
-## Phase 10: ideas from the Sprite Painter addon (noted 2026-12-05)
+## Phase 10: ideas from the Sprite Painter addon
 
 The addon was removed; what we didn't have is kept in `reference/sprite_painter/` (MIT, read it
 for the ideas and math, see its README). Build each the My Touch way: a `ToolBase` tool or a layer
 setting, GPU drawing where it can be, undo through `project.history`, commands registered.
 
-- ✅ **Shapes** (done 2026-12-11): not a tool of their own (decided 2026-12-11), the selection
+- ✅ **Shapes** (done 2026-12-11): not a tool of their own, the selection
   tool draws them. Shapes: rectangle, ellipse, triangle, diamond, hexagon, lasso. "Shape becomes":
   a selection, or paint right away on the paint layer: filled (color 1), a border inside the
   shape (color 1, border width), filled with color 2 and bordered with color 1, or erased. One
@@ -994,8 +1000,7 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
     corners, drags a side (its two corners), adds a corner on a side (Ctrl+click), deletes
     corners (fewer than three: the shape goes) and smooths them; it moves, turns and scales like
     other strokes and follows flips and turns of the canvas. Saved as before (a new stroke type).
-- ✅ **Straight lines** (done 2026-12-11): in the brush, not a tool of their own (decided
-  2026-12-11), so lines have everything the brush has (texture, pressure, eraser, pigment mixing,
+- ✅ **Straight lines** (done 2026-12-11): in the brush, not a tool of their own, so lines have everything the brush has (texture, pressure, eraser, pigment mixing,
   vector or paint layers). Shift+click: a line from where the last stroke ended (on the same
   layer); Shift+drag: a line from the press, painted on release. Ctrl snaps the angle to
   steps (Line angle step, 15°); a preview shows it while Shift is held. Shift pressed during a
@@ -1077,26 +1082,16 @@ per-pixel drawing (our brushes run on the GPU).
 
 1. Phase 1 (profiling), then Phase 2: the brush engine everything else builds on
 2. Phase 6: small, useful right away (the color dragging and toolbar colors first)
-3. Phase 4: editor (the inspector and depth behavior are decided)
+3. Phase 4: editor
 4. Phase 3: needs Phase 2
 5. Phase 5: needs depth (Phase 4) and normal maps (Phase 3)
-6. Phase 7: decided. Start the command registry and `api.describe` early (even before
+6. Phase 7: start the command registry and `api.describe` early (even before
    the front ends), so new features register their commands as they are built
-7. Phase 8: requested by the user (2026-12-04). Small ones first (color circles, layer rows,
+7. Phase 8: small ones first (color circles, layer rows,
    + button, wheel scrolling, saved thumbnails), then painting mode, touch gestures, the
    projects view, layouts, and the saved history last (the biggest change)
-8. Phase 9 (requested 2026-12-05): the post-processing nodes first (the six effects, the
+8. Phase 9: the post-processing nodes first (the six effects, the
    input node and the inspector), nodes behind every layer later. The text layer settings
    and the pack command are small: they can come before it
-9. Phase 10 (noted 2026-12-05): ideas, no order yet. The image transforms and the
+9. Phase 10: ideas, no order yet. The image transforms and the
    adjustments are small; the shape and line tools next
-
-## Questions for when you're back
-
-Answered 2026-12-05: guides as walls is a bucket setting, off by default (done); one "Snap to
-guides" toggle for everything; "Trim Paint Layer" added; layer links follow renames (done);
-spot angle, spot softness and hard softness settings (done); hold to snap stays on with the
-same delay; the niri color picker works; vector strokes keep the selection they were drawn in
-(as they already do, like paint layers), no live clipping.
-
-No open questions.

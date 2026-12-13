@@ -225,14 +225,19 @@ func _find_array(layer : base_layer, array : Array, parent_layer : base_layer):
 	return null
 
 
+## "new_layer", or "new_layer N" with the lowest N no layer (child layers too) is named yet.
+## Checks every name: new layers can go anywhere in the list, so the names aren't in order.
 func get_unused_layer_name() -> String:
-	var naming = "new_layer"
-	var return_name : String
-	var count = 0
-	return_name = naming
-	for layer in layers:
-		if layer.name == return_name:
-			count += 1
-		if count > 0:
-			return_name = naming + " " + str(count)
+	var taken := {}
+	_collect_names(layers, taken)
+	var return_name := "new_layer"
+	var count := 0
+	while taken.has(return_name):
+		count += 1
+		return_name = "new_layer " + str(count)
 	return return_name
+
+func _collect_names(array : Array, taken : Dictionary) -> void:
+	for layer in array:
+		taken[layer.name] = true
+		_collect_names(layer.children, taken)

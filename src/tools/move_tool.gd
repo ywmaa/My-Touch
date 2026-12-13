@@ -149,7 +149,7 @@ func _selection_bounds() -> Rect2:
 	return bounds
 
 static func _layer_bounds(layer) -> Rect2:
-	if layer is raster_layer:
+	if layer is base_layer and layer.type == base_layer.LAYER_TYPE.RASTER:
 		return layer.get_rect()
 	var node := layer.main_object as CanvasItem
 	if node == null or !node.is_inside_tree():

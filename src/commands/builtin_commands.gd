@@ -15,16 +15,17 @@ const LAYER_EXTRA_PROPERTIES := {
 	"name": {"name": "name", "type": "string", "description": "rename the layer"},
 }
 
+## The kinds layer.add makes: object layers of that type (their ready-made graph), or a class of their own.
 const NEW_LAYER_TYPES := {
-	"RASTER": "res://src/layers/raster_layer.gd",
+	"RASTER": base_layer.LAYER_TYPE.RASTER,
 	"LIGHT": "res://src/layers/light_layer.gd",
-	"BRUSH": "res://src/layers/paint_layer.gd",
-	"GRADIENT": "res://src/layers/gradient_layer.gd",
-	"TEXT": "res://src/layers/text_layer.gd",
+	"BRUSH": base_layer.LAYER_TYPE.BRUSH,
+	"GRADIENT": base_layer.LAYER_TYPE.GRADIENT,
+	"TEXT": base_layer.LAYER_TYPE.TEXT,
 	"POST_PROCESS": "res://src/layers/post_process_layer.gd",
 	"SELECTION": "res://src/layers/selection_layer.gd",
 	"LIGHT_3D": "res://src/layers/light_3d_layer.gd",
-	"OBJECT": "res://src/layers/object_layer.gd",
+	"OBJECT": base_layer.LAYER_TYPE.OBJECT,
 }
 
 static func register_all(r):
@@ -1282,7 +1283,8 @@ static func layer_add(a : Dictionary):
 	var layer_name : String = a.name if a.name != "" else project.layers_container.get_unused_layer_name()
 	if find_layer(layer_name):
 		return MTCommand.fail("A layer is already called \"%s\"" % layer_name)
-	var layer = load(NEW_LAYER_TYPES[type_name]).new()
+	var kind = NEW_LAYER_TYPES[type_name]
+	var layer = load(kind).new() if kind is String else object_layer.new(kind)
 	if type_name == "SELECTION": # The current selection's boundary, else the whole canvas
 		var cropped := selection_layer.mask_from_selection(project.selection)
 		layer.init(layer_name, project, null, cropped[0] if !cropped.is_empty() else null, cropped[1] if !cropped.is_empty() else Rect2i())
@@ -1502,8 +1504,8 @@ static func layer_trim(a : Dictionary):
 static func layer_convert(a : Dictionary):
 	var layer := find_layer(a.layer)
 	if layer == null: return MTCommand.fail("No layer called \"%s\"" % a.layer)
-	if layer is raster_layer: return MTCommand.fail("\"%s\" is already a paint layer" % a.layer)
-	var converted : raster_layer = await raster_layer.convert_from(layer)
+	if layer.type == base_layer.LAYER_TYPE.RASTER: return MTCommand.fail("\"%s\" is already a paint layer" % a.layer)
+	var converted : object_layer = await object_layer.convert_to_paint(layer)
 	return converted.name
 
 static func _selection_state(selection : PixelSelection) -> Dictionary:

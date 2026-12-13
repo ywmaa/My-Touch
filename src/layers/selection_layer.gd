@@ -267,7 +267,7 @@ func load_as_selection() -> void:
 
 ## A paint layer with the copied picture (or, without one, what the canvas shows behind it inside
 ## the boundary), put in this layer's place. One undo step.
-func convert_to_paint_layer() -> raster_layer:
+func convert_to_paint_layer() -> object_layer:
 	if parent_project == null:
 		return null
 	var picture := content_image
@@ -277,7 +277,7 @@ func convert_to_paint_layer() -> raster_layer:
 	if picture == null:
 		return null
 	var container := parent_project.layers_container
-	var converted := raster_layer.new()
+	var converted := object_layer.new(LAYER_TYPE.RASTER)
 	converted.name = name
 	converted.parent_project = parent_project
 	converted.opacity = opacity
@@ -456,7 +456,7 @@ static func from_selection(project : Project, p_mode : E_MODE, layer_name := "")
 ## inside it, the active layer's pixels inside it (cut: erased from that layer too, which must be a
 ## paint layer), or the selection filled with [param color]. One undo step. null without a
 ## selection (or nothing to cut from).
-static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURCE, color := Color.WHITE, layer_name := "") -> raster_layer:
+static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURCE, color := Color.WHITE, layer_name := "") -> object_layer:
 	var selection : PixelSelection = project.selection
 	var cropped := mask_from_selection(selection)
 	if cropped.is_empty():
@@ -466,7 +466,7 @@ static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURC
 		return null
 	if source == E_PAINT_SOURCE.ACTIVE_CUT and !active.has_pixels():
 		return null
-	var painted := raster_layer.new()
+	var painted := object_layer.new(LAYER_TYPE.RASTER)
 	painted.name = layer_name if layer_name != "" else project.layers_container.get_unused_layer_name()
 	painted.parent_project = project
 	painted.ensure_template()
@@ -505,7 +505,7 @@ static func paint_layer_from_selection(project : Project, source : E_PAINT_SOURC
 	_make_active(project, painted)
 	return painted
 
-## The canvas with only [param layer] drawn (at full opacity), as convert_from reads it.
+## The canvas with only [param layer] drawn (at full opacity), as convert_to_paint reads it.
 static func read_layer_alone(project : Project, layer : base_layer) -> Image:
 	var container := project.layers_container
 	var hidden_before := {}
