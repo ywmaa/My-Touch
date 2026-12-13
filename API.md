@@ -1961,7 +1961,7 @@ selection_layer.to_paint layer=window; brush.stroke points="10,10 90,90"
 
 #### `shape.draw`
 
-Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds fill strokes. Returns the layer's name.
+Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds a shape stroke that keeps its corners (stroke_edit.select_points / transform_points move them later; Stroke Edit's Points mode drags them). Returns the layer's name.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

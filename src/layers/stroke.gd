@@ -1,7 +1,10 @@
 extends Resource
 class_name Stroke
 
-enum TYPE {CIRCLE, LINE, TEXTURE, GRADIANT, FILL} # Only append, saved projects store the index
+enum TYPE {CIRCLE, LINE, TEXTURE, GRADIANT, FILL, SHAPE} # Only append, saved projects store the index
+## SHAPE: a polygon from the selection tool's shapes, kept as its corners so they can be moved
+## later (Stroke Edit's points): points are the corners, color[0] the fill and color[1] the border
+## (transparent: none), size the border's width (inside the shape). Erase mode erases the polygon.
 enum MODE {DRAW, ERASE}
 enum GRADIENT_SHAPE {LINEAR, RADIAL, REFLECTED, CONIC, BOX} # Only append
 ## Gradients cover the whole layer, the canvas viewport clips them to the canvas size.
@@ -77,6 +80,17 @@ func _create_stroke_node() -> Node2D:
 		material.shader = bucket_fill_shader
 		sprite.material = material
 		return sprite
+	if type == TYPE.SHAPE:
+		var shape := Polygon2D.new()
+		shape.antialiased = true
+		var border := Line2D.new()
+		border.closed = true
+		border.joint_mode = Line2D.LINE_JOINT_SHARP
+		border.sharp_limit = 1000.0 # Mitered all the way: the border follows the corners
+		border.antialiased = true
+		border.use_parent_material = true # Erasing and clipping apply to it too
+		shape.add_child(border)
+		return shape
 	if type == TYPE.GRADIANT:
 		var polygon := Polygon2D.new()
 		polygon.polygon = PackedVector2Array([
@@ -224,6 +238,51 @@ func _get_clip_texture() -> ImageTexture:
 			_clip_texture = ImageTexture.create_from_image(image)
 	return _clip_texture
 
+## Makes this a shape: [param corners] in the stroke's space, filled with [param fill] and bordered
+## [param border_width] wide inside it with [param border] (transparent colors: no fill / border).
+func set_shape(corners : PackedVector2Array, fill : Color, border : Color, border_width : float) -> void:
+	type = TYPE.SHAPE
+	points = corners
+	color = PackedColorArray([fill, border])
+	size = border_width
+	queue_update()
+
+func update_shape():
+	var shape := stroke_node as Polygon2D
+	var border := shape.get_child(0) as Line2D
+	var erase := mode == MODE.ERASE
+	var fill : Color = color[0] if color.size() > 0 else Color.BLACK
+	var border_color : Color = color[1] if color.size() > 1 else Color(0, 0, 0, 0)
+	shape.visible = points.size() >= 3
+	shape.polygon = points
+	shape.color = Color.WHITE if erase else fill
+	border.visible = false
+	if !erase and size > 0.0 and border_color.a > 0.0 and points.size() >= 3:
+		# A line along the shape shrunk by half the width: its outer edge is the shape's
+		var inner := Geometry2D.offset_polygon(points, -size * 0.5, Geometry2D.JOIN_MITER)
+		if inner.size() == 1:
+			border.points = inner[0]
+			border.width = size
+			border.default_color = border_color
+			border.visible = true
+		else: # Too thin (or split) for the width: all border
+			shape.color = border_color
+	var material_kind := ("erase" if erase else "draw") + ("_clip" if is_clipped() and _get_clip_texture() else "")
+	if material_kind != _line_material_kind:
+		_line_material_kind = material_kind
+		match material_kind:
+			"draw": shape.material = null
+			"erase": shape.material = erase_material
+			_:
+				var clip_material := ShaderMaterial.new()
+				clip_material.shader = clip_erase_shader if erase else clip_draw_shader
+				clip_material.set_shader_parameter("clip_mask", _clip_texture)
+				clip_material.set_shader_parameter("clip_position", clip_position)
+				clip_material.set_shader_parameter("clip_size", Vector2(_clip_texture.get_size()))
+				shape.material = clip_material
+	elif shape.material is ShaderMaterial:
+		shape.material.set_shader_parameter("clip_position", clip_position)
+
 func update_fill():
 	var sprite := stroke_node as Sprite2D
 	if _fill_texture == null and !fill_mask_png.is_empty():
@@ -249,6 +308,9 @@ func update_fill():
 func update_line2D():
 	if type == TYPE.GRADIANT:
 		update_gradient()
+		return
+	if type == TYPE.SHAPE:
+		update_shape()
 		return
 	if type == TYPE.FILL:
 		update_fill()

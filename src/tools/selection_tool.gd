@@ -298,6 +298,8 @@ static func paint_shape(layer : base_layer, points : PackedVector2Array, becomes
 	for point in points:
 		bounds = bounds.expand(point)
 	var area := Rect2i(bounds.position.floor() - Vector2.ONE * 2.0, bounds.size.ceil() + Vector2.ONE * 4.0) # Room for the soft edge
+	if !layer.has_pixels():
+		return _add_vector_shape(layer, points, becomes, color1, color2, border_width)
 	var masks : Array = [] # [{mask, at, color, erase}], painted in order
 	if becomes in [E_BECOMES.FILL, E_BECOMES.FILL_AND_BORDER, E_BECOMES.ERASE]:
 		var filled : Dictionary = await project.selection.render_mask([_shape_node(points)], area)
@@ -321,24 +323,39 @@ static func paint_shape(layer : base_layer, points : PackedVector2Array, becomes
 	if masks.is_empty() or !is_instance_valid(layer) or layer.parent_project != project:
 		return false
 	var action_name : String = ["", "Fill Shape", "Border Shape", "Fill and Border Shape", "Erase Shape"][becomes]
-	if layer.has_pixels():
-		await layer.apply_masks(masks, action_name)
-		return true
-	# Vector strokes: fill strokes placed in the layer's space (it may not share the canvas's origin)
+	await layer.apply_masks(masks, action_name)
+	return true
+
+## On a vector brush layer: a shape stroke keeping its corners (Stroke Edit moves them later),
+## clipped to the current selection like brush strokes.
+static func _add_vector_shape(layer : base_layer, points : PackedVector2Array, becomes : E_BECOMES, color1 : Color, color2 : Color, border_width : float) -> bool:
+	var project := layer.parent_project
 	var to_layer : Transform2D = (layer.main_object as Node2D).get_global_transform().affine_inverse()
-	var new_strokes : Array[Stroke] = layer.strokes.duplicate()
-	for entry in masks:
-		var stroke := Stroke.new()
-		stroke.type = Stroke.TYPE.FILL
-		if entry.erase:
+	var none := Color(color1, 0.0)
+	var stroke := Stroke.new()
+	match becomes:
+		E_BECOMES.FILL: stroke.set_shape(to_layer * points, color1, none, 0.0)
+		E_BECOMES.BORDER: stroke.set_shape(to_layer * points, Color(color1, 0.0), color1, border_width)
+		E_BECOMES.FILL_AND_BORDER: stroke.set_shape(to_layer * points, color2, color1, border_width)
+		E_BECOMES.ERASE:
 			stroke.mode = Stroke.MODE.ERASE
-		stroke.set_fill(entry.mask, to_layer * Vector2(entry.at), entry.color, 0)
-		stroke.need_redraw = false
-		new_strokes.append(stroke)
+			stroke.set_shape(to_layer * points, Color.WHITE, none, 0.0)
+	var selection : PixelSelection = project.selection
+	if selection and selection.has_selection():
+		var selected_area := selection.get_bounds()
+		var mask : Image
+		if selected_area.has_area():
+			mask = selection.image.get_region(selected_area)
+			mask.convert(Image.FORMAT_L8)
+		else:
+			mask = Image.create(1, 1, false, Image.FORMAT_L8)
+		stroke.set_clip(mask, to_layer * Vector2(selected_area.position))
+	var new_strokes : Array[Stroke] = layer.strokes.duplicate()
+	new_strokes.append(stroke)
 	var history : ProjectHistory = project.history
-	history.create_action(action_name)
+	history.create_action(["", "Fill Shape", "Border Shape", "Fill and Border Shape", "Erase Shape"][becomes])
 	history.add_undo_property(layer, "strokes", layer.strokes.duplicate())
-	history.add_do_property(layer, "strokes", new_strokes) # Puts the strokes' nodes on the layer too
+	history.add_do_property(layer, "strokes", new_strokes) # Puts the stroke's node on the layer too
 	history.commit_action()
 	ProjectsManager.send_changed_signal()
 	return true

@@ -539,6 +539,14 @@ func stroke_at(pos : Vector2, on : base_layer = null) -> Stroke:
 	return null
 
 func _hits(stroke : Stroke, pos : Vector2, tolerance : float) -> bool:
+	if stroke.type == Stroke.TYPE.SHAPE: # Inside, or on its outline
+		if Geometry2D.is_point_in_polygon(pos, stroke.points):
+			return true
+		var outline := _closed(stroke.points)
+		for i in outline.size() - 1:
+			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, outline[i], outline[i + 1])) <= tolerance:
+				return true
+		return false
 	if stroke.type == Stroke.TYPE.FILL:
 		var local := Vector2i((pos - stroke.points[0]).floor())
 		if local.x < 0 or local.y < 0 or local.x >= stroke.fill_size.x or local.y >= stroke.fill_size.y:
@@ -573,9 +581,18 @@ func strokes_in(box : Rect2) -> Array[Stroke]:
 		return result
 	for stroke in layer.strokes:
 		if is_pickable(stroke) and box.intersects(stroke_bounds(stroke), true):
-			if stroke.type == Stroke.TYPE.FILL or stroke.points.size() == 1 or _polyline_touches(stroke.points, box):
+			var touched := _polyline_touches(_closed(stroke.points), box) or Geometry2D.is_point_in_polygon(box.get_center(), stroke.points) \
+					if stroke.type == Stroke.TYPE.SHAPE else _polyline_touches(stroke.points, box)
+			if stroke.type == Stroke.TYPE.FILL or stroke.points.size() == 1 or touched:
 				result.append(stroke)
 	return result
+
+## A shape's corners with the first again at the end: its outline as a polyline.
+static func _closed(points : PackedVector2Array) -> PackedVector2Array:
+	var outline := points.duplicate()
+	if !points.is_empty():
+		outline.append(points[0])
+	return outline
 
 static func _polyline_touches(points : PackedVector2Array, box : Rect2) -> bool:
 	for point in points:
@@ -597,6 +614,8 @@ static func stroke_bounds(stroke : Stroke) -> Rect2:
 	var bounds := Rect2(stroke.points[0], Vector2.ZERO)
 	for point in stroke.points:
 		bounds = bounds.expand(point)
+	if stroke.type == Stroke.TYPE.SHAPE: # (Its border is inside)
+		return bounds
 	return bounds.grow(stroke.size * 0.5)
 
 ## The box around the selection (empty with nothing selected).
@@ -756,8 +775,9 @@ func _draw_stroke_outline(image_view : CanvasItem, stroke : Stroke, color : Colo
 	if stroke.points.size() == 1:
 		image_view.draw_arc(stroke.points[0], maxf(stroke.size * 0.5, width * 2.0), 0.0, TAU, 24, color, width)
 		return
-	image_view.draw_polyline(stroke.points, Color(0, 0, 0, 0.5), width * 3.0)
-	image_view.draw_polyline(stroke.points, color, width)
+	var line := _closed(stroke.points) if stroke.type == Stroke.TYPE.SHAPE else stroke.points
+	image_view.draw_polyline(line, Color(0, 0, 0, 0.5), width * 3.0)
+	image_view.draw_polyline(line, color, width)
 
 # -----------------------------------------------------------------------
 #                    Points mode: reshaping the selected strokes
@@ -894,6 +914,8 @@ func _selected_stroke_at(pos : Vector2) -> Stroke:
 ## (segment -1: a single point.)
 static func closest_on_stroke(stroke : Stroke, pos : Vector2) -> Dictionary:
 	var points := stroke.points
+	if stroke.type == Stroke.TYPE.SHAPE:
+		points = _closed(points) # (The last segment closes it: a point inserted there goes at the end)
 	if points.size() < 2:
 		return {"segment": -1, "t": 0.0, "point": points[0] if !points.is_empty() else pos}
 	var best := {"segment": 0, "t": 0.0, "point": points[0]}
@@ -944,6 +966,14 @@ func _weights_around(arc : PackedFloat32Array, centers : PackedFloat32Array) -> 
 
 ## Weights for grabbing a stroke's line at a canvas position (the nearest point with no falloff).
 func _grab_weights(stroke : Stroke, pos : Vector2) -> PackedFloat32Array:
+	if stroke.type == Stroke.TYPE.SHAPE: # Grabbing a side moves its two corners
+		var side := closest_on_stroke(stroke, pos)
+		var weights := PackedFloat32Array()
+		weights.resize(stroke.points.size())
+		if side.segment >= 0:
+			weights[side.segment] = 1.0
+			weights[(side.segment + 1) % stroke.points.size()] = 1.0
+		return weights
 	var arc := arc_lengths(stroke.points)
 	var hit := closest_on_stroke(stroke, pos)
 	var at := 0.0
@@ -1017,11 +1047,12 @@ func insert_point(stroke : Stroke, pos : Vector2) -> int:
 	var index : int = hit.segment + 1
 	var points : PackedVector2Array = state.points
 	points.insert(index, hit.point)
+	var per_point := stroke.type != Stroke.TYPE.SHAPE # (A shape's colors are its fill and border)
 	var pressure : PackedFloat32Array = state.size_pressure
-	if pressure.size() > index:
+	if per_point and pressure.size() > index:
 		pressure.insert(index, lerpf(pressure[index - 1], pressure[index], hit.t))
 	var colors : PackedColorArray = state.color
-	if colors.size() > index:
+	if per_point and colors.size() > index:
 		colors.insert(index, colors[index - 1].lerp(colors[index], hit.t))
 	stroke.set_edit_state(state)
 	_record("Add Point", before)
@@ -1049,6 +1080,8 @@ static func without_points(state : Dictionary, drop : PackedInt32Array) -> Dicti
 			colors.append(old_colors[i])
 	result.points = points
 	result.size_pressure = pressure
+	if old_colors.size() != (state.points as PackedVector2Array).size(): # Not one per point (a shape's fill and border)
+		colors = old_colors
 	result.color = colors
 	return result
 
@@ -1061,7 +1094,7 @@ func delete_points() -> void:
 	var removed : Array = []
 	for stroke in selected_points:
 		var left : int = stroke.points.size() - (selected_points[stroke] as PackedInt32Array).size()
-		if left < 1 or (left < 2 and stroke.points.size() >= 2):
+		if left < 1 or (left < 2 and stroke.points.size() >= 2) or (left < 3 and stroke.type == Stroke.TYPE.SHAPE):
 			removed.append(stroke)
 		else:
 			before[stroke] = stroke.get_edit_state()
@@ -1154,7 +1187,7 @@ func _press_redraw(pos : Vector2) -> void:
 	var target := _selected_stroke_at(pos)
 	if target == null:
 		target = stroke_at(pos)
-	if target == null or !has_editable_points(target) or target.points.size() < 2:
+	if target == null or !has_editable_points(target) or target.points.size() < 2 or target.type == Stroke.TYPE.SHAPE:
 		return
 	if !selected.has(target):
 		_set_selection([target])
@@ -1302,7 +1335,7 @@ func _press_width(pos : Vector2) -> void:
 	var target := _selected_stroke_at(pos)
 	if target == null:
 		target = stroke_at(pos)
-	if target == null or !has_editable_points(target):
+	if target == null or !has_editable_points(target) or target.type == Stroke.TYPE.SHAPE: # (A shape's border is even)
 		return
 	if !selected.has(target):
 		_set_selection([target])

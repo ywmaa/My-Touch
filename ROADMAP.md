@@ -988,7 +988,12 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   undo step, soft edges, inside the current selection. Vector brush layers get fill strokes (an
   erasing one for Erase). Ctrl keeps the sides even (square, circle, regular triangle and
   hexagon); Shift too when painting. Command: `shape.draw`.
-  - ⬜ Later: editable vector shapes (move the corners after drawing).
+  - ✅ Editable vector shapes (2026-12-13): on vector brush layers a shape is a shape stroke
+    keeping its corners (fill, border inside it, fill and border, or erase; clipped to the
+    selection it was drawn in), not a filled mask. Stroke Edit's Points mode (N) moves its
+    corners, drags a side (its two corners), adds a corner on a side (Ctrl+click), deletes
+    corners (fewer than three: the shape goes) and smooths them; it moves, turns and scales like
+    other strokes and follows flips and turns of the canvas. Saved as before (a new stroke type).
 - ✅ **Straight lines** (done 2026-12-11): in the brush, not a tool of their own (decided
   2026-12-11), so lines have everything the brush has (texture, pressure, eraser, pigment mixing,
   vector or paint layers). Shift+click: a line from where the last stroke ended (on the same

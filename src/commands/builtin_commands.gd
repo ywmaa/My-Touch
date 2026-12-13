@@ -312,7 +312,7 @@ static func register_all(r):
 	r.register("selection.fill", "Fills the selection with a color on the active paint layer (or the given one).",
 		[MTCommand.param("color", "color", "fill color"), MTCommand.param("layer", "layer", "this paint layer instead of the active one", "")],
 		func(a): return await selection_paint(a, true, a.color)).with_examples(["selection.rect x=0 y=0 width=100 height=50; selection.fill color=#ffcc00"])
-	r.register("shape.draw", "Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds fill strokes. Returns the layer's name.",
+	r.register("shape.draw", "Paints a shape on the active paint layer (or the given one) as one undo step, as the selection tool does with Shape becomes: filled, bordered (inside the shape), filled and bordered, or erased. Stays inside the current selection, which doesn't change. On a vector brush layer it adds a shape stroke that keeps its corners (stroke_edit.select_points / transform_points move them later; Stroke Edit's Points mode drags them). Returns the layer's name.",
 		[MTCommand.param("kind", "enum", "the shape: one fitting the box (x, y, width, height), or polygon (points)", "rectangle", {"options": ["rectangle", "ellipse", "triangle", "diamond", "hexagon", "polygon"]}),
 		MTCommand.param("x", "float", "the box's left", 0.0), MTCommand.param("y", "float", "the box's top", 0.0),
 		MTCommand.param("width", "float", "the box's width", 0.0), MTCommand.param("height", "float", "the box's height", 0.0),
