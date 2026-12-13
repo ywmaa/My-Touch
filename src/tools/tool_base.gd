@@ -51,8 +51,20 @@ func owns_edit_keys() -> bool:
 	return false
 
 ## The tool's shortcut pressed while it's already the current tool (e.g. Stroke Edit: Points mode).
+## Its shortcut pressed again while it's the current tool (tools sharing a shortcut cycle through
+## their kinds here: selection shapes, brush presets...).
 func shortcut_repeated() -> void:
 	pass
+
+## A short message over the canvas (e.g. which kind a repeated shortcut switched to).
+func announce(text : String) -> void:
+	var label := ToolsManager.get_node_or_null("/root/Editor/MessageLabel")
+	if label:
+		label.show_message(text)
+
+## The next of [param count] options after [param current], wrapping around.
+static func next_option(current : int, count : int) -> int:
+	return (current + 1) % maxi(count, 1)
 
 func is_tool_disabled() -> bool:
 	return tool_disabled

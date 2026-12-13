@@ -1051,8 +1051,11 @@ setting, GPU drawing where it can be, undo through `project.history`, commands r
   1; drop any color on the panel to add it; swatches drag like any color; hover + Ctrl+C / Delete.
   "Effect" adds a Palette node with these colors to the active layer. Commands: `palette.list`,
   `palette.add`, `palette.remove`, `palette.set`, `palette.use` (scope=app|project).
-- ⬜ **Tools sharing a shortcut:** pressing it again cycles through them (e.g. the selection
-  shapes, or brush / pencil).
+- ✅ **Tools sharing a shortcut** (2026-12-13): a tool's shortcut pressed again (mouse over the
+  canvas) goes to its next kind, named in a message over the canvas: M the selection shapes
+  (rectangle ... lasso, magic wand), Shift+B the brush presets (Default, Wet Paint, a new built-in
+  Pencil, then the saved ones; built-in presets keep the two colors now), Shift+D the gradient
+  shapes, N the Stroke Edit modes (as before).
 
 Not taken: the addon's SpriteFrames and TileSet modes (Godot editor resources) and its CPU
 per-pixel drawing (our brushes run on the GPU).

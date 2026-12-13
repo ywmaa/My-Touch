@@ -194,7 +194,7 @@ Deletes a brush preset.
 
 #### `brush.preset_list`
 
-The brush presets: the built-in ones (Default, Wet Paint), then the saved ones.
+The brush presets: the built-in ones (Default, Wet Paint, Pencil), then the saved ones. Shift+B on the canvas while the brush is the tool goes to the next one.
 
 #### `brush.preset_load`
 
@@ -239,7 +239,7 @@ _accepts other parameters_
 | `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Smudge mixes what it drags the same way. Can be switched while painting (P key) |
 | `wetness` | float (0.0 to 1.0) |  | draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint) |
 | `smear_transparency` | bool |  | smudge and wet paint: transparency mixes as a color does (smudging drags empty canvas into paint and paint into empty space, wet paint thins over empty canvas); off, only paint mixes (smudge keeps each pixel's coverage, wet paint stays solid). Smudge and wet paint each keep their own, on for smudge and off for wet paint at first |
-| `preset` | enum: (choose a preset) / Default / Wet Paint |  | load a saved brush preset by name (see brush.preset_list) |
+| `preset` | enum: (choose a preset) / Default / Wet Paint / Pencil |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `brush.stroke`
 
@@ -498,7 +498,7 @@ _accepts other parameters_
 | `pigment_mixing` | bool |  | paint layers: the paint mixes with the paint under it as real paints do (blue over yellow makes green, not grey); thin strokes glaze. Smudge mixes what it drags the same way. Can be switched while painting (P key) |
 | `wetness` | float (0.0 to 1.0) |  | draw on paint layers: how wet the paint is (0 dry; higher picks up the paint it passes over and mixes it into the brush's own, like wet paint) |
 | `smear_transparency` | bool |  | smudge and wet paint: transparency mixes as a color does (smudging drags empty canvas into paint and paint into empty space, wet paint thins over empty canvas); off, only paint mixes (smudge keeps each pixel's coverage, wet paint stays solid). Smudge and wet paint each keep their own, on for smudge and off for wet paint at first |
-| `preset` | enum: (choose a preset) / Default / Wet Paint |  | load a saved brush preset by name (see brush.preset_list) |
+| `preset` | enum: (choose a preset) / Default / Wet Paint / Pencil |  | load a saved brush preset by name (see brush.preset_list) |
 
 #### `draw.switch_color`
 

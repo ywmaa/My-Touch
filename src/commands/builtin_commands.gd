@@ -458,7 +458,7 @@ static func register_all(r):
 		func(a): return a.name if find_tool("brush").load_preset(a.name) else MTCommand.fail("No preset \"%s\" (see brush.preset_list)" % a.name))
 	r.register("brush.preset_delete", "Deletes a brush preset.", [MTCommand.param("name", "string", "preset name")],
 		func(a): return a.name if find_tool("brush").delete_preset(a.name) else MTCommand.fail("No preset \"%s\"" % a.name))
-	r.register("brush.preset_list", "The brush presets: the built-in ones (Default, Wet Paint), then the saved ones.", [], func(_a): return Array(find_tool("brush").get_preset_names()))
+	r.register("brush.preset_list", "The brush presets: the built-in ones (Default, Wet Paint, Pencil), then the saved ones. Shift+B on the canvas while the brush is the tool goes to the next one.", [], func(_a): return Array(find_tool("brush").get_preset_names()))
 	r.register("brush.clone_source", "Sets where the clone brush (brush.set brush_type=Clone) copies from, like Ctrl+click.",
 		[MTCommand.param("x", "float", "canvas x"), MTCommand.param("y", "float", "canvas y")],
 		func(a): find_tool("brush").set_clone_source(Vector2(a.x, a.y)); return true) \

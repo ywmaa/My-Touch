@@ -141,6 +141,14 @@ func _mode() -> PixelSelection.MODE:
 	if alt: return PixelSelection.MODE.SUBTRACT
 	return mode
 
+## M again: the next shape (rectangle, ellipse... lasso, magic wand).
+func shortcut_repeated() -> void:
+	if tool_active:
+		return
+	shape = next_option(shape, E_SHAPE.size()) as E_SHAPE
+	changed.emit()
+	announce("Selection: " + E_SHAPE.keys()[shape].capitalize())
+
 func shortcut_pressed():
 	if Input.is_action_just_pressed("selection") and !Input.is_key_pressed(KEY_SHIFT) and !Input.is_key_pressed(KEY_CTRL) and !Input.is_key_pressed(KEY_ALT):
 		ToolsManager.assign_tool(tool_name, ToolsManager.TOOLS.find(self))

@@ -751,6 +751,8 @@ const PRESET_PROPERTIES := ["brush_type", "brush_shape", "brushsize", "hardness"
 const BUILTIN_PRESETS := {
 	"Default": {}, # Every preset setting as a new brush tool has it (see _builtin_preset)
 	"Wet Paint": {brush_type = E_BRUSH_TYPE.BRUSH_DRAW, pigment_mixing = true, wetness = 0.8},
+	"Pencil": {brush_type = E_BRUSH_TYPE.BRUSH_DRAW, brush_shape = E_BRUSH_SHAPE.BRUSH_CIRCLE, brushsize = 4.0, hardness = 1.0,
+		opacity = 1.0, flow = 1.0, pigment_mixing = false, wetness = 0.0},
 }
 
 ## A built-in preset's settings. "Default": all of them, as a new tool of this kind starts.
@@ -760,7 +762,8 @@ func _builtin_preset(preset_name : String) -> Dictionary:
 	var fresh = get_script().new()
 	var values := {}
 	for property in PRESET_PROPERTIES:
-		values[property] = fresh.get(property)
+		if !property.begins_with("drawing_color"): # The colors stay (built-in presets aren't about colors)
+			values[property] = fresh.get(property)
 	if fresh is RefCounted:
 		fresh = null
 	elif fresh is Object:
@@ -795,6 +798,17 @@ static func _load_presets() -> ConfigFile:
 	var config := ConfigFile.new()
 	config.load(PRESETS_PATH)
 	return config
+
+## Shift+B again: the next preset (Default, Wet Paint, Pencil, then the saved ones).
+func shortcut_repeated() -> void:
+	if tool_active:
+		return
+	var names := get_preset_names()
+	if names.is_empty():
+		return
+	var next := names[next_option(names.find(_current_preset), names.size())]
+	load_preset(next)
+	announce("Brush: " + next)
 
 func get_preset_names() -> PackedStringArray:
 	var names := _load_presets().get_sections()

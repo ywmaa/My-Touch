@@ -178,6 +178,13 @@ static func _erases(layer : base_layer) -> bool:
 	return layer is gradient_layer and (layer as gradient_layer).mode == gradient_layer.MODE.ERASE
 
 
+## Shift+D again: the next shape (linear, radial, reflected, conic, box).
+func shortcut_repeated() -> void:
+	if tool_active:
+		return
+	shape = next_option(shape, E_SHAPE.size()) as E_SHAPE
+	announce("Gradient: " + E_SHAPE.keys()[shape].capitalize())
+
 # Polled every frame, like the brush, so it works even when no layer is selected yet.
 func shortcut_pressed():
 	if ToolsManager.current_tool != self:
