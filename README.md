@@ -3,7 +3,7 @@
 A painting and photo editing app for Linux, Windows, macOS, Android and the Web, made with
 [Godot Engine](https://godotengine.org).
 
-**Version 0.5** · Godot 4.8 · [Roadmap](ROADMAP.md) · [Trello board](https://trello.com/b/ATaLIaII/my-touch) · [Scripting API](API.md)
+**Version 0.5.1** · Godot 4.8 · [Roadmap](ROADMAP.md) · [Trello board](https://trello.com/b/ATaLIaII/my-touch) · [Scripting API](API.md)
 
 ## Features
 
