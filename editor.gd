@@ -215,6 +215,7 @@ func _ready():
 	add_child(BusyIndicator.new()) # "Filling…" by the pointer while slow work runs
 	timelapse = Timelapse.new() # Records the current project's timelapse as it's worked on
 	timelapse.name = "Timelapse"
+	WebVideo.setup() # Browsers: starts checking whether they can make MP4s
 	add_child(timelapse)
 	ProjectsManager.project_switched.connect(_on_project_switched)
 	

@@ -1122,7 +1122,12 @@ per-pixel drawing (our brushes run on the GPU).
     added to Android exports by the addon). RGB to YUV 4:2:0 in Java into the encoder's own image
     layout, held frames queued again without converting. Android exports use Gradle builds
     (Godot 4.8's build template, installed in CI with `--install-android-build-template`).
-  - ⬜ MP4 on the Web through WebCodecs; a GIF / animated WebP option.
+  - ✅ (2026-12-18) MP4 in browsers through WebCodecs (`WebVideo`): the frames' WebP files go to
+    the browser as they are, drawn over the background and fitted on a canvas, encoded as H.264
+    (Baseline first: no B-frames), written by a small MP4 writer in JS (index first, like
+    faststart). Checked in Chromium (Brave, headless): the file decodes cleanly in ffmpeg. Not run
+    inside a Web build of the app yet.
+  - ⬜ A GIF / animated WebP option.
 - ✅ **Share the timelapse** (2026-12-18, `MTShare`, the share dialog after an export):
   - Android: the video is made in the app's folder (no file picker), copied into the gallery
     (Movies/My Touch, Android 10+), and Share... opens the system share sheet (the plugin's own

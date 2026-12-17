@@ -9,7 +9,7 @@ extends RefCounted
 ## Formats: MP4 (H.264) through ffmpeg on computers where it's installed (raw frames piped in) or
 ## MediaCodec on Android (the My Touch Android plugin, see MTShare),
 ## and an MJPEG AVI written here, which works everywhere (VLC, mpv and most desktop players open
-## it; social sites want the MP4). The browser's WebCodecs comes later.
+## it; social sites want the MP4), and in browsers through WebCodecs (WebVideo).
 ## The work runs on a thread (where there are threads) and writes a temporary file, copied to the
 ## destination at the end (so Android's picked files and downloads on the Web work the same).
 ## Usage: var export := TimelapseExport.new(project, options); var result := await export.run()
@@ -89,11 +89,14 @@ static func best_format() -> String:
 	return FORMAT_MP4 if mp4_encoder() != "" else FORMAT_AVI
 
 ## What makes MP4s here: "mediacodec" (Android, through the My Touch Android plugin), ffmpeg's
+## (in browsers) "webcodecs" (see WebVideo),
 ## encoder on computers (see ffmpeg_encoder), or "" (none: AVI only).
 static func mp4_encoder() -> String:
 	var plugin := MTShare.android()
 	if plugin and plugin.canEncodeVideo():
 		return "mediacodec"
+	if WebVideo.supported():
+		return "webcodecs"
 	return ffmpeg_encoder()
 
 static var _ffmpeg_encoder = null
@@ -166,10 +169,15 @@ func run() -> Dictionary:
 		_size = (_size / 2) * 2
 	_temp_path = OS.get_user_data_dir().path_join("timelapse_export." + _format)
 	DirAccess.remove_absolute(_temp_path)
-	var error := _begin()
-	if error != "":
-		return {"ok": false, "error": error}
-	if Thread.is_main_thread() and BackgroundSaver.available():
+	if _encoder == "webcodecs":
+		await _run_web()
+	else:
+		var error := _begin()
+		if error != "":
+			return {"ok": false, "error": error}
+	if _encoder == "webcodecs":
+		pass # Done above
+	elif Thread.is_main_thread() and BackgroundSaver.available():
 		_thread = Thread.new()
 		_thread.start(_work)
 		while !_thread_done():
@@ -312,6 +320,47 @@ func _finish() -> void:
 	_mutex.lock()
 	_progress = 1.0
 	_mutex.unlock()
+
+# -----------------------------------------------------------------------
+#   MP4 in the browser (WebVideo): the frames' WebP files go to the browser as they are
+# -----------------------------------------------------------------------
+
+func _run_web() -> void:
+	var web := WebVideo.api()
+	var bitrate := maxi(2000000, int(_size.x * _size.y * int(_options.fps) * 0.15))
+	web.begin(_size.x, _size.y, int(_options.fps), bitrate, "#" + Color(_options.background).to_html(false))
+	var state := func() -> String: return str(JavaScriptBridge.eval("mtWebVideo.state", true))
+	for item in _plan:
+		var bytes := FileAccess.get_file_as_bytes(_folder.path_join(str(item[0]) + Timelapse.EXTENSION))
+		if bytes.is_empty():
+			_error = "Could not read timelapse frame %d" % item[0]
+			break
+		web.addFrame(Marshalls.raw_to_base64(bytes), item[1])
+		# A few frames ahead at most (each waits in the browser's memory)
+		while int(JavaScriptBridge.eval("mtWebVideo.pending", true)) > 2 and state.call() == "running" and !_is_cancelled():
+			_progress = float(int(JavaScriptBridge.eval("mtWebVideo.done", true))) / _total_frames
+			await Engine.get_main_loop().process_frame
+		if _is_cancelled() or state.call() != "running":
+			break
+	if _error == "" and !_is_cancelled() and state.call() == "running":
+		web.finish()
+		while state.call() == "running" and !_is_cancelled():
+			_progress = float(int(JavaScriptBridge.eval("mtWebVideo.done", true))) / _total_frames
+			await Engine.get_main_loop().process_frame
+	if _is_cancelled() or _error != "":
+		web.cancel()
+		return
+	if state.call() != "done":
+		_error = "The browser could not make the video: " + str(JavaScriptBridge.eval("mtWebVideo.error", true))
+		return
+	var file := FileAccess.open(_temp_path, FileAccess.WRITE)
+	if file == null:
+		_error = "Could not write %s" % _temp_path
+		return
+	file.store_buffer(Marshalls.base64_to_raw(str(JavaScriptBridge.eval("mtWebVideo.resultBase64", true))))
+	file.close()
+	JavaScriptBridge.eval("mtWebVideo.resultBase64 = ''", true)
+	_progress = 1.0
 
 # -----------------------------------------------------------------------
 #   MP4: raw frames into ffmpeg
