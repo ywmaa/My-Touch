@@ -1104,7 +1104,7 @@ per-pixel drawing (our brushes run on the GPU).
     is scaled in one bilinear step).
 - 🚧 **Export timelapse video** (`TimelapseExport`, File > Export Timelapse Video...,
   `timelapse.export`):
-  - ✅ (2026-12-17) Options: length (every frame once, or 10 / 15 / 30 / 60 s: frames skipped or
+  - ✅ (2026-12-17) Options: length (every frame once, or 10 / 15 / 30 / 60 s, or custom seconds: frames skipped or
     held evenly to fit), frame rate (24 / 30 / 60), size (as recorded or a smaller long side),
     background color (behind transparent parts), a hold on the finished picture at the end,
     optionally the finished picture first. Frames of a canvas resized since are fitted into the
@@ -1117,11 +1117,20 @@ per-pixel drawing (our brushes run on the GPU).
     raw frames piped in (`libx264`, else `libopenh264` / `h264_mf` / `mpeg4`), even sides.
   - ✅ (2026-12-17) MJPEG AVI written in GDScript (RIFF with an idx1 index), everywhere: the
     fallback without ffmpeg, downloaded on the Web.
-  - ⬜ MP4 on Android through MediaCodec (a plugin) and on the Web through WebCodecs (or
-    MediaRecorder's WebM); a GIF / animated WebP option.
-- ⬜ **Share the timelapse:** on Android, the system share sheet (an intent with the video, via a
-  plugin); on the Web, `navigator.share` with the file where supported; on desktop, the exported
-  file revealed in the file manager plus quick links that open the sites' upload pages.
+  - ✅ (2026-12-18) MP4 on Android through MediaCodec: the My Touch Android plugin
+    (`android/mytouch_plugin`, Java, Godot Android plugin v2; its AAR in `addons/mytouch_android/bin`,
+    added to Android exports by the addon). RGB to YUV 4:2:0 in Java into the encoder's own image
+    layout, held frames queued again without converting. Android exports use Gradle builds
+    (Godot 4.8's build template, installed in CI with `--install-android-build-template`).
+  - ⬜ MP4 on the Web through WebCodecs; a GIF / animated WebP option.
+- ✅ **Share the timelapse** (2026-12-18, `MTShare`, the share dialog after an export):
+  - Android: the video is made in the app's folder (no file picker), copied into the gallery
+    (Movies/My Touch, Android 10+), and Share... opens the system share sheet (the plugin's own
+    FileProvider).
+  - Web: downloaded, and Share... uses `navigator.share` with the file where the browser has it.
+  - Computers: Show in folder, Open, and links to the sites' upload pages (YouTube, TikTok,
+    Instagram, X, Facebook, Reddit, Bluesky).
+  - Later: try the share sheet on the phone (built and checked in the APK, not run yet).
 
 ### Animation
 - ⬜ **Animation system:** any property can be keyframed, like Blender or Godot: layer settings,

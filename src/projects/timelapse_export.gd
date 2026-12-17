@@ -6,10 +6,10 @@ extends RefCounted
 ## length asked for, the finished picture held at the end and, if asked, shown first. Each one is
 ## drawn over a background color (frames keep their transparency) and fitted into the size of the
 ## finished picture (earlier frames of a canvas resized since get bars).
-## Formats: MP4 (H.264) through ffmpeg on computers where it's installed (raw frames piped in),
+## Formats: MP4 (H.264) through ffmpeg on computers where it's installed (raw frames piped in) or
+## MediaCodec on Android (the My Touch Android plugin, see MTShare),
 ## and an MJPEG AVI written here, which works everywhere (VLC, mpv and most desktop players open
-## it; social sites want the MP4). Android's MediaCodec and the browser's
-## WebCodecs come later.
+## it; social sites want the MP4). The browser's WebCodecs comes later.
 ## The work runs on a thread (where there are threads) and writes a temporary file, copied to the
 ## destination at the end (so Android's picked files and downloads on the Web work the same).
 ## Usage: var export := TimelapseExport.new(project, options); var result := await export.run()
@@ -86,7 +86,15 @@ func _is_cancelled() -> bool:
 
 ## Which format "auto" gives here: MP4 where ffmpeg can make one, else AVI.
 static func best_format() -> String:
-	return FORMAT_MP4 if ffmpeg_encoder() != "" else FORMAT_AVI
+	return FORMAT_MP4 if mp4_encoder() != "" else FORMAT_AVI
+
+## What makes MP4s here: "mediacodec" (Android, through the My Touch Android plugin), ffmpeg's
+## encoder on computers (see ffmpeg_encoder), or "" (none: AVI only).
+static func mp4_encoder() -> String:
+	var plugin := MTShare.android()
+	if plugin and plugin.canEncodeVideo():
+		return "mediacodec"
+	return ffmpeg_encoder()
 
 static var _ffmpeg_encoder = null
 ## The H.264 (or at least MPEG-4) encoder the installed ffmpeg has, "" without ffmpeg (or not on a
@@ -139,9 +147,9 @@ func run() -> Dictionary:
 	if _format == FORMAT_AUTO:
 		_format = best_format()
 	if _format == FORMAT_MP4:
-		_encoder = ffmpeg_encoder()
+		_encoder = mp4_encoder()
 		if _encoder == "":
-			return {"ok": false, "error": "MP4 needs ffmpeg (install it, or export as AVI)"}
+			return {"ok": false, "error": "MP4 needs ffmpeg on computers, or the app's Android plugin (export as AVI instead)"}
 	elif _format == FORMAT_AVI:
 		_encoder = "mjpeg"
 	else:
@@ -182,7 +190,7 @@ func run() -> Dictionary:
 	var path := str(_options.path)
 	if path == "":
 		path = _temp_path
-	elif MTStorage.is_web():
+	elif MTStorage.is_web() and !path.begins_with("user://"): # A file name: downloaded
 		MTStorage.web_download(FileAccess.get_file_as_bytes(_temp_path), path.get_file())
 		DirAccess.remove_absolute(_temp_path)
 	else:
@@ -224,6 +232,16 @@ func _write_item(item : Array) -> void:
 		bytes = _encode(_fit(image))
 		if index == _frame_count:
 			_last_bytes = bytes
+	if _encoder == "mediacodec": # Held frames: converted once, queued again in Java
+		var error : String = MTShare.android().videoAddFrame(bytes, item[1])
+		if error != "":
+			_error = error
+			return
+		_written += item[1]
+		_mutex.lock()
+		_progress = float(_written) / _total_frames
+		_mutex.unlock()
+		return
 	for i in item[1]:
 		_write_frame(bytes)
 		if _error != "":
@@ -266,6 +284,9 @@ func _encode(image : Image) -> PackedByteArray:
 	return image.get_data() # Raw RGB for ffmpeg
 
 func _begin() -> String:
+	if _encoder == "mediacodec":
+		# About 0.15 bits a pixel, at least 2 Mbit/s: clean strokes, small files
+		return MTShare.android().videoBegin(_temp_path, _size.x, _size.y, int(_options.fps), maxi(2000000, int(_size.x * _size.y * int(_options.fps) * 0.15)))
 	if _format == FORMAT_MP4:
 		return _ffmpeg_begin()
 	return _avi_begin()
@@ -279,7 +300,12 @@ func _write_frame(bytes : PackedByteArray) -> void:
 		_avi_write(bytes)
 
 func _finish() -> void:
-	if _format == FORMAT_MP4:
+	if _encoder == "mediacodec":
+		if _error != "" or _is_cancelled():
+			MTShare.android().videoRelease()
+		else:
+			_error = MTShare.android().videoFinish()
+	elif _format == FORMAT_MP4:
 		_ffmpeg_finish()
 	else:
 		_avi_finish()

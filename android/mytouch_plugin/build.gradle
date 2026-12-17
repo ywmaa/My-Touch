@@ -1,0 +1,33 @@
+plugins {
+    // The same Android Gradle plugin as Godot 4.8's build template (android/build/config.gradle)
+    id 'com.android.library' version '8.13.2'
+}
+
+android {
+    namespace 'com.ywmaa.mytouch.plugin'
+    compileSdk 36
+    defaultConfig {
+        minSdk 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Both come with the app: Godot's own library, and androidx.core (for FileProvider)
+    compileOnly 'org.godotengine:godot:4.8.0.stable'
+    compileOnly 'androidx.core:core:1.13.1'
+}
+
+// The AAR next to the Godot addon that loads it
+tasks.register('copyAarToAddon', Copy) {
+    from(layout.buildDirectory.dir('outputs/aar'))
+    include '*-release.aar'
+    into '../../addons/mytouch_android/bin'
+    rename { 'mytouch-android.aar' }
+}
+afterEvaluate {
+    tasks.named('assembleRelease').configure { finalizedBy 'copyAarToAddon' }
+}

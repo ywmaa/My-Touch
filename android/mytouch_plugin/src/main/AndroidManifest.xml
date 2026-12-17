@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Godot finds v2 plugins by this entry: org.godotengine.plugin.v2.<plugin name> -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.MyTouchAndroid"
+            android:value="com.ywmaa.mytouch.plugin.MyTouchAndroid" />
+        <!-- Lets the share sheet's apps read the files the app shares (exported videos) -->
+        <provider
+            android:name="com.ywmaa.mytouch.plugin.MyTouchFileProvider"
+            android:authorities="${applicationId}.mytouch.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/mytouch_file_paths" />
+        </provider>
+    </application>
+</manifest>

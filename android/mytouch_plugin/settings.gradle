@@ -1,0 +1,17 @@
+// The My Touch Android plugin (Godot Android plugin v2): MP4 encoding with MediaCodec, saving to the
+// gallery and the system share sheet. Build: ./gradlew assembleRelease (see README.md); the AAR goes
+// to addons/mytouch_android/bin/.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "mytouch-android"

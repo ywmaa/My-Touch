@@ -14,6 +14,9 @@ const FPS_CHOICES := [24, 30, 60]
 const SIZES := [1080, 720, 480]
 
 var _length : OptionButton
+## Seconds for the "Custom" length, and its row's label (both shown only with Custom).
+var _custom_length : SpinBox
+var _custom_label : Label
 var _fps : OptionButton
 var _size : OptionButton
 var _sizes : Array = [] # The long side of each size item (0: as recorded)
@@ -63,6 +66,17 @@ func _init() -> void:
 	_length = _option_row(grid, "Length:")
 	for seconds in LENGTHS:
 		_length.add_item("Every frame" if seconds == 0.0 else "%d seconds" % seconds)
+	_length.add_item("Custom")
+	_add_label(grid, "Seconds:")
+	_custom_label = grid.get_child(grid.get_child_count() - 1)
+	_custom_length = SpinBox.new()
+	_custom_length.min_value = 1
+	_custom_length.max_value = 1800
+	_custom_length.step = 0.5
+	_custom_length.value = 20
+	_custom_length.suffix = " s"
+	_custom_length.select_all_on_focus = true
+	grid.add_child(_custom_length)
 	_fps = _option_row(grid, "Frame rate:")
 	for fps in FPS_CHOICES:
 		_fps.add_item("%d fps" % fps)
@@ -105,6 +119,7 @@ func _init() -> void:
 	for option in [_length, _fps, _finished_first]:
 		option.connect("item_selected" if option is OptionButton else "toggled", func(_v): _options_changed())
 	_hold_end.value_changed.connect(func(_v): _options_changed())
+	_custom_length.value_changed.connect(func(_v): _options_changed())
 	popup_hide.connect(func(): if !_answered: _finish(false)) # Clicked outside: cancel
 
 func _build_preview() -> void:
@@ -208,13 +223,14 @@ func ask(project : Project) -> Dictionary:
 			_size.add_item("%d px long side" % side)
 	_format.clear()
 	_formats = []
-	if TimelapseExport.ffmpeg_encoder() != "":
+	if TimelapseExport.mp4_encoder() != "":
 		_formats.append(TimelapseExport.FORMAT_MP4)
 		_format.add_item("MP4 (H.264, for sharing)")
 	_formats.append(TimelapseExport.FORMAT_AVI)
 	_format.add_item("AVI (MJPEG)")
 	# The last choices
 	_length.selected = _last.get("length", 0)
+	_custom_length.value = _last.get("custom_length", 20.0)
 	_fps.selected = _last.get("fps", 1)
 	_size.selected = mini(_last.get("size", 0), _size.item_count - 1)
 	_background.color = _last.get("background", Color.WHITE)
@@ -227,9 +243,20 @@ func ask(project : Project) -> Dictionary:
 	var result : Dictionary = await answered
 	return result
 
+## Seconds the drawing part lasts: the chosen length, the custom seconds, 0 for every frame.
+func _duration() -> float:
+	if _length.selected >= LENGTHS.size():
+		return _custom_length.value
+	return LENGTHS[_length.selected]
+
 func _options_changed() -> void:
+	var custom := _length.selected >= LENGTHS.size()
+	_custom_label.visible = custom
+	_custom_length.visible = custom
+	if is_inside_tree() and visible: # The dialog fits its rows
+		reset_size()
 	var fps : int = FPS_CHOICES[_fps.selected]
-	_plan = TimelapseExport.plan(_frame_count, fps, LENGTHS[_length.selected], _hold_end.value,
+	_plan = TimelapseExport.plan(_frame_count, fps, _duration(), _hold_end.value,
 		1.0 if _finished_first.button_pressed else 0.0)
 	_plan_starts = PackedInt32Array()
 	_plan_total = 0
@@ -242,7 +269,7 @@ func _options_changed() -> void:
 	_shown_frame = -1 # The same moment may be another frame now
 	if _project:
 		_show_output_frame(frame)
-	var drawing : float = LENGTHS[_length.selected] if LENGTHS[_length.selected] > 0.0 else float(_frame_count) / fps
+	var drawing : float = _duration() if _duration() > 0.0 else float(_frame_count) / fps
 	var total : float = drawing + _hold_end.value + (1.0 if _finished_first.button_pressed else 0.0)
 	_length_info.text = "The video lasts %.1f seconds" % total
 
@@ -251,11 +278,12 @@ func _finish(ok : bool) -> void:
 		return
 	_answered = true
 	_hold_end.apply() # A value still being typed counts
-	_last = {"length": _length.selected, "fps": _fps.selected, "size": _size.selected,
+	_custom_length.apply()
+	_last = {"length": _length.selected, "custom_length": _custom_length.value, "fps": _fps.selected, "size": _size.selected,
 		"background": _background.color, "hold_end": _hold_end.value,
 		"finished_first": _finished_first.button_pressed, "format": _formats[_format.selected]}
 	answered.emit({"ok": ok, "format": _formats[_format.selected], "fps": FPS_CHOICES[_fps.selected],
-		"duration": LENGTHS[_length.selected], "hold_end": _hold_end.value,
+		"duration": _duration(), "hold_end": _hold_end.value,
 		"finished_first": 1.0 if _finished_first.button_pressed else 0.0,
 		"size": _sizes[_size.selected], "background": _background.color})
 	hide()

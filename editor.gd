@@ -837,8 +837,13 @@ func export_timelapse_video() -> void:
 	if !options.ok or !is_instance_valid(project):
 		return
 	var extension : String = options.format
-	if MTStorage.is_web(): # Browsers can't pick a save location, download it
-		options.path = get_export_file_name(extension)
+	# Phones and browsers: made in the app's folder (kept to share it), then saved to the gallery or
+	# downloaded. Computers: saved where the user picks.
+	var keep_in_app := MTStorage.is_web() or MTStorage.is_android()
+	if keep_in_app:
+		MTStorage.clear_dir(TIMELAPSE_EXPORTS) # Only the last export is kept
+		DirAccess.make_dir_recursive_absolute(TIMELAPSE_EXPORTS)
+		options.path = TIMELAPSE_EXPORTS.path_join(get_export_file_name(extension))
 	else:
 		var file_dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
 		file_dialog.min_size = Vector2(500, 500)
@@ -858,10 +863,24 @@ func export_timelapse_video() -> void:
 	var progress := _timelapse_progress_popup(export)
 	var result : Dictionary = await export.run()
 	progress.queue_free()
-	if result.ok:
-		$MessageLabel.show_message("Timelapse video saved: %s (%.1f s)" % [MTStorage.display_path(result.path), result.seconds])
-	else:
+	if !result.ok:
 		$MessageLabel.show_message("Timelapse video not made: " + result.error)
+		return
+	var mime := "video/mp4" if extension == TimelapseExport.FORMAT_MP4 else "video/x-msvideo"
+	var note := ""
+	if MTStorage.is_android():
+		note = "Saved in the gallery (Movies/My Touch)" if MTShare.save_video_to_gallery(result.path, result.path.get_file(), mime) != "" \
+			else "Not saved in the gallery (Android 10 or newer is needed): use Share to keep it"
+	elif MTStorage.is_web():
+		MTStorage.web_download(FileAccess.get_file_as_bytes(result.path), result.path.get_file())
+		note = "Downloaded"
+	var share_dialog := preload("res://UI/windows/share_dialog/share_dialog.gd").new()
+	add_child(share_dialog)
+	share_dialog.show_file("Timelapse video ready", result.path, mime,
+		"%s · %d × %d · %.1f s" % [result.path.get_file(), result.width, result.height, result.seconds], note)
+
+## Where phones and browsers make timelapse videos (the last one is kept, to share it).
+const TIMELAPSE_EXPORTS := "user://timelapse_exports"
 
 ## A small window with the export's progress and a Cancel button, updated every frame.
 func _timelapse_progress_popup(export : TimelapseExport) -> PopupPanel:

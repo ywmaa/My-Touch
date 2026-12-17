@@ -51,7 +51,7 @@ jobs:
     # v2 tried to install the removed "tools" package. Godot needs apksigner from build-tools.
     uses: android-actions/setup-android@v4
     with:
-      packages: 'platform-tools build-tools;35.0.0'
+      packages: 'platform-tools build-tools;35.0.0 build-tools;36.1.0 platforms;android-36' # (36: the Gradle build of Godot 4.8's template)
 
   - name: Download + Authorize Godot
     run: |
@@ -68,6 +68,7 @@ jobs:
 
        [resource]
        export/android/android_sdk_path = "/usr/local/lib/android/sdk"
+       export/android/java_sdk_path = "${{ steps.setup-java.outputs.path }}"
        EOT
        
   - name: Download Export Templates
@@ -126,7 +127,9 @@ jobs:
   - name: Export Android
     run: |
      mkdir -p ./exports
-     ./godot --headless --path ./ --export-release "Android" ./exports/${{ env.PROJECT_NAME }}.apk
+     # Gradle build (the My Touch Android plugin, addons/mytouch_android): android/build isn't in
+     # git, --install-android-build-template puts the export templates' one there first.
+     ./godot --headless --path ./ --install-android-build-template --export-release "Android" ./exports/${{ env.PROJECT_NAME }}.apk
      # Fails the build if the APK came out unsigned or broken (apksigner exits with an error then;
      # Android wouldn't install it). Its output (schemes, signer) is kept in the log.
      APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
