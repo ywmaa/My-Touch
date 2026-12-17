@@ -983,8 +983,8 @@ Canvas:
 
 ## Phase 10: ideas from the Sprite Painter addon
 
-The addon was removed; what we didn't have is kept in `reference/sprite_painter/` (MIT, read it
-for the ideas and math, see its README). Build each the My Touch way: a `ToolBase` tool or a layer
+Ideas taken from the Sprite Painter addon (MIT; the addon and the reference copy of it were removed
+once they were all built). Build each the My Touch way: a `ToolBase` tool or a layer
 setting, GPU drawing where it can be, undo through `project.history`, commands registered.
 
 - ✅ **Shapes** (done 2026-12-11): not a tool of their own, the selection
