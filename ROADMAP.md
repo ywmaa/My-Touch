@@ -1111,6 +1111,8 @@ per-pixel drawing (our brushes run on the GPU).
     finished picture's proportions (bars in the background color). Runs on a thread with a
     progress bar and Cancel (a frame per app frame where there are no threads); the dialog keeps
     the last choices.
+    A preview at the top of the dialog plays the video as it will be (same frames, rate, holds,
+    background), with play / pause and a scrubber; it follows the options as they change.
   - ✅ (2026-12-17) MP4 (H.264, yuv420p, faststart) on computers through ffmpeg when installed:
     raw frames piped in (`libx264`, else `libopenh264` / `h264_mf` / `mpeg4`), even sides.
   - ✅ (2026-12-17) MJPEG AVI written in GDScript (RIFF with an idx1 index), everywhere: the
