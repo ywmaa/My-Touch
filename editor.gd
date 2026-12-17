@@ -16,6 +16,8 @@ var need_update : bool = false
 ## So exports, thumbnails, fills and the color picker, which all read app_render, never see them.
 ## It only renders while the project shows a reference layer; else the view shows app_render.
 var view_render : SubViewport
+## Records the current project's timelapse (see Timelapse).
+var timelapse : Timelapse
 
 func _setup_view_render() -> void:
 	# (Neither draws the layers under post-process layers: those show them, see post_process_layer)
@@ -73,6 +75,9 @@ const MENU = [
 	{ menu="File/Save all...", command="save_all_projects", config="project_tabs" }, # Only with several projects open
 	{ menu="File/Pack Project as ZIP...", command="pack_project" }, # One zip with the project's data, to move or share it
 	{ menu="File/Auto Save", command="toggle_auto_save", checked="auto_save_on" }, # Preferences' "Save every change"
+	{ menu="File/-" },
+	{ menu="File/Record Timelapse", command="toggle_record_timelapse", checked="timelapse_recording" }, # This project's (see Timelapse)
+	{ menu="File/Delete Timelapse...", command="delete_timelapse" },
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },
 	{ menu="File/-" },
@@ -207,6 +212,9 @@ func _process(_delta):
 func _ready():
 	_setup_view_render()
 	add_child(BusyIndicator.new()) # "Filling…" by the pointer while slow work runs
+	timelapse = Timelapse.new() # Records the current project's timelapse as it's worked on
+	timelapse.name = "Timelapse"
+	add_child(timelapse)
 	ProjectsManager.project_switched.connect(_on_project_switched)
 	
 	## Mobile notch / camera cutout
@@ -1387,6 +1395,32 @@ func toggle_snap_to_guides() -> void:
 func toggle_auto_save() -> void:
 	mt_globals.set_config("save_every_change", !mt_globals.get_config("save_every_change"))
 
+## File > Record Timelapse: the current project records its timelapse or stops (frames are kept).
+func toggle_record_timelapse() -> void:
+	var project := ProjectsManager.current_project
+	if project:
+		project.record_timelapse = !project.record_timelapse
+		project.need_save = true
+		$MessageLabel.show_message("Timelapse: recording" if project.record_timelapse else "Timelapse: not recording (its frames are kept)")
+
+## File > Delete Timelapse...: deletes the current project's timelapse frames, after asking.
+func delete_timelapse() -> void:
+	var project := ProjectsManager.current_project
+	if project == null:
+		return
+	var count := Timelapse.frame_count(project)
+	if count == 0:
+		$MessageLabel.show_message("This project has no timelapse frames")
+		return
+	var dialog = preload("res://UI/windows/accept_dialog/accept_dialog.tscn").instantiate()
+	dialog.dialog_text = "Delete this project's timelapse (%d frames, %.1f MB)? It can't be undone." % [count, Timelapse.size_on_disk(project) / 1048576.0]
+	dialog.get_ok_button().text = "Delete"
+	dialog.add_cancel_button("Cancel")
+	add_child(dialog)
+	if await dialog.ask() == "ok" and is_instance_valid(project):
+		Timelapse.delete_frames(project)
+		$MessageLabel.show_message("Timelapse deleted")
+
 # The states the menu's check marks show (MENU entries with checked="...")
 func rulers_shown() -> bool:
 	return mt_globals.get_config("show_rulers")
@@ -1402,6 +1436,9 @@ func guides_snap() -> bool:
 
 func auto_save_on() -> bool:
 	return mt_globals.get_config("save_every_change")
+
+func timelapse_recording() -> bool:
+	return ProjectsManager.current_project != null and ProjectsManager.current_project.record_timelapse
 
 func painting_mode_on() -> bool:
 	return ToolsManager.painting_mode

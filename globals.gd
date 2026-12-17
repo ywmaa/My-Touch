@@ -54,6 +54,7 @@ const DEFAULT_CONFIG = {
 	animate_fill = true,
 	keep_drafts = true,
 	save_every_change = false,
+	timelapse_new_projects = true, # New projects record a timelapse (Project.record_timelapse)
 	show_rulers = true,
 	painting_mode = false,
 	live_server = false,

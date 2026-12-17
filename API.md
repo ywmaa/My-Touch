@@ -1137,6 +1137,12 @@ Menu File > New Resource.
 
 _opens a dialog_
 
+#### `menu.delete_timelapse`
+
+Menu File > Delete Timelapse....
+
+_opens a dialog_
+
 #### `menu.edit_copy`
 
 Menu Edit > Copy.
@@ -1386,6 +1392,12 @@ _opens a dialog_
 #### `menu.toggle_painting_mode`
 
 Menu View > Painting mode.
+
+_opens a dialog_
+
+#### `menu.toggle_record_timelapse`
+
+Menu File > Record Timelapse.
 
 _opens a dialog_
 
@@ -2178,6 +2190,42 @@ Returns: the stroke's widths along it: [width at each point]
 
 ```
 stroke_edit.width stroke=0 x=200 y=100 factor=3 falloff=50
+```
+
+### timelapse
+
+#### `timelapse.capture`
+
+Takes a timelapse frame of the current project now (needs the display), even when it doesn't record.
+
+Returns: {frame: its number}
+
+#### `timelapse.delete`
+
+Deletes the current project's timelapse frames. Can't be undone.
+
+_writes files_
+
+Returns: timelapse.info
+
+#### `timelapse.info`
+
+The current project's timelapse: whether it records (it takes a frame by itself after each change, at most one every half second), how many frames it has and their size on disk.
+
+Returns: {recording, frames, frame_size: [w, h], bytes, folder}
+
+#### `timelapse.record`
+
+Turns the current project's timelapse recording on or off (saved with the project; the frames so far are kept). New projects follow the preference "Record a timelapse of new projects".
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `on` | bool | true | record |
+
+Returns: timelapse.info
+
+```
+timelapse.record on=false
 ```
 
 ### tool

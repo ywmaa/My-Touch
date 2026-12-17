@@ -163,6 +163,12 @@ layout_mode = 2
 text = "Save every change automatically (saved projects)"
 config_variable = "save_every_change"
 
+[node name="TimelapseNewProjects" parent="VBoxContainer/TabContainer/General" instance=ExtResource("1")]
+layout_mode = 2
+tooltip_text = "Each project records its own timelapse while it's worked on (File > Record Timelapse turns it on or off for one project)."
+text = "Record a timelapse of new projects"
+config_variable = "timelapse_new_projects"
+
 [node name="SavedUndoSteps" type="HBoxContainer" parent="VBoxContainer/TabContainer/General"]
 layout_mode = 2
 

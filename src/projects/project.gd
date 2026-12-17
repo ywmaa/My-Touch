@@ -35,6 +35,11 @@ var _history : ProjectHistory
 ## is turned back into undo steps when the project is first shown (restore_history), then emptied.
 @export var saved_history : Dictionary = {}
 var _history_to_restore := false
+## Records a timelapse while it's worked on (see Timelapse). New projects take the preference
+## "timelapse_new_projects".
+@export var record_timelapse : bool = true
+## How many timelapse frames the data folder holds (-1: not counted yet, see Timelapse.frame_count).
+var timelapse_frames : int = -1
 ## Changes folded into single undo steps (scripts): they still count as work, e.g. for drafts.
 var grouped_changes : int = 0
 

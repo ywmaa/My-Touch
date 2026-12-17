@@ -486,6 +486,7 @@ static func pack_project(project_path: String, known_files := PackedStringArray(
 ## The files of [param data_folder] (relative paths) among [param known_files] and the undo
 ## history pictures ("history/history N.png", or at the top for projects saved before the history
 ## had its folder; tried until 20 names in a row are missing). For folders that can't be listed.
+## The timelapse frames too (see Timelapse).
 static func known_data_files(data_folder: String, known_files: PackedStringArray) -> PackedStringArray:
 	var files := PackedStringArray()
 	for file in known_files:
@@ -502,6 +503,7 @@ static func known_data_files(data_folder: String, known_files: PackedStringArray
 			else:
 				missing += 1
 			index += 1
+	files.append_array(Timelapse.frame_files(Timelapse.count_frames(data_folder)))
 	return files
 
 ## Extracts a project package into [param dest_dir], renaming it if a project with that name exists.

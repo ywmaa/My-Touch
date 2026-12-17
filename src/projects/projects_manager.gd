@@ -32,6 +32,8 @@ func new_project(canvas_size: Vector2 = Vector2(mt_globals.default_width,mt_glob
 	projects.append(new_project)
 	new_project.save_path = project_get_unused_save_path(project_name)
 	new_project.clear_data_folder()
+	new_project.record_timelapse = mt_globals.get_config("timelapse_new_projects")
+	new_project.timelapse_frames = 0 # (The folder was just cleared)
 	if add_default_layer: # An image layer showing the app icon
 		var texture : Texture2D = load(default_icon)
 		texture.get_image().save_png(new_project.project_folder_abs_path + "/" + default_icon.get_file())

@@ -1078,6 +1078,75 @@ per-pixel drawing (our brushes run on the GPU).
 
 ---
 
+## Phase 11: timelapse, animation, new tools and input mapping
+
+### Timelapse
+- ✅ **Timelapse recording** (2026-12-17, `Timelapse` in `src/projects/timelapse.gd`): every project
+  records its own timelapse with nothing to start or stop: working on it is enough.
+  - A frame is taken when the picture changes (the project's undo version moves: a change, an
+    undo, a redo), not on a clock, so idle time adds nothing. Quick changes in a row give at most
+    one frame per half second, the last one always gets its frame; nothing while a tool is still
+    drawing (an open action). Rebuilding a loaded project's saved history and the temporary
+    history of scripts aren't changes.
+  - A frame is the flattened picture as exported (no UI, zoom, guides, selection or reference
+    layers), drawn at most 1280 px on its long side in a viewport of its own, read back once
+    rendered; WebP encoding and writing run on a worker thread (`BackgroundSaver.save_webp`).
+  - Frames are numbered files without gaps in the data folder's `timelapse/` ("1.webp"...), so
+    folders that can't be listed (Android's system picker) can still be counted, moved and packed
+    (`MTStorage.known_data_files`). They move with Save As and drafts, and go into
+    `File > Pack Project as ZIP`.
+  - Undo shows in the timelapse as it happened, so the undo step limit doesn't limit it.
+  - Only the current project records (only it is on the canvas). File > Record Timelapse (per
+    project, saved with it), File > Delete Timelapse... (frames and size shown, asks first),
+    Preferences: "Record a timelapse of new projects".
+  - Commands: `timelapse.info`, `timelapse.record on=`, `timelapse.capture`, `timelapse.delete`.
+  - Later: measure the readback on phones; a mipmapped downscale for very big canvases (the frame
+    is scaled in one bilinear step).
+- ⬜ **Export timelapse video:** length (a target duration or frames per second), size, a hold on
+  the finished picture at the end, optionally the finished picture shown first. Godot has no
+  video encoder at runtime: per platform, MP4 / H.264 through Android's MediaCodec (a plugin),
+  the Web's WebCodecs / MediaRecorder, desktop through ffmpeg when found; a GIF / animated WebP
+  or an MJPEG AVI written in GDScript everywhere as the fallback. Command: `timelapse.export`.
+- ⬜ **Share the timelapse:** on Android, the system share sheet (an intent with the video, via a
+  plugin); on the Web, `navigator.share` with the file where supported; on desktop, the exported
+  file revealed in the file manager plus quick links that open the sites' upload pages.
+
+### Animation
+- ⬜ **Animation system:** any property can be keyframed, like Blender or Godot: layer settings,
+  node settings, tool-independent project settings.
+  - **Timeline panel** (registered in `WindowsManager`): frames, keyframes per property, play,
+    loop, frame rate, current frame; keyframes move, copy and delete; interpolation per key.
+  - **I over a field** inserts a keyframe for that field at the current frame (the field shows it
+    is animated / keyed); Alt+I removes it.
+  - **Animate from scripts:** commands to add, list and remove keyframes and to set the frame
+    (`anim.key`, `anim.frame`, ...), so the command system and AI can animate too.
+  - **Drawn frames:** a paint or vector layer can hold a picture per frame (frame-by-frame
+    animation), with onion skin (frames before and after, tinted, how many and how faint), frames
+    added, duplicated, held (one drawing over several frames) and reordered on the timeline.
+    Paint layers keep one SubViewport per drawn frame (or pixels swapped in when the frame
+    changes, to keep memory in check); saved in the data folder like other paint pixels.
+  - Keyframes and frames saved with the project, changes undoable through `project.history`;
+    export as an image sequence, GIF and video (shares the timelapse's encoders).
+
+### Tools
+- ⬜ **Liquify tool:** push, pull, twirl, pinch and bloat with a brush (size, strength). Works on
+  any layer: the warp is a displacement map (painted on the GPU) held by a Liquify node effect, so
+  it stays live and editable on image, text, gradient and other layers; on paint layers it can be
+  applied to the pixels, and on vector brush layers it can move the stroke points instead. One
+  undo step per stroke.
+- ⬜ **Perspective transform tool:** drag the four corners of a layer (or the selected pixels) to
+  any quad; the picture is mapped with a projective transform (a canvas shader), with a preview
+  while dragging. Works on any layer: kept as a Perspective node effect (live, its corners
+  editable later), applied to the pixels on paint layers when wanted, and to the stroke points on
+  vector brush layers. One undo step.
+
+### Preferences
+- ⬜ **Input mapping window:** every action in `project.godot` `[input]` listed by group with its
+  keys / buttons; change, add, remove, reset one or all; conflicts shown; saved with the user's
+  settings and applied at start. Command: `input.list`, `input.set`.
+
+---
+
 ## Order
 
 1. Phase 1 (profiling), then Phase 2: the brush engine everything else builds on
@@ -1095,3 +1164,5 @@ per-pixel drawing (our brushes run on the GPU).
    and the pack command are small: they can come before it
 9. Phase 10: ideas, no order yet. The image transforms and the
    adjustments are small; the shape and line tools next
+10. Phase 11: the timelapse recording first (frames are only there from the day it lands), then
+    its export and sharing; the input mapping window is small and can come any time

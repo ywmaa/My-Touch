@@ -21,19 +21,35 @@ static func available() -> bool:
 ## thread if it fails; prepare(image), if given, runs on the worker first (e.g. a resize). The
 ## image must not change afterwards (pass a copy if it might).
 static func save_png(image : Image, path : String, on_error := Callable(), prepare := Callable()) -> void:
+	_save(image, path, func(part : String): return image.save_png(part), on_error, prepare, "Save PNG")
+
+## The same as save_png, as a WebP file ([param quality] 0-1, lossy). Where there are no threads it
+## writes now.
+static func save_webp(image : Image, path : String, quality : float, on_error := Callable(), prepare := Callable()) -> void:
+	var write := func(part : String): return image.save_webp(part, true, quality)
+	if !available():
+		if prepare.is_valid():
+			prepare.call(image)
+		var error : int = write.call(path)
+		if error != OK and on_error.is_valid():
+			on_error.call(error)
+		return
+	_save(image, path, write, on_error, prepare, "Save WebP")
+
+static func _save(image : Image, path : String, write : Callable, on_error : Callable, prepare : Callable, task_name : String) -> void:
 	wait_for(path) # Never two writers on one file
 	var task := WorkerThreadPool.add_task(func():
 		if prepare.is_valid():
 			prepare.call(image)
 		var part := path + PART_SUFFIX
-		var error := image.save_png(part)
+		var error : int = write.call(part)
 		if error == OK:
 			error = DirAccess.rename_absolute(part, path)
 		if error != OK:
 			DirAccess.remove_absolute(part)
 			if on_error.is_valid():
 				on_error.call_deferred(error)
-	, false, "Save PNG")
+	, false, task_name)
 	_mutex.lock()
 	_tasks[path] = task
 	_mutex.unlock()

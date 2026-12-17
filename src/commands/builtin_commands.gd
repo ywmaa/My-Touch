@@ -408,6 +408,17 @@ static func register_all(r):
 	r.register("guide.list", "The guides: [{vertical, position}].", [],
 		func(_a): return ToolsManager.current_project.guides if ToolsManager.current_project else MTCommand.fail("No project open"))
 
+	# --- timelapse
+	r.register("timelapse.info", "The current project's timelapse: whether it records (it takes a frame by itself after each change, at most one every half second), how many frames it has and their size on disk.", [],
+		func(_a): return timelapse_info()).with_result("{recording, frames, frame_size: [w, h], bytes, folder}")
+	r.register("timelapse.record", "Turns the current project's timelapse recording on or off (saved with the project; the frames so far are kept). New projects follow the preference \"Record a timelapse of new projects\".",
+		[MTCommand.param("on", "bool", "record", true)], func(a): return timelapse_record(a)) \
+		.with_result("timelapse.info").with_examples(["timelapse.record on=false"])
+	r.register("timelapse.capture", "Takes a timelapse frame of the current project now (needs the display), even when it doesn't record.", [],
+		func(_a): return await timelapse_capture()).with_result("{frame: its number}")
+	r.register("timelapse.delete", "Deletes the current project's timelapse frames. Can't be undone.", [],
+		func(_a): return timelapse_delete()).writing_files().with_result("timelapse.info")
+
 	# --- palettes
 	var scope_param := MTCommand.param("scope", "enum", "which palette: the app's (the same in every project) or the current project's (saved with it, undoable)", "app", {"options": MTPalette.SCOPE_NAMES})
 	r.register("palette.list", "The colors of a palette (the Palette panel's swatches), as hex codes.", [scope_param],
@@ -1534,6 +1545,41 @@ static func selection_wand(a : Dictionary):
 static func _palette_needs(a : Dictionary):
 	if a.scope == MTPalette.SCOPE.PROJECT and _needs_project(): return _needs_project()
 	return null
+
+static func timelapse_info():
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return MTCommand.fail("No project open (project.new)")
+	var size := Timelapse.frame_size(project.canvas_size)
+	return {"recording": project.record_timelapse, "frames": Timelapse.frame_count(project),
+		"frame_size": [size.x, size.y], "bytes": Timelapse.size_on_disk(project), "folder": Timelapse.folder_of(project)}
+
+static func timelapse_record(a : Dictionary):
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return MTCommand.fail("No project open (project.new)")
+	if project.record_timelapse != a.on:
+		project.record_timelapse = a.on
+		project.need_save = true
+	return timelapse_info()
+
+static func timelapse_capture():
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return MTCommand.fail("No project open (project.new)")
+	if mt_globals.main_window == null or mt_globals.main_window.timelapse == null or DisplayServer.get_name() == "headless":
+		return MTCommand.fail("Needs the app's window (not --headless)")
+	var frame : int = await mt_globals.main_window.timelapse.capture(project)
+	if frame == 0:
+		return MTCommand.fail("No frame taken (the project isn't on the canvas)")
+	return {"frame": frame}
+
+static func timelapse_delete():
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return MTCommand.fail("No project open (project.new)")
+	Timelapse.delete_frames(project)
+	return timelapse_info()
 
 static func palette_list(a : Dictionary):
 	if _palette_needs(a): return _palette_needs(a)
