@@ -416,6 +416,18 @@ static func register_all(r):
 		.with_result("timelapse.info").with_examples(["timelapse.record on=false"])
 	r.register("timelapse.capture", "Takes a timelapse frame of the current project now (needs the display), even when it doesn't record.", [],
 		func(_a): return await timelapse_capture()).with_result("{frame: its number}")
+	r.register("timelapse.export", "Makes a video of the current project's timelapse: the recorded frames over a background, fitted to the finished picture's proportions, then a hold on the finished picture. MP4 needs ffmpeg (computers); AVI (MJPEG) works everywhere.",
+		[MTCommand.param("path", "path", "the video file to write (.mp4 or .avi)"),
+		MTCommand.param("format", "enum", "the file format; auto: MP4 where ffmpeg is installed, else AVI", "auto", {"options": TimelapseExport.FORMATS}),
+		MTCommand.param("fps", "int", "frames per second", 30, {"min": 1, "max": 120}),
+		MTCommand.param("duration", "float", "seconds the drawing part lasts (frames skipped or held to fit); 0: every recorded frame once", 0.0, {"min": 0.0, "max": 1800.0}),
+		MTCommand.param("hold_end", "float", "seconds on the finished picture at the end", 2.0, {"min": 0.0, "max": 60.0}),
+		MTCommand.param("finished_first", "float", "seconds of the finished picture before the drawing starts (0: none)", 0.0, {"min": 0.0, "max": 60.0}),
+		MTCommand.param("size", "int", "the video's long side in pixels; 0: as recorded (at most 1280)", 0, {"min": 0, "max": 4096}),
+		MTCommand.param("background", "color", "behind transparent parts", "#ffffff")],
+		func(a): return await timelapse_export(a)).writing_files() \
+		.with_result("{path, format, encoder, frames, seconds, width, height}") \
+		.with_examples(["timelapse.export path=/home/me/art/sketch.mp4", "timelapse.export path=/home/me/art/sketch.avi format=avi duration=15 hold_end=3 size=720"])
 	r.register("timelapse.delete", "Deletes the current project's timelapse frames. Can't be undone.", [],
 		func(_a): return timelapse_delete()).writing_files().with_result("timelapse.info")
 
@@ -1573,6 +1585,22 @@ static func timelapse_capture():
 	if frame == 0:
 		return MTCommand.fail("No frame taken (the project isn't on the canvas)")
 	return {"frame": frame}
+
+static func timelapse_export(a : Dictionary):
+	var project : Project = ToolsManager.current_project
+	if project == null:
+		return MTCommand.fail("No project open (project.new)")
+	var options := a.duplicate()
+	options.format = TimelapseExport.FORMATS[a.format] # (An index)
+	if options.format == TimelapseExport.FORMAT_AUTO: # From the file's extension when it names one
+		var extension := str(a.path).get_extension().to_lower()
+		if extension in [TimelapseExport.FORMAT_MP4, TimelapseExport.FORMAT_AVI]:
+			options.format = extension
+	var result : Dictionary = await TimelapseExport.new(project, options).run()
+	if !result.ok:
+		return MTCommand.fail(result.error)
+	result.erase("ok")
+	return result
 
 static func timelapse_delete():
 	var project : Project = ToolsManager.current_project

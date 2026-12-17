@@ -1215,6 +1215,12 @@ Menu Edit > Undo.
 
 _opens a dialog_
 
+#### `menu.export_timelapse_video`
+
+Menu File > Export Timelapse Video....
+
+_opens a dialog_
+
 #### `menu.fullscreen`
 
 Menu View > Fullscreen.
@@ -2207,6 +2213,30 @@ Deletes the current project's timelapse frames. Can't be undone.
 _writes files_
 
 Returns: timelapse.info
+
+#### `timelapse.export`
+
+Makes a video of the current project's timelapse: the recorded frames over a background, fitted to the finished picture's proportions, then a hold on the finished picture. MP4 needs ffmpeg (computers); AVI (MJPEG) works everywhere.
+
+_writes files_
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `path` | path | required | the video file to write (.mp4 or .avi) |
+| `format` | enum: auto / mp4 / avi | auto | the file format; auto: MP4 where ffmpeg is installed, else AVI |
+| `fps` | int (1 to 120) | 30 | frames per second |
+| `duration` | float (0.0 to 1800.0) | 0.0 | seconds the drawing part lasts (frames skipped or held to fit); 0: every recorded frame once |
+| `hold_end` | float (0.0 to 60.0) | 2.0 | seconds on the finished picture at the end |
+| `finished_first` | float (0.0 to 60.0) | 0.0 | seconds of the finished picture before the drawing starts (0: none) |
+| `size` | int (0 to 4096) | 0 | the video's long side in pixels; 0: as recorded (at most 1280) |
+| `background` | color | #ffffff | behind transparent parts |
+
+Returns: {path, format, encoder, frames, seconds, width, height}
+
+```
+timelapse.export path=/home/me/art/sketch.mp4
+timelapse.export path=/home/me/art/sketch.avi format=avi duration=15 hold_end=3 size=720
+```
 
 #### `timelapse.info`
 

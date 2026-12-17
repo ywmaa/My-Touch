@@ -80,6 +80,7 @@ const MENU = [
 	{ menu="File/Delete Timelapse...", command="delete_timelapse" },
 	{ menu="File/-" },
 	{ menu="File/Export", submenu="export" },
+	{ menu="File/Export Timelapse Video...", command="export_timelapse_video" },
 	{ menu="File/-" },
 	{ menu="File/Open File Location", command="open_file_location" },
 	{ menu="File/-" },
@@ -820,6 +821,74 @@ func export_jpeg_image():
 	if files.size() != 1:
 		return
 	(await get_canvas_image()).save_jpg(files[0])
+
+## File > Export Timelapse Video...: asks for the options (TimelapseExport) and where to save, then
+## makes the video with a progress bar (Cancel stops it).
+func export_timelapse_video() -> void:
+	var project := ProjectsManager.current_project
+	if project == null:
+		return
+	if Timelapse.frame_count(project) == 0:
+		$MessageLabel.show_message("No timelapse frames yet: they're recorded as the project is worked on" + ("" if project.record_timelapse else " (File > Record Timelapse is off)"))
+		return
+	var dialog := preload("res://UI/windows/timelapse_export_dialog/timelapse_export_dialog.gd").new()
+	add_child(dialog)
+	var options : Dictionary = await dialog.ask(project)
+	if !options.ok or !is_instance_valid(project):
+		return
+	var extension : String = options.format
+	if MTStorage.is_web(): # Browsers can't pick a save location, download it
+		options.path = get_export_file_name(extension)
+	else:
+		var file_dialog = preload("res://UI/windows/file_dialog/file_dialog.tscn").instantiate()
+		file_dialog.min_size = Vector2(500, 500)
+		file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		file_dialog.add_filter("*.%s;%s video" % [extension, extension.to_upper()])
+		add_child(file_dialog)
+		file_dialog.current_dir = MTStorage.pictures_dir()
+		file_dialog.current_file = get_export_file_name(extension)
+		var files = await file_dialog.select_files()
+		if files.size() != 1 or !is_instance_valid(project):
+			return
+		options.path = files[0]
+		if !MTStorage.is_saf(options.path) and options.path.get_extension().to_lower() != extension:
+			options.path += "." + extension
+	var export := TimelapseExport.new(project, options)
+	var progress := _timelapse_progress_popup(export)
+	var result : Dictionary = await export.run()
+	progress.queue_free()
+	if result.ok:
+		$MessageLabel.show_message("Timelapse video saved: %s (%.1f s)" % [MTStorage.display_path(result.path), result.seconds])
+	else:
+		$MessageLabel.show_message("Timelapse video not made: " + result.error)
+
+## A small window with the export's progress and a Cancel button, updated every frame.
+func _timelapse_progress_popup(export : TimelapseExport) -> PopupPanel:
+	var popup := PopupPanel.new()
+	popup.exclusive = true
+	var box := VBoxContainer.new()
+	popup.add_child(box)
+	var label := Label.new()
+	label.text = "Making the timelapse video..."
+	box.add_child(label)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size.x = 320
+	bar.max_value = 1.0
+	bar.step = 0.001
+	box.add_child(bar)
+	var cancel := Button.new()
+	cancel.text = "Cancel"
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	box.add_child(cancel)
+	cancel.pressed.connect(export.cancel)
+	popup.popup_hide.connect(export.cancel) # (Escape)
+	add_child(popup)
+	popup.popup_centered()
+	var update := func(): bar.value = export.progress
+	get_tree().process_frame.connect(update)
+	popup.tree_exiting.connect(func(): get_tree().process_frame.disconnect(update))
+	return popup
 
 ## Project name with [param extension], used for web downloads.
 func get_export_file_name(extension: String) -> String:

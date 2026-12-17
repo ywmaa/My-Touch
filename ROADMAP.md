@@ -1102,11 +1102,21 @@ per-pixel drawing (our brushes run on the GPU).
   - Commands: `timelapse.info`, `timelapse.record on=`, `timelapse.capture`, `timelapse.delete`.
   - Later: measure the readback on phones; a mipmapped downscale for very big canvases (the frame
     is scaled in one bilinear step).
-- ⬜ **Export timelapse video:** length (a target duration or frames per second), size, a hold on
-  the finished picture at the end, optionally the finished picture shown first. Godot has no
-  video encoder at runtime: per platform, MP4 / H.264 through Android's MediaCodec (a plugin),
-  the Web's WebCodecs / MediaRecorder, desktop through ffmpeg when found; a GIF / animated WebP
-  or an MJPEG AVI written in GDScript everywhere as the fallback. Command: `timelapse.export`.
+- 🚧 **Export timelapse video** (`TimelapseExport`, File > Export Timelapse Video...,
+  `timelapse.export`):
+  - ✅ (2026-12-17) Options: length (every frame once, or 10 / 15 / 30 / 60 s: frames skipped or
+    held evenly to fit), frame rate (24 / 30 / 60), size (as recorded or a smaller long side),
+    background color (behind transparent parts), a hold on the finished picture at the end,
+    optionally the finished picture first. Frames of a canvas resized since are fitted into the
+    finished picture's proportions (bars in the background color). Runs on a thread with a
+    progress bar and Cancel (a frame per app frame where there are no threads); the dialog keeps
+    the last choices.
+  - ✅ (2026-12-17) MP4 (H.264, yuv420p, faststart) on computers through ffmpeg when installed:
+    raw frames piped in (`libx264`, else `libopenh264` / `h264_mf` / `mpeg4`), even sides.
+  - ✅ (2026-12-17) MJPEG AVI written in GDScript (RIFF with an idx1 index), everywhere: the
+    fallback without ffmpeg, downloaded on the Web.
+  - ⬜ MP4 on Android through MediaCodec (a plugin) and on the Web through WebCodecs (or
+    MediaRecorder's WebM); a GIF / animated WebP option.
 - ⬜ **Share the timelapse:** on Android, the system share sheet (an intent with the video, via a
   plugin); on the Web, `navigator.share` with the file where supported; on desktop, the exported
   file revealed in the file manager plus quick links that open the sites' upload pages.
